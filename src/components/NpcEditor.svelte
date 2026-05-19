@@ -3,6 +3,7 @@
   import { saveJsonFile, api } from "../lib/fileService";
   import { createNpcTemplate, createDialogueTemplate } from "../lib/templates";
   import { t, type Lang } from "../lib/i18n";
+  import LangKeyInput from "./LangKeyInput.svelte";
 
   interface Props { modPath: string; lang: Lang; }
   let { modPath, lang }: Props = $props();
@@ -26,6 +27,7 @@
   let newNpcCode = $state("");
   let newNpcIsQuestGiver = $state(true);
   let createNpcError = $state("");
+  let localizationData = $state<Map<string, Record<string, string>>>(new Map());
 
   let current = $derived.by(() => selected >= 0 && selected < npcs.length ? npcs[selected] : null);
   let currentDialogue = $derived.by(() => {
@@ -34,7 +36,46 @@
   });
   let currentComp = $derived.by(() => currentDialogue && selectedComp >= 0 && selectedComp < currentDialogue.data.components.length ? currentDialogue.data.components[selectedComp] : null);
 
-  async function load() { if (!modPath) return; loading = true; error = ""; try { const [npcResult, dlgResult] = await Promise.all([api.loadNpcs(modPath), api.loadDialogues(modPath)]); npcs = npcResult.map(n => ({ path: n.path, data: n.data, questGiver: n.quest_giver })); dialogues = dlgResult; if (npcs.length > 0 && selected < 0) selected = 0; if (npcs.length === 0) error = lang === "ru" ? "NPC не найдены" : "No NPCs found"; } catch (e: any) { error = e?.message || e; } loading = false; }
+  async function load() {
+    if (!modPath) return;
+    loading = true; error = "";
+    try {
+      const [npcResult, dlgResult, langResult] = await Promise.all([
+        api.loadNpcs(modPath),
+        api.loadDialogues(modPath),
+        api.loadLocalization(modPath),
+      ]);
+      npcs = npcResult.map(n => ({ path: n.path, data: n.data, questGiver: n.quest_giver }));
+      dialogues = dlgResult;
+      // Build localization lookup
+      const langMap = new Map<string, Record<string, string>>();
+      for (const lf of langResult) {
+        if (!langMap.has(lf.locale)) langMap.set(lf.locale, {});
+        Object.assign(langMap.get(lf.locale)!, lf.data);
+      }
+      localizationData = langMap;
+      if (npcs.length > 0 && selected < 0) selected = 0;
+      if (npcs.length === 0) error = lang === "ru" ? "NPC не найдены" : "No NPCs found";
+    } catch (e: any) { error = e?.message || e; }
+    loading = false;
+  }
+
+  async function handleCreateLangKey(key: string) {
+    if (!modPath || !key) return;
+    try {
+      await api.addLocalizationKey(modPath, key, "");
+      // Refresh localization data
+      const langResult = await api.loadLocalization(modPath);
+      const langMap = new Map<string, Record<string, string>>();
+      for (const lf of langResult) {
+        if (!langMap.has(lf.locale)) langMap.set(lf.locale, {});
+        Object.assign(langMap.get(lf.locale)!, lf.data);
+      }
+      localizationData = langMap;
+    } catch (e: any) {
+      console.error("Failed to create lang key:", e);
+    }
+  }
 
   function markChanged(path?: string) {
     const p = path || current?.path;
@@ -247,7 +288,19 @@
                         <div class="flex items-center justify-between"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Text ({currentComp.text.length})</span><button onclick={() => { currentComp.text.push({ value: "langkey:new" }); markChanged(currentDialogue.path); }} class="text-[10px] text-zinc-600 hover:text-emerald-400">+add</button></div>
                         {#each currentComp.text as entry, idx}
                           <div class="bg-zinc-900 border border-zinc-800 rounded p-2 space-y-1">
-                            <div class="flex gap-1.5"><input type="text" value={entry.value} onchange={(e) => { entry.value = (e.target as HTMLInputElement).value; markChanged(currentDialogue.path); }} class="flex-1 text-xs font-mono" /><button onclick={() => { currentComp.text.splice(idx, 1); markChanged(currentDialogue.path); }} class="text-zinc-600 hover:text-red-400"><X size={10} /></button></div>
+                            <div class="flex gap-1.5 items-start">
+                              <div class="flex-1">
+                                <LangKeyInput
+                                  value={entry.value}
+                                  {lang}
+                                  {localizationData}
+                                  placeholder="langkey:text"
+                                  onchange={(v) => { entry.value = v; markChanged(currentDialogue.path); }}
+                                  oncreatekey={handleCreateLangKey}
+                                />
+                              </div>
+                              <button onclick={() => { currentComp.text.splice(idx, 1); markChanged(currentDialogue.path); }} class="text-zinc-600 hover:text-red-400 mt-1"><X size={10} /></button>
+                            </div>
                             <div class="flex gap-1.5"><input type="text" value={entry.jumpTo || ""} onchange={(e) => { if ((e.target as HTMLInputElement).value) entry.jumpTo = (e.target as HTMLInputElement).value; else delete entry.jumpTo; markChanged(currentDialogue.path); }} class="flex-1 text-[10px] font-mono text-zinc-500" placeholder="jumpTo" /><input type="text" value={entry.trigger || ""} onchange={(e) => { if ((e.target as HTMLInputElement).value) entry.trigger = (e.target as HTMLInputElement).value; else delete entry.trigger; markChanged(currentDialogue.path); }} class="flex-1 text-[10px] font-mono text-zinc-500" placeholder="trigger" /></div>
                           </div>
                         {/each}

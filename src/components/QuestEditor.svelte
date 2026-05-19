@@ -4,9 +4,10 @@
   import { createQuestTemplate } from "../lib/templates";
   import { t, type Lang } from "../lib/i18n";
   import { QUEST_OBJECTIVES, QUEST_OBJECTIVE_CODES, QUEST_ACTIONS, QUEST_ACTION_CODES } from "../lib/types";
+  import LangKeyInput from "./LangKeyInput.svelte";
 
-  interface Props { modPath: string; lang: Lang; }
-  let { modPath, lang }: Props = $props();
+  interface Props { modPath: string; lang: Lang; initialFilter?: string; }
+  let { modPath, lang, initialFilter = "" }: Props = $props();
 
   interface QuestConfig {
     id: string; cooldown?: number; perPlayer?: boolean; predecessor?: string;
@@ -35,6 +36,9 @@
   let error = $state("");
   let selectedQuest = $state<number>(-1);
   let filter = $state("");
+
+  // Apply initial filter from command palette navigation
+  $effect(() => { if (initialFilter) filter = initialFilter; });
   let unsavedChanges = $state<Set<string>>(new Set());
   let saveStatus = $state("");
   let expandedSections = $state<Set<string>>(new Set(["meta","killObj","actionObj","itemRewards","actionRewards","onAccepted","stages","gatherObj","randomRewards"]));
@@ -44,6 +48,7 @@
   let newQuestId = $state("");
   let newQuestCategory = $state("");
   let createError = $state("");
+  let localizationData = $state<Map<string, Record<string, string>>>(new Map());
 
   let categories = $derived.by(() => { const cats = new Set<string>(); for (const q of quests) cats.add(q.category); return Array.from(cats).sort(); });
   let filteredQuests = $derived.by(() => { if (!filter) return quests; const f = filter.toLowerCase(); return quests.filter(q => q.data.id.toLowerCase().includes(f) || q.category.toLowerCase().includes(f)); });
@@ -58,8 +63,18 @@
     if (!modPath) { error = t("quests.selectFolder", lang); return; }
     loading = true; error = "";
     try {
-      const results = await loadQuestConfigs(modPath);
+      const [results, langResult] = await Promise.all([
+        loadQuestConfigs(modPath),
+        api.loadLocalization(modPath),
+      ]);
       quests = results.map(r => ({ path: r.path, data: r.data as QuestConfig, category: r.category }));
+      // Build localization lookup
+      const langMap = new Map<string, Record<string, string>>();
+      for (const lf of langResult) {
+        if (!langMap.has(lf.locale)) langMap.set(lf.locale, {});
+        Object.assign(langMap.get(lf.locale)!, lf.data);
+      }
+      localizationData = langMap;
       if (quests.length > 0 && selectedQuest < 0) selectedQuest = 0;
       if (quests.length === 0) error = t("quests.notFound", lang);
     } catch (e: any) { error = `${e?.message || e}`; }
@@ -161,6 +176,20 @@
     if (["temporalstorm"].includes(id)) return "🌩️";
     if (["sequence"].includes(id)) return "📋";
     return "📌";
+  }
+
+  async function handleCreateLangKey(key: string) {
+    if (!modPath || !key) return;
+    try {
+      await api.addLocalizationKey(modPath, key, "");
+      const langResult = await api.loadLocalization(modPath);
+      const langMap = new Map<string, Record<string, string>>();
+      for (const lf of langResult) {
+        if (!langMap.has(lf.locale)) langMap.set(lf.locale, {});
+        Object.assign(langMap.get(lf.locale)!, lf.data);
+      }
+      localizationData = langMap;
+    } catch (e: any) { console.error("Failed to create lang key:", e); }
   }
 
   // Create new quest
@@ -407,7 +436,16 @@
 
                 {#if currentStage}
                   <div class="space-y-3">
-                    <div><span class="text-[10px] text-zinc-500 uppercase">Stage Title Lang Key</span><input type="text" value={currentStage.stageTitleLangKey} onchange={(e) => { currentStage.stageTitleLangKey = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono mt-0.5" /></div>
+                    <div><span class="text-[10px] text-zinc-500 uppercase">Stage Title Lang Key</span>
+                      <LangKeyInput
+                        value={currentStage.stageTitleLangKey}
+                        {lang}
+                        {localizationData}
+                        placeholder="quest-stage-title-key"
+                        onchange={(v) => { currentStage.stageTitleLangKey = v; markChanged(); }}
+                        oncreatekey={handleCreateLangKey}
+                      />
+                    </div>
 
                     <!-- Stage Kill Objectives -->
                     {#if currentStage.killObjectives?.length || true}

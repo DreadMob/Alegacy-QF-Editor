@@ -36,6 +36,7 @@ pub fn run() {
             delete_json_file,
             create_directory,
             check_file_exists,
+            add_localization_key,
             export_quest_pack,
         ])
         .run(tauri::generate_context!())

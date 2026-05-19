@@ -8,9 +8,10 @@
   interface Props {
     modPath: string;
     lang: Lang;
+    initialFilter?: string;
   }
 
-  let { modPath, lang }: Props = $props();
+  let { modPath, lang, initialFilter = "" }: Props = $props();
 
   let bosses = $state<{ path: string; data: BossEntity }[]>([]);
   let selectedBoss = $state<number>(-1);
@@ -20,6 +21,9 @@
   let saveStatus = $state("");
   let expandedAbilities = $state<Set<string>>(new Set());
   let bossFilter = $state("");
+
+  // Apply initial filter from command palette navigation
+  $effect(() => { if (initialFilter) bossFilter = initialFilter; });
   let showCreateBoss = $state(false);
   let newBossCode = $state("");
   let newBossHp = $state(1000);

@@ -924,6 +924,101 @@ pub fn check_file_exists(file_path: String) -> bool {
     Path::new(&file_path).exists()
 }
 
+/// Add a localization key to all locale files that match a relative path pattern
+#[tauri::command]
+pub fn add_localization_key(mod_path: String, key: String, default_value: String) -> Result<usize, String> {
+    let mut count = 0;
+    for asset_dir in loader::get_asset_dirs(Path::new(&mod_path)) {
+        let lang_path = asset_dir.join("lang");
+        if !lang_path.is_dir() { continue; }
+        if let Ok(locale_dirs) = fs::read_dir(&lang_path) {
+            for locale_entry in locale_dirs.flatten() {
+                if !locale_entry.file_type().map_or(false, |t| t.is_dir()) { continue; }
+                // Find the first JSON file in this locale that could hold this key
+                // Strategy: add to the first file found, or create a new "generated.json"
+                let locale_path = locale_entry.path();
+                let target_file = find_best_lang_file_for_key(&locale_path, &key);
+                
+                // Read existing data or start fresh
+                let mut data: serde_json::Map<String, Value> = if target_file.exists() {
+                    loader::read_json(&target_file)
+                        .ok()
+                        .and_then(|v| v.as_object().cloned())
+                        .unwrap_or_default()
+                } else {
+                    serde_json::Map::new()
+                };
+                
+                // Only add if key doesn't already exist
+                if !data.contains_key(&key) {
+                    data.insert(key.clone(), Value::String(default_value.clone()));
+                    let content = serde_json::to_string_pretty(&Value::Object(data)).map_err(|e| e.to_string())?;
+                    if let Some(parent) = target_file.parent() {
+                        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                    }
+                    fs::write(&target_file, content.as_bytes()).map_err(|e| format!("Failed to write {}: {}", target_file.display(), e))?;
+                    count += 1;
+                }
+            }
+        }
+    }
+    Ok(count)
+}
+
+/// Find the best lang file to add a key to, based on key naming convention
+fn find_best_lang_file_for_key(locale_dir: &std::path::Path, key: &str) -> std::path::PathBuf {
+    // Key naming: "dialogue-{npc}-..." -> npc/{npc}.json
+    // "questid-title/desc/..." -> quests/ folder
+    // "bosshunt-..." -> bosshunt/ folder
+    // "item-..." -> items/ folder
+    // fallback -> generated.json
+    
+    if key.starts_with("dialogue-") {
+        let parts: Vec<&str> = key.splitn(3, '-').collect();
+        if parts.len() >= 2 {
+            let npc_name = parts[1];
+            let npc_file = locale_dir.join("npc").join(format!("{}.json", npc_name));
+            if npc_file.exists() { return npc_file; }
+        }
+        // Try any file in npc/ subfolder
+        let npc_dir = locale_dir.join("npc");
+        if npc_dir.is_dir() {
+            if let Some(first) = loader::find_json_files(&npc_dir).into_iter().next() {
+                return first;
+            }
+        }
+    }
+    
+    if key.contains("bosshunt") {
+        let bh_dir = locale_dir.join("bosshunt");
+        if bh_dir.is_dir() {
+            if let Some(first) = loader::find_json_files(&bh_dir).into_iter().next() {
+                return first;
+            }
+        }
+    }
+    
+    // Try quests/ subfolder
+    let quests_dir = locale_dir.join("quests");
+    if quests_dir.is_dir() {
+        // Try to find a matching file
+        for file in loader::find_json_files(&quests_dir) {
+            if let Ok(data) = loader::read_json(&file) {
+                if let Some(obj) = data.as_object() {
+                    // Check if any existing key shares a prefix with our key
+                    let key_prefix = key.split('-').next().unwrap_or("");
+                    if obj.keys().any(|k| k.starts_with(key_prefix)) {
+                        return file;
+                    }
+                }
+            }
+        }
+    }
+    
+    // Fallback: generated.json in locale root
+    locale_dir.join("generated.json")
+}
+
 /// Export quest pack as ZIP archive
 #[tauri::command]
 pub fn export_quest_pack(mod_path: String, output_path: String) -> Result<String, String> {

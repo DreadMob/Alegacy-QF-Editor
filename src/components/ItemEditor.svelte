@@ -8,14 +8,18 @@
   interface Props {
     modPath: string;
     lang: Lang;
+    initialFilter?: string;
   }
 
-  let { modPath, lang }: Props = $props();
+  let { modPath, lang, initialFilter = "" }: Props = $props();
 
   let items = $state<{ path: string; item: ActionItem }[]>([]);
   let loading = $state(false);
   let error = $state("");
   let filter = $state("");
+
+  // Apply initial filter from command palette navigation
+  $effect(() => { if (initialFilter) filter = initialFilter; });
   let selectedItem = $state<number>(-1);
   let unsavedChanges = $state<Set<string>>(new Set());
   let saveStatus = $state("");

@@ -95,6 +95,9 @@ export const api = {
   checkFileExists: (filePath: string) =>
     invoke<boolean>("check_file_exists", { filePath }),
 
+  addLocalizationKey: (modPath: string, key: string, defaultValue = "") =>
+    invoke<number>("add_localization_key", { modPath, key, defaultValue }),
+
   exportQuestPack: (modPath: string, outputPath: string) =>
     invoke<string>("export_quest_pack", { modPath, outputPath }),
 };
