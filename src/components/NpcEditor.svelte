@@ -281,9 +281,34 @@
                       <div class="grid grid-cols-3 gap-2">
                         <div><span class="text-[10px] text-zinc-500 uppercase">Code</span><input type="text" value={currentComp.code} onchange={(e) => updateDialogueComp("code", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono mt-0.5" /></div>
                         <div><span class="text-[10px] text-zinc-500 uppercase">Owner</span><select value={currentComp.owner} onchange={(e) => updateDialogueComp("owner", (e.target as HTMLSelectElement).value)} class="w-full text-xs mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="npc">NPC</option><option value="player">Player</option></select></div>
-                        <div><span class="text-[10px] text-zinc-500 uppercase">Jump To</span><input type="text" value={currentComp.jumpTo || ""} onchange={(e) => updateDialogueComp("jumpTo", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono mt-0.5" /></div>
+                        <div><span class="text-[10px] text-zinc-500 uppercase">Jump To</span>
+                          <select value={currentComp.jumpTo || ""} onchange={(e) => updateDialogueComp("jumpTo", (e.target as HTMLSelectElement).value)} class="w-full text-xs mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300">
+                            <option value="">— none —</option>
+                            {#each currentDialogue.data.components as comp}
+                              {#if comp.code !== currentComp.code}<option value={comp.code}>{comp.code}</option>{/if}
+                            {/each}
+                          </select>
+                        </div>
                       </div>
-                      <div><span class="text-[10px] text-zinc-500 uppercase">Trigger</span><input type="text" value={currentComp.trigger || ""} onchange={(e) => updateDialogueComp("trigger", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono mt-0.5" placeholder="openquests, closedialogue..." /></div>
+                      <div><span class="text-[10px] text-zinc-500 uppercase">Trigger (action on this node)</span>
+                        <select value={currentComp.trigger || ""} onchange={(e) => updateDialogueComp("trigger", (e.target as HTMLSelectElement).value)} class="w-full text-xs mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300">
+                          <option value="">— none —</option>
+                          <option value="openquests">openquests — Open quest selection</option>
+                          <option value="closedialogue">closedialogue — Close dialogue</option>
+                          <option value="openui">openui — Open custom UI</option>
+                          <option value="playsound">playsound — Play sound</option>
+                          <option value="startquest">startquest — Start quest</option>
+                          <option value="completequest">completequest — Complete quest</option>
+                          <option value="discover">discover — Show discovery message</option>
+                          <option value="addjournal">addjournal — Add journal entry</option>
+                          <option value="teleport">teleport — Teleport player</option>
+                          <option value="giveitem">giveitem — Give item to player</option>
+                          <option value="setplayerattribute">setplayerattribute — Set attribute</option>
+                          <option value="addplayerattribute">addplayerattribute — Add attribute</option>
+                          <option value="opentrade">opentrade — Open trade window</option>
+                          <option value="openreroll">openreroll — Open reroll UI</option>
+                        </select>
+                      </div>
                       <div class="space-y-1.5">
                         <div class="flex items-center justify-between"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Text ({currentComp.text.length})</span><button onclick={() => { currentComp.text.push({ value: "langkey:new" }); markChanged(currentDialogue.path); }} class="text-[10px] text-zinc-600 hover:text-emerald-400">+add</button></div>
                         {#each currentComp.text as entry, idx}
@@ -301,7 +326,28 @@
                               </div>
                               <button onclick={() => { currentComp.text.splice(idx, 1); markChanged(currentDialogue.path); }} class="text-zinc-600 hover:text-red-400 mt-1"><X size={10} /></button>
                             </div>
-                            <div class="flex gap-1.5"><input type="text" value={entry.jumpTo || ""} onchange={(e) => { if ((e.target as HTMLInputElement).value) entry.jumpTo = (e.target as HTMLInputElement).value; else delete entry.jumpTo; markChanged(currentDialogue.path); }} class="flex-1 text-[10px] font-mono text-zinc-500" placeholder="jumpTo" /><input type="text" value={entry.trigger || ""} onchange={(e) => { if ((e.target as HTMLInputElement).value) entry.trigger = (e.target as HTMLInputElement).value; else delete entry.trigger; markChanged(currentDialogue.path); }} class="flex-1 text-[10px] font-mono text-zinc-500" placeholder="trigger" /></div>
+                            <div class="flex gap-1.5">
+                              <select value={entry.jumpTo || ""} onchange={(e) => { if ((e.target as HTMLSelectElement).value) entry.jumpTo = (e.target as HTMLSelectElement).value; else delete entry.jumpTo; markChanged(currentDialogue.path); }} class="flex-1 text-[10px] bg-zinc-800 border border-zinc-700 rounded px-1.5 py-0.5 text-zinc-400">
+                                <option value="">jumpTo: none</option>
+                                {#each currentDialogue.data.components as comp}
+                                  {#if comp.code !== currentComp.code}<option value={comp.code}>{comp.code}</option>{/if}
+                                {/each}
+                              </select>
+                              <select value={entry.trigger || ""} onchange={(e) => { if ((e.target as HTMLSelectElement).value) entry.trigger = (e.target as HTMLSelectElement).value; else delete entry.trigger; markChanged(currentDialogue.path); }} class="flex-1 text-[10px] bg-zinc-800 border border-zinc-700 rounded px-1.5 py-0.5 text-zinc-400">
+                                <option value="">trigger: none</option>
+                                <option value="openquests">openquests</option>
+                                <option value="closedialogue">closedialogue</option>
+                                <option value="openui">openui</option>
+                                <option value="playsound">playsound</option>
+                                <option value="startquest">startquest</option>
+                                <option value="completequest">completequest</option>
+                                <option value="discover">discover</option>
+                                <option value="addjournal">addjournal</option>
+                                <option value="giveitem">giveitem</option>
+                                <option value="opentrade">opentrade</option>
+                                <option value="openreroll">openreroll</option>
+                              </select>
+                            </div>
                           </div>
                         {/each}
                       </div>
