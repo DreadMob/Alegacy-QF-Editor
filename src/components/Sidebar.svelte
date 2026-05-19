@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { Home, Sword, Skull, ScrollText, Swords, Package, FolderOpen, Target, Gem, Users, Flame, Star, Languages, Settings } from "@lucide/svelte";
+  import { Home, Sword, Skull, ScrollText, Package, FolderOpen, Target, Gem, Users, Flame, Star, Languages, Settings, GitBranch, Plus } from "@lucide/svelte";
   import { t, type Lang } from "../lib/i18n";
 
-  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "quality" | "npcs" | "trials" | "reputation" | "localization" | "configs";
+  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "quality" | "npcs" | "trials" | "reputation" | "localization" | "configs" | "patchnotes";
 
   interface Props {
     currentView: View;
@@ -13,9 +13,10 @@
     onNavigate: (view: View) => void;
     onSelectFolder: () => void;
     onSelectPack: (pack: string) => void;
+    onCreatePack?: () => void;
   }
 
-  let { currentView, modPath, questPacks, activePack, lang, onNavigate, onSelectFolder, onSelectPack }: Props = $props();
+  let { currentView, modPath, questPacks, activePack, lang, onNavigate, onSelectFolder, onSelectPack, onCreatePack }: Props = $props();
 </script>
 
 <aside class="w-60 bg-zinc-950 border-r border-zinc-800 flex flex-col z-10">
@@ -43,6 +44,15 @@
           </button>
         {/each}
       </div>
+      {#if onCreatePack}
+        <button
+          onclick={onCreatePack}
+          class="w-full flex items-center gap-2 mt-1.5 bg-zinc-900 hover:bg-zinc-800 border border-dashed border-zinc-700 hover:border-zinc-600 rounded-md px-2.5 py-1.5 text-xs text-zinc-500 hover:text-zinc-300 transition-colors"
+        >
+          <Plus size={12} />
+          <span>{t("create.questPack", lang)}</span>
+        </button>
+      {/if}
     {:else}
       <button
         onclick={onSelectFolder}
@@ -144,6 +154,14 @@
     >
       <Settings size={15} class={currentView === "configs" ? "text-blue-400" : "text-zinc-500"} />
       {lang === "ru" ? "Конфиги" : "Configs"}
+    </button>
+
+    <button
+      onclick={() => onNavigate("patchnotes")}
+      class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'patchnotes' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}"
+    >
+      <GitBranch size={15} class={currentView === "patchnotes" ? "text-blue-400" : "text-zinc-500"} />
+      {lang === "ru" ? "Патчноуты" : "Patch Notes"}
     </button>
   </nav>
 </aside>

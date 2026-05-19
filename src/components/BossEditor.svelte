@@ -1,6 +1,7 @@
 <script lang="ts">
   import { RefreshCw, Save, Plus, Search, ChevronRight, ChevronDown, X, AlertCircle, Skull, Heart } from "@lucide/svelte";
-  import { loadBossEntities, saveJsonFile } from "../lib/fileService";
+  import { loadBossEntities, saveJsonFile, api } from "../lib/fileService";
+  import { createBossTemplate, type BossTemplateType } from "../lib/templates";
   import { BOSS_ABILITIES, BOSS_ABILITY_CODES, type BossEntity, type BossBehavior, type BossStage } from "../lib/types";
   import { t, type Lang } from "../lib/i18n";
 
@@ -19,6 +20,13 @@
   let saveStatus = $state("");
   let expandedAbilities = $state<Set<string>>(new Set());
   let bossFilter = $state("");
+  let showCreateBoss = $state(false);
+  let newBossCode = $state("");
+  let newBossHp = $state(1000);
+  let newBossHitboxX = $state(1.0);
+  let newBossHitboxY = $state(1.5);
+  let newBossTemplate = $state<BossTemplateType>("basic");
+  let createBossError = $state("");
 
   let currentBoss = $derived.by(() => {
     if (selectedBoss >= 0 && selectedBoss < bosses.length) return bosses[selectedBoss];
@@ -183,6 +191,44 @@
     return entry[lang] || entry["en"] || code;
   }
 
+  async function createBoss() {
+    createBossError = "";
+    const code = newBossCode.trim();
+    if (!code || code.length < 3 || code.length > 64) { createBossError = "Code: 3-64 characters"; return; }
+    if (!/^[a-z0-9\-]+$/.test(code)) { createBossError = "Code: only lowercase letters, digits, dash"; return; }
+    if (bosses.some(b => b.data.code === code)) { createBossError = "Boss with this code already exists"; return; }
+
+    // Derive boss directory from existing bosses or modPath
+    let bossDir: string;
+    if (bosses.length > 0) {
+      const firstPath = bosses[0].path;
+      bossDir = firstPath.substring(0, firstPath.lastIndexOf("\\"));
+    } else {
+      bossDir = `${modPath}\\assets\\vsquest\\entities\\boss`;
+    }
+
+    const filePath = `${bossDir}\\${code}.json`;
+
+    try {
+      const exists = await api.checkFileExists(filePath);
+      if (exists) { createBossError = "File already exists"; return; }
+
+      const template = createBossTemplate(code, newBossHp, newBossHitboxX, newBossHitboxY, newBossTemplate);
+      await api.createJsonFile(filePath, template);
+
+      await loadBosses();
+      const idx = bosses.findIndex(b => b.data.code === code);
+      if (idx >= 0) selectedBoss = idx;
+
+      showCreateBoss = false;
+      newBossCode = "";
+      newBossHp = 1000;
+      newBossHitboxX = 1.0;
+      newBossHitboxY = 1.5;
+      newBossTemplate = "basic";
+    } catch (e: any) { createBossError = e?.message || String(e); }
+  }
+
   $effect(() => {
     if (modPath) loadBosses();
   });
@@ -195,6 +241,13 @@
     <span class="text-xs text-zinc-500">{bosses.length} {t("bosses.total", lang)}</span>
 
     <div class="ml-auto flex items-center gap-2">
+      <button
+        onclick={() => (showCreateBoss = !showCreateBoss)}
+        class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
+      >
+        <Plus size={13} />
+        {t("create.boss", lang)}
+      </button>
       <button
         onclick={loadBosses}
         disabled={loading}
@@ -215,6 +268,75 @@
       {/if}
     </div>
   </div>
+
+  {#if showCreateBoss}
+    <div class="px-6 py-4 border-b border-zinc-800 bg-zinc-900/50">
+      <div class="flex items-center gap-4 flex-wrap">
+        <div class="flex flex-col gap-1">
+          <label class="text-[10px] text-zinc-500 uppercase tracking-wider">{t("form.bossCode", lang)}</label>
+          <input
+            type="text"
+            bind:value={newBossCode}
+            placeholder="my-boss"
+            class="w-40 text-xs"
+          />
+        </div>
+        <div class="flex flex-col gap-1">
+          <label class="text-[10px] text-zinc-500 uppercase tracking-wider">{t("form.hp", lang)}</label>
+          <input
+            type="number"
+            bind:value={newBossHp}
+            class="w-24 text-xs"
+          />
+        </div>
+        <div class="flex flex-col gap-1">
+          <label class="text-[10px] text-zinc-500 uppercase tracking-wider">{t("form.hitboxX", lang)}</label>
+          <input
+            type="number"
+            step="0.1"
+            bind:value={newBossHitboxX}
+            class="w-20 text-xs"
+          />
+        </div>
+        <div class="flex flex-col gap-1">
+          <label class="text-[10px] text-zinc-500 uppercase tracking-wider">{t("form.hitboxY", lang)}</label>
+          <input
+            type="number"
+            step="0.1"
+            bind:value={newBossHitboxY}
+            class="w-20 text-xs"
+          />
+        </div>
+        <div class="flex flex-col gap-1">
+          <label class="text-[10px] text-zinc-500 uppercase tracking-wider">{t("form.template", lang)}</label>
+          <select bind:value={newBossTemplate} class="text-xs">
+            <option value="basic">{t("form.templateBasic", lang)}</option>
+            <option value="phased">{t("form.templatePhased", lang)}</option>
+            <option value="summoner">{t("form.templateSummoner", lang)}</option>
+          </select>
+        </div>
+        <div class="flex items-end gap-2 mt-auto">
+          <button
+            onclick={createBoss}
+            class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
+          >
+            <Plus size={13} />
+            {t("common.create", lang)}
+          </button>
+          <button
+            onclick={() => { showCreateBoss = false; createBossError = ""; }}
+            class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
+          >
+            <X size={13} />
+            {t("common.cancel", lang)}
+          </button>
+        </div>
+      </div>
+      {#if createBossError}
+        <div class="mt-2 text-xs text-red-400">{createBossError}</div>
+      {/if}
+    </div>
+  {/if}
 
   {#if saveStatus}
     <div class="px-6 py-1.5 text-xs text-emerald-400 bg-emerald-500/5 border-b border-emerald-500/20">{saveStatus}</div>
@@ -360,7 +482,7 @@
                     <button
                       onclick={(e) => { e.stopPropagation(); removeAbility(abilityIdx); }}
                       class="p-1 text-zinc-500 hover:text-red-400 hover:bg-red-500/10 rounded transition-colors"
-                      title="Удалить"
+                      title="пїЅпїЅпїЅпїЅпїЅпїЅпїЅ"
                     >
                       <X size={13} />
                     </button>

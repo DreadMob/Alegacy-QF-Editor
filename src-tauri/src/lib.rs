@@ -26,6 +26,17 @@ pub fn run() {
             save_json_file,
             read_text_file,
             write_text_file,
+            create_snapshot,
+            list_snapshots,
+            delete_snapshot,
+            generate_patchnote,
+            // Quest Pack Builder
+            create_quest_pack,
+            create_json_file,
+            delete_json_file,
+            create_directory,
+            check_file_exists,
+            export_quest_pack,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

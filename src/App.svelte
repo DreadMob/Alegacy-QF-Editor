@@ -12,11 +12,13 @@
   import ReputationEditor from "./components/ReputationEditor.svelte";
   import LocalizationEditor from "./components/LocalizationEditor.svelte";
   import MiscConfigsEditor from "./components/MiscConfigsEditor.svelte";
+  import PatchnotesEditor from "./components/PatchnotesEditor.svelte";
+  import CreatePackDialog from "./components/CreatePackDialog.svelte";
   import Welcome from "./components/Welcome.svelte";
   import { openFolderDialog, api } from "./lib/fileService";
   import { getLang, setLang, t, type Lang } from "./lib/i18n";
 
-  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "quality" | "npcs" | "trials" | "reputation" | "localization" | "configs";
+  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "quality" | "npcs" | "trials" | "reputation" | "localization" | "configs" | "patchnotes";
 
   let currentView = $state<View>("welcome");
   let questsRoot = $state<string>(localStorage.getItem("alegacy-quests-root") || "");
@@ -25,6 +27,7 @@
   let modPath = $derived(questsRoot && activePack ? `${questsRoot}\\${activePack}` : "");
   let folderError = $state("");
   let lang = $state<Lang>(getLang());
+  let showCreatePack = $state(false);
 
   function toggleLang() {
     lang = lang === "ru" ? "en" : "ru";
@@ -62,6 +65,26 @@
     localStorage.setItem("alegacy-active-pack", pack);
   }
 
+  async function handleCreatePack(name: string, domain: string) {
+    if (!questsRoot) {
+      folderError = lang === "ru" ? "Сначала выберите папку" : "Select a folder first";
+      return;
+    }
+    try {
+      await api.createQuestPack(questsRoot, name, domain);
+      // Refresh packs list
+      const packs = await api.loadQuestPacks(questsRoot);
+      questPacks = packs.map(p => p.name);
+      // Select the new pack
+      activePack = name;
+      localStorage.setItem("alegacy-active-pack", name);
+      showCreatePack = false;
+      folderError = "";
+    } catch (e: any) {
+      folderError = `Error: ${e?.message || e}`;
+    }
+  }
+
   async function initPacks() {
     if (!questsRoot) {
       try {
@@ -87,7 +110,16 @@
   $effect(() => { initPacks(); });
 </script>
 
-<Sidebar {currentView} {modPath} {questPacks} {activePack} {lang} {onNavigate} onSelectFolder={selectFolder} onSelectPack={selectPack} />
+<Sidebar {currentView} {modPath} {questPacks} {activePack} {lang} {onNavigate} onSelectFolder={selectFolder} onSelectPack={selectPack} onCreatePack={() => showCreatePack = true} />
+
+<CreatePackDialog
+  open={showCreatePack}
+  {questsRoot}
+  existingPacks={questPacks}
+  {lang}
+  oncreate={handleCreatePack}
+  oncancel={() => showCreatePack = false}
+/>
 
 <main class="flex-1 flex flex-col min-w-0 overflow-hidden bg-[#0a0a0b]">
   <header class="h-12 flex items-center justify-between px-6 border-b border-zinc-800 bg-zinc-950 shrink-0">
@@ -138,6 +170,8 @@
       <LocalizationEditor {modPath} {lang} />
     {:else if currentView === "configs"}
       <MiscConfigsEditor {modPath} {lang} />
+    {:else if currentView === "patchnotes"}
+      <PatchnotesEditor {modPath} {lang} />
     {/if}
   </div>
 </main>

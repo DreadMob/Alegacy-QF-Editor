@@ -1,6 +1,7 @@
 <script lang="ts">
   import { RefreshCw, Save, Search, Copy, Trash2, Plus, AlertCircle, X, Table, LayoutGrid, ChevronRight, ChevronDown, FolderOpen } from "@lucide/svelte";
-  import { loadItemConfigs, saveJsonFile } from "../lib/fileService";
+  import { loadItemConfigs, saveJsonFile, api } from "../lib/fileService";
+  import { createItemTemplate } from "../lib/templates";
   import { ATTRIBUTE_NAMES, type ActionItem, type ItemConfigFile } from "../lib/types";
   import { t, type Lang } from "../lib/i18n";
 
@@ -23,6 +24,11 @@
   let editingCell = $state<{ row: number; col: string } | null>(null);
   let editingValue = $state("");
   let collapsedFolders = $state<Set<string>>(new Set());
+  let showCreateItem = $state(false);
+  let newItemId = $state("");
+  let newItemCode = $state("");
+  let newItemName = $state("");
+  let createItemError = $state("");
 
   // All known attribute keys for dropdown
   let allKnownAttrs = $derived.by(() => Object.keys(ATTRIBUTE_NAMES));
@@ -157,6 +163,44 @@
     unsavedChanges.add(targetPath);
     unsavedChanges = new Set(unsavedChanges);
     selectedItem = items.length - 1;
+  }
+
+  async function createItem() {
+    createItemError = "";
+    const id = newItemId.trim();
+    const code = newItemCode.trim();
+    if (!id || id.length > 64) { createItemError = "ID required (max 64 chars)"; return; }
+    if (!code || code.length > 64) { createItemError = "Item code required (max 64 chars)"; return; }
+    if (items.some(i => i.item.id === id)) { createItemError = "Item with this ID already exists"; return; }
+
+    // Find target file - use first existing item's path, or construct one
+    let targetPath: string;
+    if (items.length > 0) {
+      targetPath = items[0].path;
+    } else {
+      targetPath = `${modPath}\\assets\\vsquest\\config\\itemconfig\\items.json`;
+    }
+
+    const template = createItemTemplate(id, code, newItemName.trim(), "");
+
+    try {
+      // Load existing file or create new
+      const existingItems = items.filter(i => i.path === targetPath).map(i => i.item);
+      const fileData = { actionItems: [...existingItems, template] };
+      await api.saveJsonFile(targetPath, fileData, true);
+
+      // Reload
+      await loadItems();
+      const idx = items.findIndex(i => i.item.id === id);
+      if (idx >= 0) selectedItem = idx;
+
+      showCreateItem = false;
+      newItemId = "";
+      newItemCode = "";
+      newItemName = "";
+    } catch (e: any) {
+      createItemError = e?.message || String(e);
+    }
   }
 
   function updateField(field: "id" | "itemCode" | "name" | "description", value: string) {
@@ -306,6 +350,10 @@
     </div>
 
     <div class="ml-auto flex items-center gap-2">
+      <button onclick={() => (showCreateItem = !showCreateItem)} class="flex items-center gap-1.5 bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/30 text-violet-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
+        <Plus size={13} />
+        {t("create.item", lang)}
+      </button>
       <button onclick={createNewItem} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
         <Plus size={13} />
         {t("items.newItem", lang)}
@@ -322,6 +370,39 @@
       {/if}
     </div>
   </div>
+
+  {#if showCreateItem}
+    <div class="px-6 py-3 border-b border-zinc-800 bg-zinc-900/50">
+      <div class="flex items-end gap-3 flex-wrap">
+        <div class="flex flex-col gap-1">
+          <label class="text-xs text-zinc-500">{t("form.itemId", lang)} *</label>
+          <input type="text" bind:value={newItemId} placeholder="unique-item-id" maxlength={64} class="px-2.5 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded-md text-zinc-200 w-48 focus:border-violet-500 focus:outline-none" />
+        </div>
+        <div class="flex flex-col gap-1">
+          <label class="text-xs text-zinc-500">{t("form.itemCode", lang)} *</label>
+          <input type="text" bind:value={newItemCode} placeholder="game:itemcode" maxlength={64} class="px-2.5 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded-md text-zinc-200 w-48 focus:border-violet-500 focus:outline-none" />
+        </div>
+        <div class="flex flex-col gap-1">
+          <label class="text-xs text-zinc-500">{t("form.itemName", lang)}</label>
+          <input type="text" bind:value={newItemName} placeholder="Display Name" class="px-2.5 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded-md text-zinc-200 w-48 focus:border-violet-500 focus:outline-none" />
+        </div>
+        <button onclick={createItem} class="flex items-center gap-1.5 bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/30 text-violet-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
+          <Plus size={13} />
+          {t("common.create", lang)}
+        </button>
+        <button onclick={() => { showCreateItem = false; createItemError = ""; }} class="flex items-center gap-1.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
+          <X size={13} />
+          {t("common.cancel", lang)}
+        </button>
+      </div>
+      {#if createItemError}
+        <div class="mt-2 flex items-center gap-1.5 text-xs text-red-400">
+          <AlertCircle size={12} />
+          {createItemError}
+        </div>
+      {/if}
+    </div>
+  {/if}
 
   {#if saveStatus}
     <div class="px-6 py-1.5 text-xs text-emerald-400 bg-emerald-500/5 border-b border-emerald-500/20">{saveStatus}</div>
@@ -366,7 +447,7 @@
                     ondblclick={() => startEdit(rowIdx, "id", entry.item.id)}
                   >
                     {#if editingCell?.row === rowIdx && editingCell?.col === "id"}
-                      <input type="text" bind:value={editingValue} onblur={commitEdit} onkeydown={(e) => { if (e.key === "Enter") commitEdit(); if (e.key === "Escape") cancelEdit(); }} class="w-full text-xs font-mono" autofocus />
+                      <input type="text" bind:value={editingValue} onblur={commitEdit} onkeydown={(e) => { if (e.key === "Enter") commitEdit(); if (e.key === "Escape") cancelEdit(); }} class="w-full text-xs font-mono" />
                     {:else}
                       {entry.item.id}
                     {/if}
@@ -376,7 +457,7 @@
                     ondblclick={() => startEdit(rowIdx, "itemCode", entry.item.itemCode)}
                   >
                     {#if editingCell?.row === rowIdx && editingCell?.col === "itemCode"}
-                      <input type="text" bind:value={editingValue} onblur={commitEdit} onkeydown={(e) => { if (e.key === "Enter") commitEdit(); if (e.key === "Escape") cancelEdit(); }} class="w-full text-xs font-mono" autofocus />
+                      <input type="text" bind:value={editingValue} onblur={commitEdit} onkeydown={(e) => { if (e.key === "Enter") commitEdit(); if (e.key === "Escape") cancelEdit(); }} class="w-full text-xs font-mono" />
                     {:else}
                       {entry.item.itemCode}
                     {/if}
@@ -386,7 +467,7 @@
                     ondblclick={() => startEdit(rowIdx, "name", entry.item.name || "")}
                   >
                     {#if editingCell?.row === rowIdx && editingCell?.col === "name"}
-                      <input type="text" bind:value={editingValue} onblur={commitEdit} onkeydown={(e) => { if (e.key === "Enter") commitEdit(); if (e.key === "Escape") cancelEdit(); }} class="w-full text-xs" autofocus />
+                      <input type="text" bind:value={editingValue} onblur={commitEdit} onkeydown={(e) => { if (e.key === "Enter") commitEdit(); if (e.key === "Escape") cancelEdit(); }} class="w-full text-xs" />
                     {:else}
                       {stripHtml(entry.item.name || "")}
                     {/if}
@@ -399,7 +480,7 @@
                       ondblclick={() => startEdit(rowIdx, attr, val !== undefined ? String(val) : "0")}
                     >
                       {#if editingCell?.row === rowIdx && editingCell?.col === attr}
-                        <input type="number" step="0.01" bind:value={editingValue} onblur={commitEdit} onkeydown={(e) => { if (e.key === "Enter") commitEdit(); if (e.key === "Escape") cancelEdit(); }} class="w-20 text-xs text-right font-mono" autofocus />
+                        <input type="number" step="0.01" bind:value={editingValue} onblur={commitEdit} onkeydown={(e) => { if (e.key === "Enter") commitEdit(); if (e.key === "Escape") cancelEdit(); }} class="w-20 text-xs text-right font-mono" />
                       {:else}
                         {val !== undefined ? val : "—"}
                       {/if}
@@ -475,15 +556,15 @@
             <div class="flex items-start justify-between">
               <div class="space-y-2 flex-1 min-w-0">
                 <div>
-                  <label class="text-[10px] text-zinc-500 uppercase tracking-wider">ID</label>
+                  <span class="text-[10px] text-zinc-500 uppercase tracking-wider">ID</span>
                   <input type="text" value={currentItem.item.id} onchange={(e) => updateField("id", (e.target as HTMLInputElement).value)} class="w-full text-sm font-mono mt-0.5" />
                 </div>
                 <div>
-                  <label class="text-[10px] text-zinc-500 uppercase tracking-wider">Item Code</label>
+                  <span class="text-[10px] text-zinc-500 uppercase tracking-wider">Item Code</span>
                   <input type="text" value={currentItem.item.itemCode} onchange={(e) => updateField("itemCode", (e.target as HTMLInputElement).value)} class="w-full text-sm font-mono mt-0.5" />
                 </div>
                 <div>
-                  <label class="text-[10px] text-zinc-500 uppercase tracking-wider">{t("items.name", lang)}</label>
+                  <span class="text-[10px] text-zinc-500 uppercase tracking-wider">{t("items.name", lang)}</span>
                   <div class="flex items-center gap-2 mt-0.5">
                     <input type="text" value={currentItem.item.name || ""} onchange={(e) => updateField("name", (e.target as HTMLInputElement).value)} class="flex-1 text-sm" />
                     <input
@@ -501,7 +582,7 @@
                   {/if}
                 </div>
                 <div>
-                  <label class="text-[10px] text-zinc-500 uppercase tracking-wider">Description</label>
+                  <span class="text-[10px] text-zinc-500 uppercase tracking-wider">Description</span>
                   <div class="flex items-center gap-2 mt-0.5">
                     <input type="text" value={currentItem.item.description || ""} onchange={(e) => updateField("description", (e.target as HTMLInputElement).value)} class="flex-1 text-sm" />
                     <input

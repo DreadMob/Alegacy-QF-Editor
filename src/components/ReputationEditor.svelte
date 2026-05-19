@@ -21,28 +21,7 @@
   let npcIds = $derived.by(() => config ? Object.keys(config.npcs) : []);
   let currentNpc = $derived.by(() => config && selectedNpc ? config.npcs[selectedNpc] : null);
 
-  async function load() {
-    if (!modPath) return;
-    loading = true; error = "";
-    try {
-      const api = window.electronAPI;
-      const assetsPath = await api.joinPath(modPath, "assets");
-      const dirs = await api.readDir(assetsPath);
-      for (const d of dirs.entries.filter((e: any) => e.isDirectory)) {
-        const rPath = await api.joinPath(assetsPath, d.name, "config", "reputation.json");
-        if (await api.exists(rPath)) {
-          const content = await api.readTextFile(rPath);
-          config = JSON.parse(content.replace(/^\uFEFF/, ""));
-          configPath = rPath;
-          const keys = Object.keys(config!.npcs);
-          if (keys.length > 0) selectedNpc = keys[0];
-          loading = false; return;
-        }
-      }
-      error = lang === "ru" ? "reputation.json не найден" : "reputation.json not found";
-    } catch (e: any) { error = e?.message || e; }
-    loading = false;
-  }
+  async function load() { if (!modPath) return; loading = true; error = ""; try { const { api } = await import("../lib/fileService"); const result = await api.loadReputation(modPath); if (result) { const [path, data] = result; config = data; configPath = path; const keys = Object.keys(config.npcs); if (keys.length > 0) selectedNpc = keys[0]; } else { error = lang === "ru" ? "reputation.json не найден" : "reputation.json not found"; } } catch (e: any) { error = e?.message || e; } loading = false; }
 
   function markChanged() { unsaved = true; config = { ...config! }; }
 
@@ -106,7 +85,7 @@
         {#if currentNpc}
           <div class="max-w-3xl space-y-5">
             <div class="flex items-center gap-3"><Star size={20} class="text-amber-400" /><h3 class="text-lg font-semibold text-zinc-100 font-mono">{selectedNpc}</h3></div>
-            <div><label class="text-[10px] text-zinc-500 uppercase">Title Lang Key</label><input type="text" value={currentNpc.titleLangKey} onchange={(e) => { currentNpc.titleLangKey = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-sm font-mono mt-0.5" /></div>
+            <div><span class="text-[10px] text-zinc-500 uppercase">Title Lang Key</span><input type="text" value={currentNpc.titleLangKey} onchange={(e) => { currentNpc.titleLangKey = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-sm font-mono mt-0.5" /></div>
 
             <!-- Reputation progress visualization -->
             <div class="bg-zinc-900 rounded-lg p-4">

@@ -2,13 +2,29 @@ use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
+use encoding_rs::WINDOWS_1251;
 
-/// Read a JSON file, stripping BOM if present
+/// Read a JSON file, handling BOM and encoding issues
 pub fn read_json(path: &Path) -> Result<Value, String> {
-    let mut content = fs::read_to_string(path).map_err(|e| e.to_string())?;
-    if content.starts_with('\u{feff}') {
-        content = content[3..].to_string();
-    }
+    let bytes = fs::read(path).map_err(|e| e.to_string())?;
+    
+    // Strip UTF-8 BOM if present
+    let raw = if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
+        &bytes[3..]
+    } else {
+        &bytes
+    };
+    
+    // Try UTF-8 first
+    let content = match std::str::from_utf8(raw) {
+        Ok(s) => s.to_string(),
+        Err(_) => {
+            // Fall back to Windows-1251 (common for Russian text)
+            let (decoded, _, _) = WINDOWS_1251.decode(raw);
+            decoded.to_string()
+        }
+    };
+    
     serde_json::from_str(&content).map_err(|e| format!("{}: {}", path.display(), e))
 }
 

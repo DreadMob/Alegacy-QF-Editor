@@ -104,6 +104,65 @@ const translations: Record<string, Record<Lang, string>> = {
   "common.cancel": { ru: "Отмена", en: "Cancel" },
   "common.confirm": { ru: "Подтвердить", en: "Confirm" },
   "common.error": { ru: "Ошибка", en: "Error" },
+  "common.create": { ru: "Создать", en: "Create" },
+  "common.export": { ru: "Экспорт", en: "Export" },
+  "common.validate": { ru: "Валидация", en: "Validate" },
+  "common.validating": { ru: "Проверка...", en: "Validating..." },
+  "common.exporting": { ru: "Экспорт...", en: "Exporting..." },
+  "common.noMatches": { ru: "Нет совпадений", en: "No matches" },
+  "common.dependencies": { ru: "Зависимости:", en: "Dependencies:" },
+
+  // Create entities
+  "create.questPack": { ru: "Создать квестпак", en: "Create Quest Pack" },
+  "create.quest": { ru: "Создать квест", en: "Create Quest" },
+  "create.item": { ru: "Создать предмет", en: "Create Item" },
+  "create.boss": { ru: "Создать босса", en: "Create Boss" },
+  "create.npc": { ru: "Создать NPC", en: "Create NPC" },
+  "create.bossHunt": { ru: "Создать BossHunt", en: "Create BossHunt" },
+  "create.dialogue": { ru: "Создать компонент", en: "Create Component" },
+
+  // Create pack dialog
+  "createPack.title": { ru: "Создать квестпак", en: "Create Quest Pack" },
+  "createPack.name": { ru: "Имя квестпака", en: "Quest Pack Name" },
+  "createPack.nameHint": { ru: "Имя папки (1-64 символа)", en: "Folder name (1-64 chars)" },
+  "createPack.domain": { ru: "Имя домена (namespace)", en: "Domain Name (namespace)" },
+  "createPack.domainHint": { ru: "Только строчные латинские буквы и цифры (1-32)", en: "Lowercase letters and digits only (1-32)" },
+  "createPack.exists": { ru: "Квестпак с таким именем уже существует", en: "Quest pack with this name already exists" },
+  "createPack.invalidName": { ru: "Имя содержит запрещённые символы: \\ / : * ? \" < > |", en: "Name contains forbidden characters: \\ / : * ? \" < > |" },
+  "createPack.invalidDomain": { ru: "Домен: 1-32 символа, только строчные латинские буквы и цифры", en: "Domain: 1-32 chars, lowercase letters and digits only" },
+
+  // Validation
+  "validation.title": { ru: "Результаты валидации", en: "Validation Results" },
+  "validation.allGood": { ru: "Всё в порядке", en: "All good" },
+  "validation.noIssues": { ru: "Ошибок не обнаружено!", en: "No issues found!" },
+  "validation.exportZip": { ru: "Экспорт в ZIP", en: "Export ZIP" },
+  "validation.exported": { ru: "Экспортировано", en: "Exported" },
+
+  // Delete
+  "delete.title": { ru: "Подтверждение удаления", en: "Confirm Deletion" },
+  "delete.confirm": { ru: "Удалить", en: "Delete" },
+  "delete.questMsg": { ru: "Удалить этот квест?", en: "Delete this quest?" },
+  "delete.bossMsg": { ru: "Удалить этого босса?", en: "Delete this boss?" },
+  "delete.npcMsg": { ru: "Удалить этого NPC?", en: "Delete this NPC?" },
+  "delete.itemMsg": { ru: "Удалить этот предмет?", en: "Delete this item?" },
+
+  // Form labels
+  "form.questId": { ru: "ID квеста", en: "Quest ID" },
+  "form.category": { ru: "Категория", en: "Category" },
+  "form.selectOrNew": { ru: "-- выбрать или ввести новую --", en: "-- select or type new --" },
+  "form.bossCode": { ru: "Код босса", en: "Boss Code" },
+  "form.hp": { ru: "HP", en: "HP" },
+  "form.hitboxX": { ru: "Хитбокс X", en: "Hitbox X" },
+  "form.hitboxY": { ru: "Хитбокс Y", en: "Hitbox Y" },
+  "form.template": { ru: "Шаблон", en: "Template" },
+  "form.templateBasic": { ru: "Базовый", en: "Basic" },
+  "form.templatePhased": { ru: "С фазами", en: "Phased" },
+  "form.templateSummoner": { ru: "Призыватель", en: "Summoner" },
+  "form.npcCode": { ru: "Код NPC", en: "NPC Code" },
+  "form.questGiver": { ru: "Квестгивер", en: "Quest Giver" },
+  "form.itemId": { ru: "ID предмета", en: "Item ID" },
+  "form.itemCode": { ru: "Код предмета", en: "Item Code" },
+  "form.itemName": { ru: "Название", en: "Name" },
 
   // Welcome
   "welcome.title": { ru: "Рабочая среда", en: "Workspace" },

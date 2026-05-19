@@ -24,27 +24,7 @@
 
   let current = $derived.by(() => config && selected >= 0 && selected < config.qualities.length ? config.qualities[selected] : null);
 
-  async function load() {
-    if (!modPath) return;
-    loading = true; error = "";
-    try {
-      const api = window.electronAPI;
-      const assetsPath = await api.joinPath(modPath, "assets");
-      const dirs = await api.readDir(assetsPath);
-      for (const d of dirs.entries.filter((e: any) => e.isDirectory)) {
-        const qPath = await api.joinPath(assetsPath, d.name, "config", "qualityconfig.json");
-        if (await api.exists(qPath)) {
-          const content = await api.readTextFile(qPath);
-          config = JSON.parse(content.replace(/^\uFEFF/, ""));
-          configPath = qPath;
-          if (config!.qualities.length > 0) selected = 0;
-          loading = false; return;
-        }
-      }
-      error = lang === "ru" ? "qualityconfig.json не найден" : "qualityconfig.json not found";
-    } catch (e: any) { error = e?.message || e; }
-    loading = false;
-  }
+  async function load() { if (!modPath) return; loading = true; error = ""; try { const { api } = await import("../lib/fileService"); const result = await api.loadQuality(modPath); if (result) { const [path, data] = result; config = data; configPath = path; if (config.qualities.length > 0) selected = 0; } else { error = lang === "ru" ? "qualityconfig.json не найден" : "qualityconfig.json not found"; } } catch (e: any) { error = e?.message || e; } loading = false; }
 
   function markChanged() { unsaved = true; config = { ...config! }; }
 
@@ -142,15 +122,15 @@
             </div>
 
             <div class="grid grid-cols-2 gap-4">
-              <div><label class="text-[10px] text-zinc-500 uppercase">ID</label><input type="text" value={current.id} onchange={(e) => updateField("id", (e.target as HTMLInputElement).value)} class="w-full text-sm font-mono mt-0.5" /></div>
-              <div><label class="text-[10px] text-zinc-500 uppercase">Name</label><input type="text" value={current.name} onchange={(e) => updateField("name", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
-              <div><label class="text-[10px] text-zinc-500 uppercase">Color</label><div class="flex gap-2 mt-0.5"><input type="color" value={current.color} oninput={(e) => updateField("color", (e.target as HTMLInputElement).value)} class="w-10 h-8 rounded border border-zinc-700 cursor-pointer bg-transparent p-0.5" /><input type="text" value={current.color} onchange={(e) => updateField("color", (e.target as HTMLInputElement).value)} class="flex-1 text-sm font-mono" /></div></div>
-              <div><label class="text-[10px] text-zinc-500 uppercase">Chance</label><input type="number" step="0.01" value={current.chance} onchange={(e) => updateField("chance", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
-              <div><label class="text-[10px] text-zinc-500 uppercase">Min Bonus %</label><input type="number" value={current.minBonusPercent} onchange={(e) => updateField("minBonusPercent", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
-              <div><label class="text-[10px] text-zinc-500 uppercase">Max Bonus %</label><input type="number" value={current.maxBonusPercent} onchange={(e) => updateField("maxBonusPercent", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
-              <div><label class="text-[10px] text-zinc-500 uppercase">Bonus Mode</label><select value={current.bonusMode} onchange={(e) => updateField("bonusMode", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="all">all</option><option value="random">random</option><option value="single">single</option></select></div>
-              <div><label class="text-[10px] text-zinc-500 uppercase">Per Attribute</label><select value={current.perAttribute ? "true" : "false"} onchange={(e) => updateField("perAttribute", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
-              <div><label class="text-[10px] text-zinc-500 uppercase">Exclusive</label><select value={current.exclusive ? "true" : "false"} onchange={(e) => updateField("exclusive", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">ID</span><input type="text" value={current.id} onchange={(e) => updateField("id", (e.target as HTMLInputElement).value)} class="w-full text-sm font-mono mt-0.5" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Name</span><input type="text" value={current.name} onchange={(e) => updateField("name", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Color</span><div class="flex gap-2 mt-0.5"><input type="color" value={current.color} oninput={(e) => updateField("color", (e.target as HTMLInputElement).value)} class="w-10 h-8 rounded border border-zinc-700 cursor-pointer bg-transparent p-0.5" /><input type="text" value={current.color} onchange={(e) => updateField("color", (e.target as HTMLInputElement).value)} class="flex-1 text-sm font-mono" /></div></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Chance</span><input type="number" step="0.01" value={current.chance} onchange={(e) => updateField("chance", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Min Bonus %</span><input type="number" value={current.minBonusPercent} onchange={(e) => updateField("minBonusPercent", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Max Bonus %</span><input type="number" value={current.maxBonusPercent} onchange={(e) => updateField("maxBonusPercent", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Bonus Mode</span><select value={current.bonusMode} onchange={(e) => updateField("bonusMode", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="all">all</option><option value="random">random</option><option value="single">single</option></select></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Per Attribute</span><select value={current.perAttribute ? "true" : "false"} onchange={(e) => updateField("perAttribute", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Exclusive</span><select value={current.exclusive ? "true" : "false"} onchange={(e) => updateField("exclusive", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
             </div>
 
             <!-- Applicable Items -->

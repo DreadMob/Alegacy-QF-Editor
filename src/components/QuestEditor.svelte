@@ -1,6 +1,7 @@
 <script lang="ts">
   import { RefreshCw, Save, Plus, Search, X, AlertCircle, ScrollText, Target, Gift, Play, Trash2, ChevronDown, ChevronRight, Layers, Clock, MapPin, Sword, Eye, Zap, Copy } from "@lucide/svelte";
-  import { loadQuestConfigs, saveJsonFile } from "../lib/fileService";
+  import { loadQuestConfigs, saveJsonFile, api } from "../lib/fileService";
+  import { createQuestTemplate } from "../lib/templates";
   import { t, type Lang } from "../lib/i18n";
   import { QUEST_OBJECTIVES, QUEST_OBJECTIVE_CODES, QUEST_ACTIONS, QUEST_ACTION_CODES } from "../lib/types";
 
@@ -38,6 +39,11 @@
   let saveStatus = $state("");
   let expandedSections = $state<Set<string>>(new Set(["meta","killObj","actionObj","itemRewards","actionRewards","onAccepted","stages","gatherObj","randomRewards"]));
   let selectedStage = $state<number>(0);
+
+  let showCreateForm = $state(false);
+  let newQuestId = $state("");
+  let newQuestCategory = $state("");
+  let createError = $state("");
 
   let categories = $derived.by(() => { const cats = new Set<string>(); for (const q of quests) cats.add(q.category); return Array.from(cats).sort(); });
   let filteredQuests = $derived.by(() => { if (!filter) return quests; const f = filter.toLowerCase(); return quests.filter(q => q.data.id.toLowerCase().includes(f) || q.category.toLowerCase().includes(f)); });
@@ -157,6 +163,57 @@
     return "📌";
   }
 
+  // Create new quest
+  async function createQuest() {
+    createError = "";
+    const id = newQuestId.trim();
+    const category = newQuestCategory.trim();
+
+    if (!id || id.length < 3 || id.length > 64) { createError = "ID must be 3-64 characters"; return; }
+    if (!/^[a-z0-9\-:]+$/.test(id)) { createError = "ID can only contain a-z, 0-9, dash, colon"; return; }
+    if (!category) { createError = "Category is required"; return; }
+
+    // Derive quests root directory from existing quests or modPath
+    let questsRootDir: string;
+    if (quests.length > 0) {
+      // Strip category/filename from first quest path to get quests root
+      const firstPath = quests[0].path;
+      const parts = firstPath.split("\\");
+      // path is like ...\\config\\quests\\<category>\\<file>.json
+      const questsIdx = parts.lastIndexOf("quests");
+      if (questsIdx >= 0) {
+        questsRootDir = parts.slice(0, questsIdx + 1).join("\\");
+      } else {
+        // fallback: go up 2 levels from file (category + quests)
+        questsRootDir = parts.slice(0, -2).join("\\");
+      }
+    } else {
+      // No quests yet - try to find assets subfolder
+      questsRootDir = `${modPath}\\assets\\vsquest\\config\\quests`;
+    }
+
+    const filePath = `${questsRootDir}\\${category}\\${id}.json`;
+
+    try {
+      const exists = await api.checkFileExists(filePath);
+      if (exists) { createError = "A quest with this ID already exists in this category"; return; }
+
+      // Ensure category directory exists
+      await api.createDirectory(`${questsRootDir}\\${category}`);
+      await api.createJsonFile(filePath, createQuestTemplate(id));
+
+      // Reload and select the new quest
+      await loadQuests();
+      const idx = quests.findIndex(q => q.data.id === id && q.category === category);
+      if (idx >= 0) selectedQuest = idx;
+
+      // Reset form
+      showCreateForm = false;
+      newQuestId = "";
+      newQuestCategory = "";
+    } catch (e: any) { createError = e?.message || String(e); }
+  }
+
   $effect(() => { if (modPath) loadQuests(); });
 </script>
 
@@ -209,12 +266,12 @@
   </div>
 {/snippet}
 
-{#snippet sectionHeader(id: string, icon: any, title: string, count: number, addFn?: () => void, selectFn?: (type: string) => void)}
+{#snippet sectionHeader(id: string, Icon: any, title: string, count: number, addFn?: () => void, selectFn?: (type: string) => void)}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <div onclick={() => toggleSection(id)} class="flex items-center gap-2 px-4 py-2.5 bg-zinc-900/50 hover:bg-zinc-900 cursor-pointer rounded-t-lg border border-zinc-800">
     {#if expandedSections.has(id)}<ChevronDown size={13} class="text-zinc-500" />{:else}<ChevronRight size={13} class="text-zinc-500" />{/if}
-    <svelte:component this={icon} size={14} class="text-zinc-400" />
+    <Icon size={14} class="text-zinc-400" />
     <span class="text-sm font-semibold text-zinc-100">{title}</span>
     <span class="text-zinc-500 text-xs">({count})</span>
     {#if addFn}
@@ -229,12 +286,12 @@
   </div>
 {/snippet}
 
-{#snippet actionSectionHeader(id: string, icon: any, title: string, count: number, addFn: (type: string) => void, color: string)}
+{#snippet actionSectionHeader(id: string, Icon: any, title: string, count: number, addFn: (type: string) => void, color: string)}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <div onclick={() => toggleSection(id)} class="flex items-center gap-2 px-4 py-2.5 bg-zinc-900/50 hover:bg-zinc-900 cursor-pointer rounded-t-lg border border-zinc-800">
     {#if expandedSections.has(id)}<ChevronDown size={13} class="text-zinc-500" />{:else}<ChevronRight size={13} class="text-zinc-500" />{/if}
-    <svelte:component this={icon} size={14} style="color: {color}" />
+    <Icon size={14} style="color: {color}" />
     <span class="text-sm font-semibold text-zinc-100">{title}</span>
     <span class="text-zinc-500 text-xs">({count})</span>
     <select onclick={(e) => e.stopPropagation()} onchange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) { addFn(v); (e.target as HTMLSelectElement).value = ""; } }} class="ml-auto bg-zinc-800 border border-zinc-700 text-zinc-300 text-[11px] rounded px-2 py-1">
@@ -249,11 +306,35 @@
     <h2 class="text-sm font-semibold text-zinc-100">{t("quests.title", lang)}</h2>
     <span class="text-xs text-zinc-500">{quests.length} {t("quests.total", lang)}</span>
     <div class="ml-auto flex items-center gap-2">
+      <button onclick={() => showCreateForm = !showCreateForm} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("create.quest", lang)}</button>
       <button onclick={loadQuests} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
       {#if currentQuest}<button onclick={duplicateQuest} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Copy size={13} /></button>{/if}
       {#if unsavedChanges.size > 0}<button onclick={saveCurrentQuest} class="flex items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("quests.save", lang)}</button>{/if}
     </div>
   </div>
+  {#if showCreateForm}
+  <div class="px-6 py-3 border-b border-zinc-800 bg-zinc-900/50">
+    <div class="flex items-end gap-3">
+      <div class="flex flex-col gap-1">
+        <label class="text-xs text-zinc-400">{t("form.questId", lang)}</label>
+        <input type="text" bind:value={newQuestId} placeholder="my-quest-id" class="bg-zinc-950 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-200 w-48 focus:border-emerald-500/50 focus:outline-none" />
+      </div>
+      <div class="flex flex-col gap-1">
+        <label class="text-xs text-zinc-400">{t("form.category", lang)}</label>
+        <div class="flex gap-1">
+          <select bind:value={newQuestCategory} class="bg-zinc-950 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-200 focus:border-emerald-500/50 focus:outline-none">
+            <option value="">{t("form.selectOrNew", lang)}</option>
+            {#each categories as cat}<option value={cat}>{cat}</option>{/each}
+          </select>
+          <input type="text" bind:value={newQuestCategory} placeholder="new-category" class="bg-zinc-950 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-200 w-32 focus:border-emerald-500/50 focus:outline-none" />
+        </div>
+      </div>
+      <button onclick={createQuest} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("common.create", lang)}</button>
+      <button onclick={() => { showCreateForm = false; createError = ""; }} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><X size={13} /></button>
+    </div>
+    {#if createError}<p class="mt-2 text-xs text-red-400">{createError}</p>{/if}
+  </div>
+  {/if}
   {#if saveStatus}<div class="px-6 py-1.5 text-xs text-emerald-400 bg-emerald-500/5 border-b border-emerald-500/20">{saveStatus}</div>{/if}
   {#if error}<div class="mx-6 mt-4 flex items-start gap-2 bg-red-500/10 border border-red-500/30 rounded-md p-3 text-sm text-red-400"><AlertCircle size={16} class="shrink-0 mt-0.5" /><span>{error}</span></div>{/if}
 
@@ -296,9 +377,9 @@
 
             <!-- Meta -->
             <div class="grid grid-cols-4 gap-3">
-              <div><label class="text-[10px] text-zinc-500 uppercase">Cooldown</label><input type="number" value={currentQuest.data.cooldown ?? -1} onchange={(e) => updateMeta("cooldown", (e.target as HTMLInputElement).value)} class="w-full text-xs mt-0.5" /></div>
-              <div><label class="text-[10px] text-zinc-500 uppercase">Per Player</label><select value={currentQuest.data.perPlayer ? "true" : "false"} onchange={(e) => updateMeta("perPlayer", (e.target as HTMLSelectElement).value)} class="w-full text-xs mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
-              <div><label class="text-[10px] text-zinc-500 uppercase">Predecessor</label><input type="text" value={currentQuest.data.predecessor || ""} onchange={(e) => updateMeta("predecessor", (e.target as HTMLInputElement).value)} class="w-full text-xs mt-0.5 font-mono" placeholder="none" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Cooldown</span><input type="number" value={currentQuest.data.cooldown ?? -1} onchange={(e) => updateMeta("cooldown", (e.target as HTMLInputElement).value)} class="w-full text-xs mt-0.5" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Per Player</span><select value={currentQuest.data.perPlayer ? "true" : "false"} onchange={(e) => updateMeta("perPlayer", (e.target as HTMLSelectElement).value)} class="w-full text-xs mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Predecessor</span><input type="text" value={currentQuest.data.predecessor || ""} onchange={(e) => updateMeta("predecessor", (e.target as HTMLInputElement).value)} class="w-full text-xs mt-0.5 font-mono" placeholder="none" /></div>
               <div class="flex items-end">
                 {#if !hasStages}<button onclick={convertToStaged} class="w-full flex items-center justify-center gap-1.5 bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-purple-400 px-2 py-1.5 rounded text-xs transition-colors"><Layers size={12} />{lang === "ru" ? "→ Стадии" : "→ Stages"}</button>{/if}
               </div>
@@ -326,7 +407,7 @@
 
                 {#if currentStage}
                   <div class="space-y-3">
-                    <div><label class="text-[10px] text-zinc-500 uppercase">Stage Title Lang Key</label><input type="text" value={currentStage.stageTitleLangKey} onchange={(e) => { currentStage.stageTitleLangKey = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono mt-0.5" /></div>
+                    <div><span class="text-[10px] text-zinc-500 uppercase">Stage Title Lang Key</span><input type="text" value={currentStage.stageTitleLangKey} onchange={(e) => { currentStage.stageTitleLangKey = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono mt-0.5" /></div>
 
                     <!-- Stage Kill Objectives -->
                     {#if currentStage.killObjectives?.length || true}

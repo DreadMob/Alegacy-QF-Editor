@@ -25,35 +25,7 @@
   let quizConfigs = $state<{ path: string; data: any }[]>([]);
   let selectedQuiz = $state<number>(0);
 
-  async function load() {
-    if (!modPath) return;
-    loading = true; error = "";
-    try {
-      const api = window.electronAPI;
-      const assetsPath = await api.joinPath(modPath, "assets");
-      const dirs = await api.readDir(assetsPath);
-      for (const d of dirs.entries.filter((e: any) => e.isDirectory)) {
-        const base = await api.joinPath(assetsPath, d.name, "config");
-        // Reroll
-        const rp = await api.joinPath(base, "rerollconfig.json");
-        if (await api.exists(rp)) { rerollConfig = JSON.parse((await api.readTextFile(rp)).replace(/^\uFEFF/, "")); rerollPath = rp; }
-        // Promo
-        const pp = await api.joinPath(base, "promocodes.json");
-        if (await api.exists(pp)) { promoConfig = JSON.parse((await api.readTextFile(pp)).replace(/^\uFEFF/, "")); promoPath = pp; }
-        // QuestLand
-        const ql = await api.joinPath(base, "questland.json");
-        if (await api.exists(ql)) { questlandConfig = JSON.parse((await api.readTextFile(ql)).replace(/^\uFEFF/, "")); questlandPath = ql; }
-        // Quizzes
-        const qzPath = await api.joinPath(base, "quizzes");
-        if (await api.exists(qzPath)) {
-          const files = await api.findJsonFiles(qzPath);
-          const parsed = await api.readJsonFiles(files);
-          for (const { path, data, error: err } of parsed) { if (!err && data?.id) quizConfigs.push({ path, data }); }
-        }
-      }
-    } catch (e: any) { error = e?.message || e; }
-    loading = false;
-  }
+  async function load() { if (!modPath) return; loading = true; error = ""; try { const { api } = await import("../lib/fileService"); const result = await api.loadMiscConfigs(modPath); if (result.reroll) { rerollConfig = result.reroll[1]; rerollPath = result.reroll[0]; } if (result.promo) { promoConfig = result.promo[1]; promoPath = result.promo[0]; } if (result.questland) { questlandConfig = result.questland[1]; questlandPath = result.questland[0]; } quizConfigs = result.quizzes.map(([path, data]: [string, any]) => ({ path, data })); } catch (e: any) { error = e?.message || e; } loading = false; }
 
   function markChanged() { unsaved = true; }
 
@@ -81,7 +53,7 @@
 
 <div class="h-full flex flex-col">
   <div class="flex items-center gap-3 px-6 py-3 border-b border-zinc-800 bg-zinc-950">
-    <h2 class="text-sm font-semibold text-zinc-100">{lang === "ru" ? "Конфиги" : "Configs"}</h2>
+    <h2 class="text-sm font-semibold text-zinc-100">{lang === "ru" ? "РљРѕРЅС„РёРіРё" : "Configs"}</h2>
     <div class="flex items-center gap-0.5 bg-zinc-900 border border-zinc-800 rounded-md p-0.5 ml-3">
       <button onclick={() => tab = "reroll"} class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'reroll' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Shuffle size={12} />Reroll</button>
       <button onclick={() => tab = "promo"} class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'promo' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Ticket size={12} />Promo</button>
@@ -104,16 +76,16 @@
           <div class="border border-zinc-800 rounded-lg p-4 space-y-3">
             <div class="flex items-center justify-between"><span class="font-mono text-sm text-zinc-200">{group.id}</span><button onclick={() => removeRerollGroup(idx)} class="text-zinc-500 hover:text-red-400"><Trash2 size={13} /></button></div>
             <div class="grid grid-cols-3 gap-3">
-              <div><label class="text-[10px] text-zinc-500 uppercase">ID</label><input type="text" value={group.id} onchange={(e) => { group.id = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono mt-0.5" /></div>
-              <div><label class="text-[10px] text-zinc-500 uppercase">Name</label><input type="text" value={group.name} onchange={(e) => { group.name = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs mt-0.5" /></div>
-              <div><label class="text-[10px] text-zinc-500 uppercase">Items Required</label><input type="number" value={group.itemsRequired} onchange={(e) => { group.itemsRequired = parseInt((e.target as HTMLInputElement).value) || 2; markChanged(); }} class="w-full text-xs mt-0.5" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">ID</span><input type="text" value={group.id} onchange={(e) => { group.id = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono mt-0.5" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Name</span><input type="text" value={group.name} onchange={(e) => { group.name = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs mt-0.5" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Items Required</span><input type="number" value={group.itemsRequired} onchange={(e) => { group.itemsRequired = parseInt((e.target as HTMLInputElement).value) || 2; markChanged(); }} class="w-full text-xs mt-0.5" /></div>
             </div>
-            <div><label class="text-[10px] text-zinc-500 uppercase">Reward Items</label><textarea value={(group.rewardItems || []).join("\n")} onchange={(e) => { group.rewardItems = (e.target as HTMLTextAreaElement).value.split("\n").filter(s => s.trim()); markChanged(); }} class="w-full text-xs font-mono mt-0.5 min-h-[50px] resize-y" placeholder="one item per line"></textarea></div>
+            <div><span class="text-[10px] text-zinc-500 uppercase">Reward Items</span><textarea value={(group.rewardItems || []).join("\n")} onchange={(e) => { group.rewardItems = (e.target as HTMLTextAreaElement).value.split("\n").filter(s => s.trim()); markChanged(); }} class="w-full text-xs font-mono mt-0.5 min-h-[50px] resize-y" placeholder="one item per line"></textarea></div>
           </div>
         {/each}
         {#if rerollConfig.questToGroupMapping}
           <div class="border border-zinc-800 rounded-lg p-4">
-            <h4 class="text-sm font-semibold text-zinc-100 mb-2">Quest → Group Mapping</h4>
+            <h4 class="text-sm font-semibold text-zinc-100 mb-2">Quest в†’ Group Mapping</h4>
             <textarea value={JSON.stringify(rerollConfig.questToGroupMapping, null, 2)} onchange={(e) => { try { rerollConfig.questToGroupMapping = JSON.parse((e.target as HTMLTextAreaElement).value); markChanged(); } catch {} }} class="w-full text-xs font-mono min-h-[80px] resize-y"></textarea>
           </div>
         {/if}
@@ -132,11 +104,11 @@
               </div>
             </div>
             <div class="grid grid-cols-3 gap-3">
-              <div><label class="text-[10px] text-zinc-500 uppercase">Code</label><input type="text" value={code.code} onchange={(e) => { code.code = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono mt-0.5" /></div>
-              <div><label class="text-[10px] text-zinc-500 uppercase">Type</label><select value={code.type} onchange={(e) => { code.type = (e.target as HTMLSelectElement).value; markChanged(); }} class="w-full text-xs mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="personal">personal</option><option value="global">global</option><option value="single">single</option></select></div>
-              <div><label class="text-[10px] text-zinc-500 uppercase">Message</label><input type="text" value={code.message || ""} onchange={(e) => { code.message = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono mt-0.5" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Code</span><input type="text" value={code.code} onchange={(e) => { code.code = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono mt-0.5" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Type</span><select value={code.type} onchange={(e) => { code.type = (e.target as HTMLSelectElement).value; markChanged(); }} class="w-full text-xs mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="personal">personal</option><option value="global">global</option><option value="single">single</option></select></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Message</span><input type="text" value={code.message || ""} onchange={(e) => { code.message = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono mt-0.5" /></div>
             </div>
-            <div><label class="text-[10px] text-zinc-500 uppercase">Rewards (JSON)</label><textarea value={JSON.stringify(code.rewards || [], null, 1)} onchange={(e) => { try { code.rewards = JSON.parse((e.target as HTMLTextAreaElement).value); markChanged(); } catch {} }} class="w-full text-xs font-mono mt-0.5 min-h-[40px] resize-y"></textarea></div>
+            <div><span class="text-[10px] text-zinc-500 uppercase">Rewards (JSON)</span><textarea value={JSON.stringify(code.rewards || [], null, 1)} onchange={(e) => { try { code.rewards = JSON.parse((e.target as HTMLTextAreaElement).value); markChanged(); } catch {} }} class="w-full text-xs font-mono mt-0.5 min-h-[40px] resize-y"></textarea></div>
           </div>
         {/each}
       </div>
@@ -144,11 +116,11 @@
     {:else if tab === "questland" && questlandConfig}
       <div class="max-w-3xl space-y-4">
         <h3 class="text-base font-semibold text-zinc-100 flex items-center gap-2"><Map size={18} class="text-emerald-400" />Quest Land</h3>
-        <div><label class="text-[10px] text-zinc-500 uppercase">Allowed Quest Prefixes</label><input type="text" value={(questlandConfig.allowedQuestPrefixes || []).join(", ")} onchange={(e) => { questlandConfig.allowedQuestPrefixes = (e.target as HTMLInputElement).value.split(",").map((s: string) => s.trim()).filter((s: string) => s); markChanged(); }} class="w-full text-xs font-mono mt-0.5" /></div>
-        <div><label class="text-[10px] text-zinc-500 uppercase">Enter Action</label><textarea value={questlandConfig.enterAction || ""} onchange={(e) => { questlandConfig.enterAction = (e.target as HTMLTextAreaElement).value; markChanged(); }} class="w-full text-xs font-mono mt-0.5 min-h-[50px] resize-y"></textarea></div>
-        <div><label class="text-[10px] text-zinc-500 uppercase">Exit Action</label><textarea value={questlandConfig.exitAction || ""} onchange={(e) => { questlandConfig.exitAction = (e.target as HTMLTextAreaElement).value; markChanged(); }} class="w-full text-xs font-mono mt-0.5 min-h-[50px] resize-y"></textarea></div>
-        <div><label class="text-[10px] text-zinc-500 uppercase">Default Exit Message</label><input type="text" value={questlandConfig.defaultExitMessage || ""} onchange={(e) => { questlandConfig.defaultExitMessage = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono mt-0.5" /></div>
-        <div><label class="text-[10px] text-zinc-500 uppercase">Enter Messages (JSON)</label><textarea value={JSON.stringify(questlandConfig.enterMessages || {}, null, 2)} onchange={(e) => { try { questlandConfig.enterMessages = JSON.parse((e.target as HTMLTextAreaElement).value); markChanged(); } catch {} }} class="w-full text-xs font-mono mt-0.5 min-h-[60px] resize-y"></textarea></div>
+        <div><span class="text-[10px] text-zinc-500 uppercase">Allowed Quest Prefixes</span><input type="text" value={(questlandConfig.allowedQuestPrefixes || []).join(", ")} onchange={(e) => { questlandConfig.allowedQuestPrefixes = (e.target as HTMLInputElement).value.split(",").map((s: string) => s.trim()).filter((s: string) => s); markChanged(); }} class="w-full text-xs font-mono mt-0.5" /></div>
+        <div><span class="text-[10px] text-zinc-500 uppercase">Enter Action</span><textarea value={questlandConfig.enterAction || ""} onchange={(e) => { questlandConfig.enterAction = (e.target as HTMLTextAreaElement).value; markChanged(); }} class="w-full text-xs font-mono mt-0.5 min-h-[50px] resize-y"></textarea></div>
+        <div><span class="text-[10px] text-zinc-500 uppercase">Exit Action</span><textarea value={questlandConfig.exitAction || ""} onchange={(e) => { questlandConfig.exitAction = (e.target as HTMLTextAreaElement).value; markChanged(); }} class="w-full text-xs font-mono mt-0.5 min-h-[50px] resize-y"></textarea></div>
+        <div><span class="text-[10px] text-zinc-500 uppercase">Default Exit Message</span><input type="text" value={questlandConfig.defaultExitMessage || ""} onchange={(e) => { questlandConfig.defaultExitMessage = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono mt-0.5" /></div>
+        <div><span class="text-[10px] text-zinc-500 uppercase">Enter Messages (JSON)</span><textarea value={JSON.stringify(questlandConfig.enterMessages || {}, null, 2)} onchange={(e) => { try { questlandConfig.enterMessages = JSON.parse((e.target as HTMLTextAreaElement).value); markChanged(); } catch {} }} class="w-full text-xs font-mono mt-0.5 min-h-[60px] resize-y"></textarea></div>
       </div>
 
     {:else if tab === "quiz" && quizConfigs.length > 0}
@@ -158,18 +130,18 @@
           <div class="border border-zinc-800 rounded-lg p-4 space-y-3">
             <div class="font-mono text-sm text-blue-400">{quiz.data.id}</div>
             <div class="grid grid-cols-3 gap-3">
-              <div><label class="text-[10px] text-zinc-500 uppercase">Questions</label><input type="number" value={quiz.data.questionCount} onchange={(e) => { quiz.data.questionCount = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs mt-0.5" /></div>
-              <div><label class="text-[10px] text-zinc-500 uppercase">Needed Correct</label><input type="number" value={quiz.data.neededCorrect} onchange={(e) => { quiz.data.neededCorrect = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs mt-0.5" /></div>
-              <div><label class="text-[10px] text-zinc-500 uppercase">Score Key</label><input type="text" value={quiz.data.scoreAttributeKey || ""} onchange={(e) => { quiz.data.scoreAttributeKey = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono mt-0.5" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Questions</span><input type="number" value={quiz.data.questionCount} onchange={(e) => { quiz.data.questionCount = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs mt-0.5" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Needed Correct</span><input type="number" value={quiz.data.neededCorrect} onchange={(e) => { quiz.data.neededCorrect = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs mt-0.5" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Score Key</span><input type="text" value={quiz.data.scoreAttributeKey || ""} onchange={(e) => { quiz.data.scoreAttributeKey = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono mt-0.5" /></div>
             </div>
-            <div><label class="text-[10px] text-zinc-500 uppercase">Correct Options (comma-separated)</label><input type="text" value={(quiz.data.correctOptions || []).join(", ")} onchange={(e) => { quiz.data.correctOptions = (e.target as HTMLInputElement).value.split(",").map((s: string) => parseInt(s.trim())).filter((n: number) => !isNaN(n)); markChanged(); }} class="w-full text-xs font-mono mt-0.5" /></div>
-            <div><label class="text-[10px] text-zinc-500 uppercase">Score Thresholds</label><input type="text" value={(quiz.data.resultBodyScoreThresholds || []).join(", ")} onchange={(e) => { quiz.data.resultBodyScoreThresholds = (e.target as HTMLInputElement).value.split(",").map((s: string) => parseInt(s.trim())).filter((n: number) => !isNaN(n)); markChanged(); }} class="w-full text-xs font-mono mt-0.5" /></div>
+            <div><span class="text-[10px] text-zinc-500 uppercase">Correct Options (comma-separated)</span><input type="text" value={(quiz.data.correctOptions || []).join(", ")} onchange={(e) => { quiz.data.correctOptions = (e.target as HTMLInputElement).value.split(",").map((s: string) => parseInt(s.trim())).filter((n: number) => !isNaN(n)); markChanged(); }} class="w-full text-xs font-mono mt-0.5" /></div>
+            <div><span class="text-[10px] text-zinc-500 uppercase">Score Thresholds</span><input type="text" value={(quiz.data.resultBodyScoreThresholds || []).join(", ")} onchange={(e) => { quiz.data.resultBodyScoreThresholds = (e.target as HTMLInputElement).value.split(",").map((s: string) => parseInt(s.trim())).filter((n: number) => !isNaN(n)); markChanged(); }} class="w-full text-xs font-mono mt-0.5" /></div>
           </div>
         {/each}
       </div>
 
     {:else}
-      <div class="text-sm text-zinc-500 italic">{lang === "ru" ? "Конфиг не найден" : "Config not found"}</div>
+      <div class="text-sm text-zinc-500 italic">{lang === "ru" ? "РљРѕРЅС„РёРі РЅРµ РЅР°Р№РґРµРЅ" : "Config not found"}</div>
     {/if}
   </div>
 </div>

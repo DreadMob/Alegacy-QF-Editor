@@ -64,25 +64,42 @@ export const api = {
 
   writeTextFile: (filePath: string, content: string) =>
     invoke<void>("write_text_file", { filePath, content }),
+
+  // Snapshots & Patchnotes
+  createSnapshot: (modPath: string, label: string) =>
+    invoke<{ id: string; label: string; timestamp: string; item_count: number; boss_count: number; quest_count: number }>("create_snapshot", { modPath, label }),
+
+  listSnapshots: (modPath: string) =>
+    invoke<{ id: string; label: string; timestamp: string; item_count: number; boss_count: number; quest_count: number }[]>("list_snapshots", { modPath }),
+
+  deleteSnapshot: (modPath: string, snapshotId: string) =>
+    invoke<void>("delete_snapshot", { modPath, snapshotId }),
+
+  generatePatchnote: (modPath: string, fromSnapshot: string, toSnapshot: string | null, lang: string) =>
+    invoke<string>("generate_patchnote", { modPath, fromSnapshot, toSnapshot, lang }),
+
+  // ─── Quest Pack Builder ─────────────────────────────────────────────────────
+
+  createQuestPack: (questsRoot: string, packName: string, domain: string) =>
+    invoke<string>("create_quest_pack", { questsRoot, packName, domain }),
+
+  createJsonFile: (filePath: string, data: any) =>
+    invoke<void>("create_json_file", { filePath, data }),
+
+  deleteJsonFile: (filePath: string) =>
+    invoke<void>("delete_json_file", { filePath }),
+
+  createDirectory: (dirPath: string) =>
+    invoke<void>("create_directory", { dirPath }),
+
+  checkFileExists: (filePath: string) =>
+    invoke<boolean>("check_file_exists", { filePath }),
+
+  exportQuestPack: (modPath: string, outputPath: string) =>
+    invoke<string>("export_quest_pack", { modPath, outputPath }),
 };
 
-// Legacy compatibility — components still use window.electronAPI in some places
-(window as any).electronAPI = {
-  getDefaultQuestsRoot: api.getDefaultQuestsRoot,
-  openFolder: api.openFolder,
-  readDir: async (path: string) => {
-    // This is no longer needed — Rust handles loading directly
-    // Keep for backward compat during migration
-    return { ok: true, entries: [], error: null };
-  },
-  exists: async () => true,
-  readTextFile: api.readTextFile,
-  writeTextFile: api.writeTextFile,
-  copyFile: async () => {},
-  findJsonFiles: async () => [],
-  readJsonFiles: async () => [],
-  joinPath: async (...parts: string[]) => parts.join("\\"),
-};
+// No more window.electronAPI — all components use api directly
 
 // Re-export for components that import from here
 export async function openFolderDialog(): Promise<string | null> {

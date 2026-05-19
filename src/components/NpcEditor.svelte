@@ -1,6 +1,7 @@
 <script lang="ts">
   import { RefreshCw, Save, Plus, X, AlertCircle, Users, ScrollText, MessageSquare, Bot, User, ArrowRight } from "@lucide/svelte";
-  import { saveJsonFile } from "../lib/fileService";
+  import { saveJsonFile, api } from "../lib/fileService";
+  import { createNpcTemplate, createDialogueTemplate } from "../lib/templates";
   import { t, type Lang } from "../lib/i18n";
 
   interface Props { modPath: string; lang: Lang; }
@@ -21,6 +22,10 @@
   let selectedComp = $state<number>(0);
   let unsavedChanges = $state<Set<string>>(new Set());
   let saveStatus = $state("");
+  let showCreateNpc = $state(false);
+  let newNpcCode = $state("");
+  let newNpcIsQuestGiver = $state(true);
+  let createNpcError = $state("");
 
   let current = $derived.by(() => selected >= 0 && selected < npcs.length ? npcs[selected] : null);
   let currentDialogue = $derived.by(() => {
@@ -29,45 +34,7 @@
   });
   let currentComp = $derived.by(() => currentDialogue && selectedComp >= 0 && selectedComp < currentDialogue.data.components.length ? currentDialogue.data.components[selectedComp] : null);
 
-  async function load() {
-    if (!modPath) return;
-    loading = true; error = "";
-    try {
-      const api = window.electronAPI;
-      const assetsPath = await api.joinPath(modPath, "assets");
-      const dirs = await api.readDir(assetsPath);
-      const npcResult: typeof npcs = [];
-      const dlgResult: typeof dialogues = [];
-      for (const d of dirs.entries.filter((e: any) => e.isDirectory)) {
-        // Load NPC entities
-        const npcPath = await api.joinPath(assetsPath, d.name, "entities", "npc");
-        if (await api.exists(npcPath)) {
-          const files = await api.findJsonFiles(npcPath);
-          const parsed = await api.readJsonFiles(files);
-          for (const { path, data, error: err } of parsed) {
-            if (err || !data?.code) continue;
-            const qg = data.server?.behaviors?.find((b: any) => b.code === "questgiver") || null;
-            npcResult.push({ path, data: data as NpcEntity, questGiver: qg });
-          }
-        }
-        // Load dialogues
-        const dlgPath = await api.joinPath(assetsPath, d.name, "config", "dialogue");
-        if (await api.exists(dlgPath)) {
-          const files = await api.findJsonFiles(dlgPath);
-          const parsed = await api.readJsonFiles(files);
-          for (const { path, data, error: err } of parsed) {
-            if (err || !data?.components) continue;
-            const name = path.split("\\").pop()?.replace(".json", "") || "";
-            dlgResult.push({ path, name, data: data as DialogueFile });
-          }
-        }
-      }
-      npcs = npcResult; dialogues = dlgResult;
-      if (npcs.length > 0 && selected < 0) selected = 0;
-      if (npcs.length === 0) error = lang === "ru" ? "NPC не найдены" : "No NPCs found";
-    } catch (e: any) { error = e?.message || e; }
-    loading = false;
-  }
+  async function load() { if (!modPath) return; loading = true; error = ""; try { const [npcResult, dlgResult] = await Promise.all([api.loadNpcs(modPath), api.loadDialogues(modPath)]); npcs = npcResult.map(n => ({ path: n.path, data: n.data, questGiver: n.quest_giver })); dialogues = dlgResult; if (npcs.length > 0 && selected < 0) selected = 0; if (npcs.length === 0) error = lang === "ru" ? "NPC не найдены" : "No NPCs found"; } catch (e: any) { error = e?.message || e; } loading = false; }
 
   function markChanged(path?: string) {
     const p = path || current?.path;
@@ -115,6 +82,62 @@
     } catch (e: any) { saveStatus = `Error: ${e?.message || e}`; }
   }
 
+  async function createNpc() {
+    createNpcError = "";
+    const code = newNpcCode.trim();
+    if (!code || code.length > 64) { createNpcError = "Code: 1-64 characters"; return; }
+    if (!/^[a-z0-9\-]+$/.test(code)) { createNpcError = "Code: only lowercase letters, digits, dash"; return; }
+    if (npcs.some(n => n.data.code === code)) { createNpcError = "NPC with this code already exists"; return; }
+
+    // Derive NPC directory from existing NPCs or modPath
+    let npcDir: string;
+    let dialogueDir: string;
+    if (npcs.length > 0) {
+      const firstPath = npcs[0].path;
+      npcDir = firstPath.substring(0, firstPath.lastIndexOf("\\"));
+      // Dialogue dir is typically at same level: .../config/dialogue/
+      const parts = firstPath.split("\\");
+      const entitiesIdx = parts.lastIndexOf("entities");
+      if (entitiesIdx >= 0) {
+        dialogueDir = parts.slice(0, entitiesIdx).join("\\") + "\\config\\dialogue";
+      } else {
+        dialogueDir = npcDir.replace("entities\\npc", "config\\dialogue");
+      }
+    } else {
+      npcDir = `${modPath}\\assets\\vsquest\\entities\\npc`;
+      dialogueDir = `${modPath}\\assets\\vsquest\\config\\dialogue`;
+    }
+
+    const npcFilePath = `${npcDir}\\${code}.json`;
+    const dialogueFilePath = `${dialogueDir}\\${code}.json`;
+
+    try {
+      const exists = await api.checkFileExists(npcFilePath);
+      if (exists) { createNpcError = "NPC file already exists"; return; }
+
+      const npcTemplate = createNpcTemplate(code, newNpcIsQuestGiver);
+      await api.createJsonFile(npcFilePath, npcTemplate);
+
+      // Create dialogue file for quest givers
+      if (newNpcIsQuestGiver) {
+        await api.createDirectory(dialogueDir);
+        const dlgExists = await api.checkFileExists(dialogueFilePath);
+        if (!dlgExists) {
+          await api.createJsonFile(dialogueFilePath, createDialogueTemplate());
+        }
+      }
+
+      // Reload
+      await load();
+      const idx = npcs.findIndex(n => n.data.code === code);
+      if (idx >= 0) selected = idx;
+
+      showCreateNpc = false;
+      newNpcCode = "";
+      newNpcIsQuestGiver = true;
+    } catch (e: any) { createNpcError = e?.message || String(e); }
+  }
+
   $effect(() => { if (modPath) load(); });
 </script>
 
@@ -123,10 +146,28 @@
     <h2 class="text-sm font-semibold text-zinc-100">NPCs</h2>
     <span class="text-xs text-zinc-500">{npcs.length}</span>
     <div class="ml-auto flex items-center gap-2">
+      <button onclick={() => showCreateNpc = !showCreateNpc} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("create.npc", lang)}</button>
       <button onclick={load} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
       {#if unsavedChanges.size > 0}<button onclick={save} class="flex items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("quests.save", lang)}</button>{/if}
     </div>
   </div>
+  {#if showCreateNpc}
+    <div class="px-6 py-3 border-b border-zinc-800 bg-zinc-900/50 space-y-2">
+      <div class="flex items-center gap-3">
+        <div class="flex-1">
+          <label class="text-[10px] text-zinc-500 uppercase font-semibold">{t("form.npcCode", lang)}</label>
+          <input type="text" bind:value={newNpcCode} placeholder="my-npc-name" class="w-full mt-0.5 text-sm font-mono bg-zinc-900 border border-zinc-700 rounded px-2 py-1.5 text-zinc-200 placeholder:text-zinc-600 focus:border-emerald-500/50 focus:outline-none" />
+        </div>
+        <label class="flex items-center gap-2 cursor-pointer mt-3">
+          <input type="checkbox" bind:checked={newNpcIsQuestGiver} class="w-4 h-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500/30" />
+          <span class="text-xs text-zinc-300">{t("form.questGiver", lang)}</span>
+        </label>
+        <button onclick={createNpc} class="mt-3 flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-4 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("common.create", lang)}</button>
+        <button onclick={() => { showCreateNpc = false; createNpcError = ""; newNpcCode = ""; }} class="mt-3 p-1.5 text-zinc-500 hover:text-zinc-300 rounded"><X size={14} /></button>
+      </div>
+      {#if createNpcError}<div class="flex items-center gap-1.5 text-xs text-red-400"><AlertCircle size={12} />{createNpcError}</div>{/if}
+    </div>
+  {/if}
   {#if saveStatus}<div class="px-6 py-1.5 text-xs text-emerald-400 bg-emerald-500/5 border-b border-emerald-500/20">{saveStatus}</div>{/if}
   {#if error}<div class="mx-6 mt-3 flex items-start gap-2 bg-red-500/10 border border-red-500/30 rounded-md p-3 text-sm text-red-400"><AlertCircle size={16} class="shrink-0 mt-0.5" /><span>{error}</span></div>{/if}
 
@@ -165,15 +206,15 @@
               <!-- Quest Giver Config -->
               <div class="border border-emerald-500/20 bg-emerald-500/5 rounded-lg p-4 space-y-4">
                 <div class="grid grid-cols-2 gap-3">
-                  <div><label class="text-[10px] text-zinc-500 uppercase">Reputation NPC</label><input type="text" value={current.questGiver.reputationnpc || ""} onchange={(e) => updateQgField("reputationnpc", (e.target as HTMLInputElement).value)} class="w-full text-sm font-mono mt-0.5" placeholder="none" /></div>
-                  <div><label class="text-[10px] text-zinc-500 uppercase">Max Available</label><input type="number" value={current.questGiver.maxavailablequests ?? 1} onchange={(e) => updateQgField("maxavailablequests", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
-                  <div><label class="text-[10px] text-zinc-500 uppercase">Chain Cooldown (days)</label><input type="number" value={current.questGiver.chaincooldowndays ?? 0} onchange={(e) => updateQgField("chaincooldowndays", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
-                  <div><label class="text-[10px] text-zinc-500 uppercase">Single at a Time</label><select value={current.questGiver.singlequestatatime ? "true" : "false"} onchange={(e) => updateQgField("singlequestatatime", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
+                  <div><span class="text-[10px] text-zinc-500 uppercase">Reputation NPC</span><input type="text" value={current.questGiver.reputationnpc || ""} onchange={(e) => updateQgField("reputationnpc", (e.target as HTMLInputElement).value)} class="w-full text-sm font-mono mt-0.5" placeholder="none" /></div>
+                  <div><span class="text-[10px] text-zinc-500 uppercase">Max Available</span><input type="number" value={current.questGiver.maxavailablequests ?? 1} onchange={(e) => updateQgField("maxavailablequests", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
+                  <div><span class="text-[10px] text-zinc-500 uppercase">Chain Cooldown (days)</span><input type="number" value={current.questGiver.chaincooldowndays ?? 0} onchange={(e) => updateQgField("chaincooldowndays", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
+                  <div><span class="text-[10px] text-zinc-500 uppercase">Single at a Time</span><select value={current.questGiver.singlequestatatime ? "true" : "false"} onchange={(e) => updateQgField("singlequestatatime", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
                 </div>
-                <div><label class="text-[10px] text-zinc-500 uppercase">Always Quests</label><input type="text" value={(current.questGiver.alwaysquests || []).join(", ")} onchange={(e) => updateQuestList("alwaysquests", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono mt-0.5" /></div>
-                <div><label class="text-[10px] text-zinc-500 uppercase">Priority Quests</label><input type="text" value={(current.questGiver.priorityquests || []).join(", ")} onchange={(e) => updateQuestList("priorityquests", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono mt-0.5" /></div>
-                <div><label class="text-[10px] text-zinc-500 uppercase">Rotation Pool</label><textarea value={(current.questGiver.rotationpool || []).join("\n")} onchange={(e) => { if (current?.questGiver) { current.questGiver.rotationpool = (e.target as HTMLTextAreaElement).value.split("\n").map(s => s.trim()).filter(s => s); markChanged(); } }} class="w-full text-xs font-mono mt-0.5 min-h-[60px] resize-y" placeholder="one quest per line"></textarea></div>
-                <div><label class="text-[10px] text-zinc-500 uppercase">Fixed Quests</label><input type="text" value={(current.questGiver.quests || []).join(", ")} onchange={(e) => updateQuestList("quests", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono mt-0.5" /></div>
+                <div><span class="text-[10px] text-zinc-500 uppercase">Always Quests</span><input type="text" value={(current.questGiver.alwaysquests || []).join(", ")} onchange={(e) => updateQuestList("alwaysquests", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono mt-0.5" /></div>
+                <div><span class="text-[10px] text-zinc-500 uppercase">Priority Quests</span><input type="text" value={(current.questGiver.priorityquests || []).join(", ")} onchange={(e) => updateQuestList("priorityquests", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono mt-0.5" /></div>
+                <div><span class="text-[10px] text-zinc-500 uppercase">Rotation Pool</span><textarea value={(current.questGiver.rotationpool || []).join("\n")} onchange={(e) => { if (current?.questGiver) { current.questGiver.rotationpool = (e.target as HTMLTextAreaElement).value.split("\n").map(s => s.trim()).filter(s => s); markChanged(); } }} class="w-full text-xs font-mono mt-0.5 min-h-[60px] resize-y" placeholder="one quest per line"></textarea></div>
+                <div><span class="text-[10px] text-zinc-500 uppercase">Fixed Quests</span><input type="text" value={(current.questGiver.quests || []).join(", ")} onchange={(e) => updateQuestList("quests", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono mt-0.5" /></div>
               </div>
             {:else if tab === "config" && !current.questGiver}
               <div class="text-sm text-zinc-500 italic">{lang === "ru" ? "Этот NPC не является квестгивером" : "Not a quest giver"}</div>
@@ -197,11 +238,11 @@
                   {#if currentComp}
                     <div class="flex-1 space-y-3">
                       <div class="grid grid-cols-3 gap-2">
-                        <div><label class="text-[10px] text-zinc-500 uppercase">Code</label><input type="text" value={currentComp.code} onchange={(e) => updateDialogueComp("code", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono mt-0.5" /></div>
-                        <div><label class="text-[10px] text-zinc-500 uppercase">Owner</label><select value={currentComp.owner} onchange={(e) => updateDialogueComp("owner", (e.target as HTMLSelectElement).value)} class="w-full text-xs mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="npc">NPC</option><option value="player">Player</option></select></div>
-                        <div><label class="text-[10px] text-zinc-500 uppercase">Jump To</label><input type="text" value={currentComp.jumpTo || ""} onchange={(e) => updateDialogueComp("jumpTo", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono mt-0.5" /></div>
+                        <div><span class="text-[10px] text-zinc-500 uppercase">Code</span><input type="text" value={currentComp.code} onchange={(e) => updateDialogueComp("code", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono mt-0.5" /></div>
+                        <div><span class="text-[10px] text-zinc-500 uppercase">Owner</span><select value={currentComp.owner} onchange={(e) => updateDialogueComp("owner", (e.target as HTMLSelectElement).value)} class="w-full text-xs mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="npc">NPC</option><option value="player">Player</option></select></div>
+                        <div><span class="text-[10px] text-zinc-500 uppercase">Jump To</span><input type="text" value={currentComp.jumpTo || ""} onchange={(e) => updateDialogueComp("jumpTo", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono mt-0.5" /></div>
                       </div>
-                      <div><label class="text-[10px] text-zinc-500 uppercase">Trigger</label><input type="text" value={currentComp.trigger || ""} onchange={(e) => updateDialogueComp("trigger", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono mt-0.5" placeholder="openquests, closedialogue..." /></div>
+                      <div><span class="text-[10px] text-zinc-500 uppercase">Trigger</span><input type="text" value={currentComp.trigger || ""} onchange={(e) => updateDialogueComp("trigger", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono mt-0.5" placeholder="openquests, closedialogue..." /></div>
                       <div class="space-y-1.5">
                         <div class="flex items-center justify-between"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Text ({currentComp.text.length})</span><button onclick={() => { currentComp.text.push({ value: "langkey:new" }); markChanged(currentDialogue.path); }} class="text-[10px] text-zinc-600 hover:text-emerald-400">+add</button></div>
                         {#each currentComp.text as entry, idx}
@@ -215,7 +256,7 @@
                   {/if}
                 </div>
               {:else}
-                <div class="text-sm text-zinc-500 italic">{lang === "ru" ? "Диалог не найден для этого NPC" : "No dialogue found for this NPC"}</div>
+                <div class="text-sm text-zinc-500 italic">{lang === "ru" ? "Р”РёР°Р»РѕРі РЅРµ РЅР°Р№РґРµРЅ РґР»СЏ СЌС‚РѕРіРѕ NPC" : "No dialogue found for this NPC"}</div>
               {/if}
             {/if}
 

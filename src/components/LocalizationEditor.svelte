@@ -42,27 +42,8 @@
     if (!modPath) return;
     loading = true; error = "";
     try {
-      const api = window.electronAPI;
-      const assetsPath = await api.joinPath(modPath, "assets");
-      const dirs = await api.readDir(assetsPath);
-      const result: LangFile[] = [];
-      for (const d of dirs.entries.filter((e: any) => e.isDirectory)) {
-        const langPath = await api.joinPath(assetsPath, d.name, "lang");
-        if (!(await api.exists(langPath))) continue;
-        const langDirs = await api.readDir(langPath);
-        for (const localeDir of langDirs.entries.filter((e: any) => e.isDirectory)) {
-          const locale = localeDir.name;
-          const localePath = await api.joinPath(langPath, locale);
-          const jsonFiles = await api.findJsonFiles(localePath);
-          const parsed = await api.readJsonFiles(jsonFiles);
-          for (const { path, data, error: err } of parsed) {
-            if (err || !data || typeof data !== "object") continue;
-            const relativePath = path.replace(/\\/g, "/").split("/lang/")[1] || path.split("\\").pop() || "";
-            result.push({ path, relativePath, locale, data: data as Record<string, string> });
-          }
-        }
-      }
-      files = result;
+      const result = await (await import("../lib/fileService")).api.loadLocalization(modPath);
+      files = result.map(f => ({ path: f.path, relativePath: f.relative_path, locale: f.locale, data: f.data }));
       if (files.length > 0 && selectedFile < 0) selectedFile = 0;
       if (files.length === 0) error = lang === "ru" ? "Файлы локализации не найдены" : "No localization files found";
     } catch (e: any) { error = e?.message || e; }
@@ -136,12 +117,6 @@
       <!-- File tree -->
       <div class="w-60 border-r border-zinc-800 bg-zinc-950 flex flex-col overflow-y-auto p-2">
         {#each [...filesByLocale.entries()] as [locale, localeFiles]}
-          {@const folders = new Map()}
-          {#each localeFiles as file}
-            {@const parts = file.relativePath.replace(locale + "/", "").split("/")}
-            {@const folder = parts.length > 1 ? parts.slice(0, -1).join("/") : ""}
-            {@const fileName = parts[parts.length - 1]}
-          {/each}
           <div class="mb-3">
             <div class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider px-2 mb-1 flex items-center gap-1.5">
               <Languages size={11} />{locale.toUpperCase()} <span class="text-zinc-600 font-normal">({localeFiles.length})</span>

@@ -102,10 +102,10 @@
             <div class="flex items-center gap-3 mb-4"><Target size={20} class="text-zinc-400" /><h3 class="text-lg font-semibold text-zinc-100 font-mono">{current.data.bossKey}</h3></div>
             <div class="grid grid-cols-2 gap-4">
               {#each [["bossKey","Boss Key"],["questId","Quest ID"]] as [field, label]}
-                <div><label class="text-[10px] text-zinc-500 uppercase">{label}</label><input type="text" value={current.data[field]} onchange={(e) => update(field, (e.target as HTMLInputElement).value)} class="w-full text-sm font-mono mt-0.5" /></div>
+                <div><span class="text-[10px] text-zinc-500 uppercase">{label}</span><input type="text" value={current.data[field]} onchange={(e) => update(field, (e.target as HTMLInputElement).value)} class="w-full text-sm font-mono mt-0.5" /></div>
               {/each}
               {#each [["relocateIntervalHours","Relocate Interval (h)"],["respawnInGameHours","Respawn (game h)"],["noRelocateAfterDamageMinutes","No Relocate After Dmg (min)"],["rotationDays","Rotation Days"],["activationRange","Activation Range"],["playerLockRange","Player Lock Range"]] as [field, label]}
-                <div><label class="text-[10px] text-zinc-500 uppercase">{label}</label><input type="number" value={current.data[field]} onchange={(e) => update(field, (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
+                <div><span class="text-[10px] text-zinc-500 uppercase">{label}</span><input type="number" value={current.data[field]} onchange={(e) => update(field, (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
               {/each}
             </div>
             <div class="text-[10px] text-zinc-600 font-mono border-t border-zinc-800 pt-3 mt-6">{current.path}</div>
