@@ -1,6 +1,6 @@
 <script lang="ts">
   import "./app.css";
-  import { HardDrive, FolderOpen, Globe } from "lucide-svelte";
+  import { HardDrive, FolderOpen, Globe } from "@lucide/svelte";
   import Sidebar from "./components/Sidebar.svelte";
   import ItemEditor from "./components/ItemEditor.svelte";
   import BossEditor from "./components/BossEditor.svelte";

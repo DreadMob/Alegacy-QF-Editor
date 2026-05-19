@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { RefreshCw, Save, Plus, X, AlertCircle, Gem, Trash2 } from "lucide-svelte";
+  import { RefreshCw, Save, Plus, X, AlertCircle, Gem, Trash2 } from "@lucide/svelte";
   import { saveJsonFile } from "../lib/fileService";
   import { t, type Lang } from "../lib/i18n";
 

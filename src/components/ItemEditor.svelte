@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { RefreshCw, Save, Search, Copy, Trash2, Plus, AlertCircle, X, Table, LayoutGrid, ChevronRight, ChevronDown, FolderOpen } from "lucide-svelte";
+  import { RefreshCw, Save, Search, Copy, Trash2, Plus, AlertCircle, X, Table, LayoutGrid, ChevronRight, ChevronDown, FolderOpen } from "@lucide/svelte";
   import { loadItemConfigs, saveJsonFile } from "../lib/fileService";
   import { ATTRIBUTE_NAMES, type ActionItem, type ItemConfigFile } from "../lib/types";
   import { t, type Lang } from "../lib/i18n";

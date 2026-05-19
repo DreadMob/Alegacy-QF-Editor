@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Home, Sword, Skull, ScrollText, Swords, Package, FolderOpen, Target, Gem, Users, Flame, Star, Languages, Settings } from "lucide-svelte";
+  import { Home, Sword, Skull, ScrollText, Swords, Package, FolderOpen, Target, Gem, Users, Flame, Star, Languages, Settings } from "@lucide/svelte";
   import { t, type Lang } from "../lib/i18n";
 
   type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "quality" | "npcs" | "trials" | "reputation" | "localization" | "configs";

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { FileCode2, Skull, ScrollText, Sword, Info, Target, BarChart3, TrendingUp } from "lucide-svelte";
+  import { FileCode2, Skull, ScrollText, Sword, Info, Target, BarChart3, TrendingUp } from "@lucide/svelte";
   import { t, type Lang } from "../lib/i18n";
   import { loadItemConfigs, loadBossEntities, loadBossHuntConfigs, loadQuestConfigs } from "../lib/fileService";
   import { ATTRIBUTE_NAMES } from "../lib/types";

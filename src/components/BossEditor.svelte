@@ -1,5 +1,5 @@
-ï»¿<script lang="ts">
-  import { RefreshCw, Save, Plus, Search, ChevronRight, ChevronDown, X, AlertCircle, Skull, Heart } from "lucide-svelte";
+<script lang="ts">
+  import { RefreshCw, Save, Plus, Search, ChevronRight, ChevronDown, X, AlertCircle, Skull, Heart } from "@lucide/svelte";
   import { loadBossEntities, saveJsonFile } from "../lib/fileService";
   import { BOSS_ABILITIES, BOSS_ABILITY_CODES, type BossEntity, type BossBehavior, type BossStage } from "../lib/types";
   import { t, type Lang } from "../lib/i18n";
@@ -295,7 +295,7 @@
                   />
                 </label>
                 {#if currentBoss.data.hitboxSize}
-                  <span class="text-zinc-500">Hitbox: {currentBoss.data.hitboxSize.x}Ã—{currentBoss.data.hitboxSize.y}</span>
+                  <span class="text-zinc-500">Hitbox: {currentBoss.data.hitboxSize.x}?{currentBoss.data.hitboxSize.y}</span>
                 {/if}
                 {#if currentBoss.data.client?.size}
                   <span class="text-zinc-500">Size: {currentBoss.data.client.size}</span>
@@ -360,7 +360,7 @@
                     <button
                       onclick={(e) => { e.stopPropagation(); removeAbility(abilityIdx); }}
                       class="p-1 text-zinc-500 hover:text-red-400 hover:bg-red-500/10 rounded transition-colors"
-                      title="Ð£Ð´Ð°Ð»Ð¸Ñ‚ÑŒ"
+                      title="Óäàëèòü"
                     >
                       <X size={13} />
                     </button>
