@@ -317,3 +317,111 @@ fn strip_html_str(s: &str) -> String {
     }
     result
 }
+
+/// Generate patchnote by comparing a ZIP file (old version) with current state
+#[tauri::command]
+pub fn generate_patchnote_from_zip(mod_path: String, zip_path: String, lang: String) -> Result<String, String> {
+    use std::io::Read;
+    
+    // Extract ZIP to temp directory
+    let temp_dir = std::env::temp_dir().join(format!("aqf-diff-{}", chrono::Local::now().format("%Y%m%d%H%M%S")));
+    fs::create_dir_all(&temp_dir).map_err(|e| format!("Failed to create temp dir: {}", e))?;
+    
+    let zip_file = fs::File::open(&zip_path).map_err(|e| format!("Cannot open ZIP: {}", e))?;
+    let mut archive = zip::ZipArchive::new(zip_file).map_err(|e| format!("Invalid ZIP: {}", e))?;
+    
+    for i in 0..archive.len() {
+        let mut file = archive.by_index(i).map_err(|e| format!("ZIP read error: {}", e))?;
+        let outpath = temp_dir.join(file.mangled_name());
+        
+        if file.name().ends_with('/') {
+            fs::create_dir_all(&outpath).ok();
+        } else {
+            if let Some(parent) = outpath.parent() {
+                fs::create_dir_all(parent).ok();
+            }
+            let mut outfile = fs::File::create(&outpath).map_err(|e| format!("Extract error: {}", e))?;
+            std::io::copy(&mut file, &mut outfile).map_err(|e| format!("Write error: {}", e))?;
+        }
+    }
+    
+    // Find the correct mod path inside extracted ZIP
+    // It could be: temp_dir/assets/... OR temp_dir/<packname>/assets/...
+    let zip_mod_path = find_mod_root_in_dir(&temp_dir);
+    
+    // Load data from extracted ZIP
+    let from_items: Vec<Value> = pub_load_items(&zip_mod_path.to_string_lossy())
+        .iter().map(|i| serde_json::json!({"item": i.item, "folder": i.folder})).collect();
+    let from_bosses: Vec<Value> = pub_load_bosses(&zip_mod_path.to_string_lossy())
+        .iter().map(|b| serde_json::json!({"data": b.data})).collect();
+    let from_quests: Vec<Value> = pub_load_quests(&zip_mod_path.to_string_lossy())
+        .iter().map(|q| serde_json::json!({"data": q.data, "category": q.category})).collect();
+    
+    // Load current state
+    let to_items: Vec<Value> = pub_load_items(&mod_path)
+        .iter().map(|i| serde_json::json!({"item": i.item, "folder": i.folder})).collect();
+    let to_bosses: Vec<Value> = pub_load_bosses(&mod_path)
+        .iter().map(|b| serde_json::json!({"data": b.data})).collect();
+    let to_quests: Vec<Value> = pub_load_quests(&mod_path)
+        .iter().map(|q| serde_json::json!({"data": q.data, "category": q.category})).collect();
+    
+    // Clean up temp
+    fs::remove_dir_all(&temp_dir).ok();
+    
+    // Generate diff
+    let is_ru = lang == "ru";
+    let mut md = String::new();
+    
+    let zip_name = Path::new(&zip_path).file_stem().unwrap_or_default().to_string_lossy().to_string();
+    let current_label = if is_ru { "Текущее состояние" } else { "Current State" };
+    
+    md.push_str(&format!("# {} \u{1F4CB}\n\n**{}** \u{2192} **{}**\n\n", 
+        if is_ru { "Патчноут" } else { "Patch Notes" }, zip_name, current_label));
+    md.push_str(&format!("> ZIP: {} items, {} bosses, {} quests\n", from_items.len(), from_bosses.len(), from_quests.len()));
+    md.push_str(&format!("> {}: {} items, {} bosses, {} quests\n\n---\n\n", current_label, to_items.len(), to_bosses.len(), to_quests.len()));
+    
+    let item_changes = diff_items(&from_items, &to_items, is_ru);
+    if !item_changes.is_empty() { md.push_str(&format!("## \u{2694}\u{FE0F} {}\n\n{}\n", if is_ru { "Предметы" } else { "Items" }, item_changes)); }
+    let boss_changes = diff_bosses(&from_bosses, &to_bosses, is_ru);
+    if !boss_changes.is_empty() { md.push_str(&format!("## \u{1F480} {}\n\n{}\n", if is_ru { "Боссы" } else { "Bosses" }, boss_changes)); }
+    let quest_changes = diff_quests(&from_quests, &to_quests, is_ru);
+    if !quest_changes.is_empty() { md.push_str(&format!("## \u{1F4DC} {}\n\n{}\n", if is_ru { "Квесты" } else { "Quests" }, quest_changes)); }
+    
+    if item_changes.is_empty() && boss_changes.is_empty() && quest_changes.is_empty() {
+        md.push_str(if is_ru { "> \u{2705} Изменений не обнаружено.\n" } else { "> \u{2705} No changes detected.\n" });
+    }
+    
+    Ok(md)
+}
+
+/// Find the mod root directory (the one containing `assets/` subfolder)
+fn find_mod_root_in_dir(dir: &Path) -> std::path::PathBuf {
+    // Check if assets/ is directly here
+    if dir.join("assets").is_dir() {
+        return dir.to_path_buf();
+    }
+    // Check one level deep (ZIP might have a root folder)
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            if entry.file_type().map_or(false, |t| t.is_dir()) {
+                let sub = entry.path();
+                if sub.join("assets").is_dir() {
+                    return sub;
+                }
+                // Check two levels deep
+                if let Ok(sub_entries) = fs::read_dir(&sub) {
+                    for sub_entry in sub_entries.flatten() {
+                        if sub_entry.file_type().map_or(false, |t| t.is_dir()) {
+                            let sub2 = sub_entry.path();
+                            if sub2.join("assets").is_dir() {
+                                return sub2;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Fallback: return dir itself
+    dir.to_path_buf()
+}

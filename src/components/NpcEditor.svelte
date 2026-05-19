@@ -5,6 +5,7 @@
   import { t, type Lang } from "../lib/i18n";
   import LangKeyInput from "./LangKeyInput.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
+  import DialogueFlowchart from "./DialogueFlowchart.svelte";
 
   interface Props { modPath: string; lang: Lang; }
   let { modPath, lang }: Props = $props();
@@ -282,6 +283,14 @@
 
             {#if tab === "dialogue"}
               {#if currentDialogue}
+                <!-- Flowchart view -->
+                <div class="h-64 mb-4">
+                  <DialogueFlowchart
+                    components={currentDialogue.data.components}
+                    {lang}
+                    onSelectNode={(code) => { const idx = currentDialogue.data.components.findIndex(c => c.code === code); if (idx >= 0) selectedComp = idx; }}
+                  />
+                </div>
                 <div class="flex gap-4">
                   <!-- Dialogue nodes -->
                   <div class="w-48 space-y-0.5 shrink-0">

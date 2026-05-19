@@ -4,6 +4,7 @@
   import { createItemTemplate } from "../lib/templates";
   import { ATTRIBUTE_NAMES, PERCENT_ATTRIBUTES, attrToDisplay, attrFromDisplay, attrSuffix, type ActionItem, type ItemConfigFile } from "../lib/types";
   import { t, type Lang } from "../lib/i18n";
+  import ItemPreview from "./ItemPreview.svelte";
 
   interface Props {
     modPath: string;
@@ -606,6 +607,9 @@
                 <button onclick={deleteItem} class="p-2 text-zinc-500 hover:text-red-400 hover:bg-red-500/10 rounded-md transition-colors" title={t("items.delete", lang)}><Trash2 size={14} /></button>
               </div>
             </div>
+
+            <!-- VS-style Preview -->
+            <ItemPreview item={currentItem.item} {lang} />
 
             <!-- Attributes -->
             <div>

@@ -78,6 +78,9 @@ export const api = {
   generatePatchnote: (modPath: string, fromSnapshot: string, toSnapshot: string | null, lang: string) =>
     invoke<string>("generate_patchnote", { modPath, fromSnapshot, toSnapshot, lang }),
 
+  generatePatchnoteFromZip: (modPath: string, zipPath: string, lang: string) =>
+    invoke<string>("generate_patchnote_from_zip", { modPath, zipPath, lang }),
+
   // ─── Quest Pack Builder ─────────────────────────────────────────────────────
 
   createQuestPack: (questsRoot: string, packName: string, domain: string) =>
