@@ -1,151 +1,118 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import type { ItemConfigFile, BossEntity, BossHuntConfig } from "./types";
 
-// Tauri IPC wrappers
-const api = {
+// ─── Thin wrapper over Rust backend ─────────────────────────────────────────
+// All business logic lives in Rust. Frontend only calls invoke().
+
+export const api = {
   getDefaultQuestsRoot: () => invoke<string | null>("get_default_quests_root"),
+
   openFolder: async () => {
-    const result = await open({ directory: true, title: "Select mod folder (with assets/)" });
+    const result = await open({ directory: true, title: "Select quest pack folder" });
     return result as string | null;
   },
-  readDir: async (path: string) => {
-    const r = await invoke<{ ok: boolean; entries: { name: string; is_directory: boolean }[]; error?: string }>("read_dir", { dirPath: path });
-    return { ok: r.ok, entries: r.entries.map(e => ({ name: e.name, isDirectory: e.is_directory })), error: r.error };
-  },
-  exists: (path: string) => invoke<boolean>("path_exists", { filePath: path }),
-  readTextFile: (path: string) => invoke<string>("read_text_file", { filePath: path }),
-  writeTextFile: (path: string, content: string) => invoke<void>("write_text_file", { filePath: path, content }),
-  copyFile: (src: string, dest: string) => invoke<void>("copy_file", { src, dest }),
-  findJsonFiles: (dirPath: string) => invoke<string[]>("find_json_files", { dirPath }),
-  readJsonFiles: (filePaths: string[]) => invoke<{ path: string; data: any; error: string | null }[]>("read_json_files", { filePaths }),
-  joinPath: (...parts: string[]) => invoke<string>("join_path", { parts }),
+
+  loadQuestPacks: (questsRoot: string) =>
+    invoke<{ name: string; path: string }[]>("load_quest_packs", { questsRoot }),
+
+  loadItems: (modPath: string) =>
+    invoke<{ path: string; folder: string; item: any }[]>("load_items", { modPath }),
+
+  loadBosses: (modPath: string) =>
+    invoke<{ path: string; data: any }[]>("load_bosses", { modPath }),
+
+  loadQuests: (modPath: string) =>
+    invoke<{ path: string; category: string; data: any }[]>("load_quests", { modPath }),
+
+  loadBossHunts: (modPath: string) =>
+    invoke<{ path: string; data: any }[]>("load_boss_hunts", { modPath }),
+
+  loadNpcs: (modPath: string) =>
+    invoke<{ path: string; code: string; quest_giver: any | null; data: any }[]>("load_npcs", { modPath }),
+
+  loadDialogues: (modPath: string) =>
+    invoke<{ path: string; name: string; data: any }[]>("load_dialogues", { modPath }),
+
+  loadHollowTrials: (modPath: string) =>
+    invoke<{ path: string; data: any }[]>("load_hollow_trials", { modPath }),
+
+  loadReputation: (modPath: string) =>
+    invoke<[string, any] | null>("load_reputation", { modPath }),
+
+  loadQuality: (modPath: string) =>
+    invoke<[string, any] | null>("load_quality", { modPath }),
+
+  loadLocalization: (modPath: string) =>
+    invoke<{ path: string; relative_path: string; locale: string; data: any }[]>("load_localization", { modPath }),
+
+  loadMiscConfigs: (modPath: string) =>
+    invoke<{ reroll: [string, any] | null; promo: [string, any] | null; questland: [string, any] | null; quizzes: [string, any][] }>("load_misc_configs", { modPath }),
+
+  loadAnalytics: (modPath: string) =>
+    invoke<{
+      item_count: number; boss_count: number; quest_count: number; boss_hunt_count: number;
+      boss_hp_values: number[]; quests_by_category: Record<string, number>;
+      items_by_folder: Record<string, number>; attribute_usage: Record<string, number>;
+      attribute_ranges: Record<string, [number, number, number]>;
+    }>("load_analytics", { modPath }),
+
+  saveJsonFile: (filePath: string, data: any, createBackup = true) =>
+    invoke<void>("save_json_file", { filePath, data, createBackup }),
+
+  readTextFile: (filePath: string) =>
+    invoke<string>("read_text_file", { filePath }),
+
+  writeTextFile: (filePath: string, content: string) =>
+    invoke<void>("write_text_file", { filePath, content }),
 };
 
-// Expose globally for App.svelte compatibility
-declare global {
-  interface Window {
-    electronAPI: typeof api;
-  }
-}
-(window as any).electronAPI = api;
+// Legacy compatibility — components still use window.electronAPI in some places
+(window as any).electronAPI = {
+  getDefaultQuestsRoot: api.getDefaultQuestsRoot,
+  openFolder: api.openFolder,
+  readDir: async (path: string) => {
+    // This is no longer needed — Rust handles loading directly
+    // Keep for backward compat during migration
+    return { ok: true, entries: [], error: null };
+  },
+  exists: async () => true,
+  readTextFile: api.readTextFile,
+  writeTextFile: api.writeTextFile,
+  copyFile: async () => {},
+  findJsonFiles: async () => [],
+  readJsonFiles: async () => [],
+  joinPath: async (...parts: string[]) => parts.join("\\"),
+};
 
+// Re-export for components that import from here
 export async function openFolderDialog(): Promise<string | null> {
-  return await api.openFolder();
+  return api.openFolder();
 }
 
-async function safeReadDir(dirPath: string): Promise<{ name: string; isDirectory: boolean }[]> {
-  const result = await api.readDir(dirPath);
-  if (!result.ok) { console.warn(`readDir failed: ${result.error}`); return []; }
-  return result.entries;
-}
-
-export async function loadItemConfigs(modPath: string): Promise<{ path: string; data: ItemConfigFile }[]> {
-  const results: { path: string; data: ItemConfigFile }[] = [];
-  const assetsPath = await api.joinPath(modPath, "assets");
-  const assetEntries = await safeReadDir(assetsPath);
-  if (assetEntries.length === 0) throw new Error(`assets/ empty: ${assetsPath}`);
-  for (const modDir of assetEntries) {
-    if (!modDir.isDirectory) continue;
-    const configPath = await api.joinPath(assetsPath, modDir.name, "config", "itemconfig");
-    if (!(await api.exists(configPath))) continue;
-    const files = await api.findJsonFiles(configPath);
-    if (files.length === 0) continue;
-    const fileResults = await api.readJsonFiles(files);
-    for (const { path: fp, data, error } of fileResults) {
-      if (error) continue;
-      if (data && data.actionItems) results.push({ path: fp, data: data as ItemConfigFile });
-    }
+// Legacy functions — now just call Rust
+export async function loadItemConfigs(modPath: string) {
+  const items = await api.loadItems(modPath);
+  // Group by path for backward compat
+  const byPath = new Map<string, any[]>();
+  for (const { path, item } of items) {
+    if (!byPath.has(path)) byPath.set(path, []);
+    byPath.get(path)!.push(item);
   }
-  return results;
+  return Array.from(byPath.entries()).map(([path, actionItems]) => ({ path, data: { actionItems } }));
 }
 
-export async function loadBossEntities(modPath: string): Promise<{ path: string; data: BossEntity }[]> {
-  const results: { path: string; data: BossEntity }[] = [];
-  const assetsPath = await api.joinPath(modPath, "assets");
-  const assetEntries = await safeReadDir(assetsPath);
-  if (assetEntries.length === 0) throw new Error(`assets/ empty: ${assetsPath}`);
-  for (const modDir of assetEntries) {
-    if (!modDir.isDirectory) continue;
-    const bossPath = await api.joinPath(assetsPath, modDir.name, "entities", "boss");
-    if (!(await api.exists(bossPath))) continue;
-    const files = await api.findJsonFiles(bossPath);
-    if (files.length === 0) continue;
-    const fileResults = await api.readJsonFiles(files);
-    for (const { path: fp, data, error } of fileResults) {
-      if (error) continue;
-      if (data && data.code) results.push({ path: fp, data: data as BossEntity });
-    }
-  }
-  return results;
+export async function loadBossEntities(modPath: string) {
+  return api.loadBosses(modPath);
 }
 
-export async function loadBossHuntConfigs(modPath: string): Promise<{ path: string; data: BossHuntConfig }[]> {
-  const results: { path: string; data: BossHuntConfig }[] = [];
-  const assetsPath = await api.joinPath(modPath, "assets");
-  const assetEntries = await safeReadDir(assetsPath);
-  for (const modDir of assetEntries) {
-    if (!modDir.isDirectory) continue;
-    const huntPath = await api.joinPath(assetsPath, modDir.name, "config", "bosshunt");
-    if (!(await api.exists(huntPath))) continue;
-    const files = await api.findJsonFiles(huntPath);
-    if (files.length === 0) continue;
-    const fileResults = await api.readJsonFiles(files);
-    for (const { path: fp, data, error } of fileResults) {
-      if (error) continue;
-      if (data && data.bossKey) results.push({ path: fp, data: data as BossHuntConfig });
-    }
-  }
-  return results;
+export async function loadBossHuntConfigs(modPath: string) {
+  return api.loadBossHunts(modPath);
 }
 
-export async function loadQuestConfigs(modPath: string): Promise<{ path: string; data: any; category: string }[]> {
-  const results: { path: string; data: any; category: string }[] = [];
-  const assetsPath = await api.joinPath(modPath, "assets");
-  const assetEntries = await safeReadDir(assetsPath);
-  for (const modDir of assetEntries) {
-    if (!modDir.isDirectory) continue;
-    const questsPath = await api.joinPath(assetsPath, modDir.name, "config", "quests");
-    if (!(await api.exists(questsPath))) continue;
-    const categoryDirs = await safeReadDir(questsPath);
-    for (const catDir of categoryDirs) {
-      if (catDir.isDirectory) {
-        // Quests in subfolders (category/quest.json)
-        const catPath = await api.joinPath(questsPath, catDir.name);
-        const files = await api.findJsonFiles(catPath);
-        if (files.length === 0) continue;
-        const fileResults = await api.readJsonFiles(files);
-        for (const { path: fp, data, error } of fileResults) {
-          if (error) continue;
-          if (data && data.id) results.push({ path: fp, data, category: catDir.name });
-        }
-      } else if (catDir.name.endsWith(".json")) {
-        // Quests directly in quests/ folder (no category subfolder)
-        const filePath = await api.joinPath(questsPath, catDir.name);
-        const fileResults = await api.readJsonFiles([filePath]);
-        for (const { path: fp, data, error } of fileResults) {
-          if (error) continue;
-          if (data && data.id) results.push({ path: fp, data, category: modDir.name });
-        }
-      }
-    }
-  }
-  return results;
+export async function loadQuestConfigs(modPath: string) {
+  return api.loadQuests(modPath);
 }
 
-export async function backupFile(filePath: string): Promise<string> {
-  const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const backupPath = filePath + `.backup-${timestamp}`;
-  await api.copyFile(filePath, backupPath);
-  return backupPath;
-}
-
-export async function saveJsonFile(filePath: string, data: any, createBackup = true): Promise<void> {
-  if (createBackup) {
-    try {
-      if (await api.exists(filePath)) await backupFile(filePath);
-    } catch {}
-  }
-  const content = JSON.stringify(data, null, 2);
-  await api.writeTextFile(filePath, content);
+export async function saveJsonFile(filePath: string, data: any, createBackup = true) {
+  return api.saveJsonFile(filePath, data, createBackup);
 }
