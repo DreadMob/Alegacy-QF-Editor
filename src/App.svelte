@@ -13,7 +13,7 @@
   import LocalizationEditor from "./components/LocalizationEditor.svelte";
   import MiscConfigsEditor from "./components/MiscConfigsEditor.svelte";
   import Welcome from "./components/Welcome.svelte";
-  import { openFolderDialog } from "./lib/fileService";
+  import { openFolderDialog, api } from "./lib/fileService";
   import { getLang, setLang, t, type Lang } from "./lib/i18n";
 
   type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "quality" | "npcs" | "trials" | "reputation" | "localization" | "configs";
@@ -39,30 +39,17 @@
     try {
       const selected = await openFolderDialog();
       if (!selected) return;
-      const result = await window.electronAPI.readDir(selected);
-      const packs = result.entries.filter((e) => e.isDirectory).map((e) => e.name);
+      const packs = await api.loadQuestPacks(selected);
       if (packs.length === 0) {
-        folderError = lang === "ru" ? "Папка пуста." : "Folder is empty.";
-        return;
-      }
-      let validPacks: string[] = [];
-      for (const pack of packs) {
-        const packPath = await window.electronAPI.joinPath(selected, pack);
-        const packEntries = await window.electronAPI.readDir(packPath);
-        if (packEntries.entries.some((e) => e.name === "assets")) {
-          validPacks.push(pack);
-        }
-      }
-      if (validPacks.length === 0) {
-        folderError = lang === "ru" ? "Нет подпапок с assets/." : "No subfolders with assets/.";
+        folderError = lang === "ru" ? "Нет квестпаков с assets/." : "No quest packs with assets/.";
         return;
       }
       folderError = "";
       questsRoot = selected;
-      questPacks = validPacks;
+      questPacks = packs.map(p => p.name);
       localStorage.setItem("alegacy-quests-root", selected);
-      if (!activePack || !validPacks.includes(activePack)) {
-        activePack = validPacks[0];
+      if (!activePack || !questPacks.includes(activePack)) {
+        activePack = questPacks[0];
         localStorage.setItem("alegacy-active-pack", activePack);
       }
     } catch (e: any) {
@@ -77,9 +64,8 @@
 
   async function initPacks() {
     if (!questsRoot) {
-      // Auto-detect quests folder from app location
       try {
-        const defaultRoot = await window.electronAPI.getDefaultQuestsRoot();
+        const defaultRoot = await api.getDefaultQuestsRoot();
         if (defaultRoot) {
           questsRoot = defaultRoot;
           localStorage.setItem("alegacy-quests-root", defaultRoot);
@@ -88,19 +74,10 @@
     }
     if (!questsRoot) return;
     try {
-      const result = await window.electronAPI.readDir(questsRoot);
-      const packs: string[] = [];
-      for (const e of result.entries) {
-        if (!e.isDirectory) continue;
-        const packPath = await window.electronAPI.joinPath(questsRoot, e.name);
-        const packEntries = await window.electronAPI.readDir(packPath);
-        if (packEntries.entries.some((pe) => pe.name === "assets")) {
-          packs.push(e.name);
-        }
-      }
-      questPacks = packs;
-      if (!activePack || !packs.includes(activePack)) {
-        activePack = packs[0] || "";
+      const packs = await api.loadQuestPacks(questsRoot);
+      questPacks = packs.map(p => p.name);
+      if (!activePack || !questPacks.includes(activePack)) {
+        activePack = questPacks[0] || "";
       }
     } catch {
       questPacks = [];
