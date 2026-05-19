@@ -11,11 +11,12 @@
   import HollowTrialsEditor from "./components/HollowTrialsEditor.svelte";
   import ReputationEditor from "./components/ReputationEditor.svelte";
   import LocalizationEditor from "./components/LocalizationEditor.svelte";
+  import MiscConfigsEditor from "./components/MiscConfigsEditor.svelte";
   import Welcome from "./components/Welcome.svelte";
   import { openFolderDialog } from "./lib/fileService";
   import { getLang, setLang, t, type Lang } from "./lib/i18n";
 
-  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "quality" | "npcs" | "trials" | "reputation" | "localization";
+  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "quality" | "npcs" | "trials" | "reputation" | "localization" | "configs";
 
   let currentView = $state<View>("welcome");
   let questsRoot = $state<string>(localStorage.getItem("alegacy-quests-root") || "");
@@ -158,6 +159,8 @@
       <ReputationEditor {modPath} {lang} />
     {:else if currentView === "localization"}
       <LocalizationEditor {modPath} {lang} />
+    {:else if currentView === "configs"}
+      <MiscConfigsEditor {modPath} {lang} />
     {/if}
   </div>
 </main>

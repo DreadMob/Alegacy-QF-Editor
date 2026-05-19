@@ -109,14 +109,24 @@ export async function loadQuestConfigs(modPath: string): Promise<{ path: string;
     if (!(await api.exists(questsPath))) continue;
     const categoryDirs = await safeReadDir(questsPath);
     for (const catDir of categoryDirs) {
-      if (!catDir.isDirectory) continue;
-      const catPath = await api.joinPath(questsPath, catDir.name);
-      const files = await api.findJsonFiles(catPath);
-      if (files.length === 0) continue;
-      const fileResults = await api.readJsonFiles(files);
-      for (const { path: fp, data, error } of fileResults) {
-        if (error) continue;
-        if (data && data.id) results.push({ path: fp, data, category: catDir.name });
+      if (catDir.isDirectory) {
+        // Quests in subfolders (category/quest.json)
+        const catPath = await api.joinPath(questsPath, catDir.name);
+        const files = await api.findJsonFiles(catPath);
+        if (files.length === 0) continue;
+        const fileResults = await api.readJsonFiles(files);
+        for (const { path: fp, data, error } of fileResults) {
+          if (error) continue;
+          if (data && data.id) results.push({ path: fp, data, category: catDir.name });
+        }
+      } else if (catDir.name.endsWith(".json")) {
+        // Quests directly in quests/ folder (no category subfolder)
+        const filePath = await api.joinPath(questsPath, catDir.name);
+        const fileResults = await api.readJsonFiles([filePath]);
+        for (const { path: fp, data, error } of fileResults) {
+          if (error) continue;
+          if (data && data.id) results.push({ path: fp, data, category: modDir.name });
+        }
       }
     }
   }

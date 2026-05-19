@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { Home, Sword, Skull, ScrollText, Swords, Package, FolderOpen, Target, Gem, Users, Flame, Star, Languages } from "lucide-svelte";
+  import { Home, Sword, Skull, ScrollText, Swords, Package, FolderOpen, Target, Gem, Users, Flame, Star, Languages, Settings } from "lucide-svelte";
   import { t, type Lang } from "../lib/i18n";
 
-  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "quality" | "npcs" | "trials" | "reputation" | "localization";
+  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "quality" | "npcs" | "trials" | "reputation" | "localization" | "configs";
 
   interface Props {
     currentView: View;
@@ -136,6 +136,14 @@
     >
       <Languages size={15} class={currentView === "localization" ? "text-blue-400" : "text-zinc-500"} />
       {t("nav.localization", lang)}
+    </button>
+
+    <button
+      onclick={() => onNavigate("configs")}
+      class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'configs' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}"
+    >
+      <Settings size={15} class={currentView === "configs" ? "text-blue-400" : "text-zinc-500"} />
+      {lang === "ru" ? "Конфиги" : "Configs"}
     </button>
   </nav>
 </aside>
