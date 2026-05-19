@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Languages, Plus, ExternalLink, AlertTriangle } from "@lucide/svelte";
+  import { Languages, Plus, AlertTriangle } from "@lucide/svelte";
   import { t, type Lang } from "../lib/i18n";
 
   /**
@@ -11,7 +11,8 @@
   interface Props {
     value: string;
     lang: Lang;
-    localizationData: Map<string, Record<string, string>>; // locale -> {key: value}
+    /** All localization data: Record<locale, Record<key, value>> */
+    localizationData: Record<string, Record<string, string>>;
     placeholder?: string;
     className?: string;
     onchange: (value: string) => void;
@@ -27,18 +28,23 @@
     return colonIdx >= 0 ? value.substring(colonIdx + 1) : value;
   });
 
-  // Check if key exists in any locale
+  // Check if key exists in any locale — try both bare key and full value
   let keyStatus = $derived.by(() => {
-    if (!bareKey) return { exists: false, translations: new Map<string, string>() };
+    if (!bareKey && !value) return { exists: false, translations: new Map<string, string>() };
     const translations = new Map<string, string>();
     let exists = false;
-    for (const [locale, data] of localizationData) {
-      if (bareKey in data) {
-        translations.set(locale, data[bareKey]);
-        exists = true;
-      } else if (value in data) {
-        translations.set(locale, data[value]);
-        exists = true;
+
+    const keysToTry = [bareKey, value].filter(Boolean);
+
+    for (const locale of Object.keys(localizationData || {})) {
+      const data = localizationData[locale];
+      if (!data) continue;
+      for (const k of keysToTry) {
+        if (k in data) {
+          translations.set(locale, data[k]);
+          exists = true;
+          break; // found in this locale, move to next
+        }
       }
     }
     return { exists, translations };
@@ -73,7 +79,7 @@
         <button
           onclick={() => showDetails = !showDetails}
           class="p-1 rounded transition-colors text-emerald-400 hover:bg-emerald-500/10"
-          title={lang === "ru" ? "Ключ найден" : "Key found"}
+          title={lang === "ru" ? "Ключ найден — нажми для деталей" : "Key found — click for details"}
         >
           <Languages size={12} />
         </button>
@@ -110,7 +116,7 @@
         {/each}
       {:else}
         <div class="text-[11px] text-amber-400/80">
-          {lang === "ru" ? "Ключ не найден ни в одной локали" : "Key not found in any locale"}
+          {lang === "ru" ? `Ключ "${bareKey}" не найден ни в одной локали` : `Key "${bareKey}" not found in any locale`}
         </div>
         {#if oncreatekey}
           <button

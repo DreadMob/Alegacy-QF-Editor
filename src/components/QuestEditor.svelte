@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { RefreshCw, Save, Plus, Search, X, AlertCircle, ScrollText, Target, Gift, Play, Trash2, ChevronDown, ChevronRight, Layers, Clock, MapPin, Sword, Eye, Zap, Copy } from "@lucide/svelte";
+  import { RefreshCw, Save, Plus, Search, X, AlertCircle, ScrollText, Target, Gift, Play, Trash2, ChevronDown, ChevronRight, Layers, Clock, MapPin, Sword, Eye, Zap, Copy, GitBranch, LayoutList } from "@lucide/svelte";
   import { loadQuestConfigs, saveJsonFile, api } from "../lib/fileService";
   import { createQuestTemplate } from "../lib/templates";
   import { t, type Lang } from "../lib/i18n";
   import { QUEST_OBJECTIVES, QUEST_OBJECTIVE_CODES, QUEST_ACTIONS, QUEST_ACTION_CODES } from "../lib/types";
   import LangKeyInput from "./LangKeyInput.svelte";
+  import QuestGraph from "./QuestGraph.svelte";
 
   interface Props { modPath: string; lang: Lang; initialFilter?: string; }
   let { modPath, lang, initialFilter = "" }: Props = $props();
@@ -48,7 +49,21 @@
   let newQuestId = $state("");
   let newQuestCategory = $state("");
   let createError = $state("");
-  let localizationData = $state<Map<string, Record<string, string>>>(new Map());
+  let localizationData = $state<Record<string, Record<string, string>>>({});
+  let viewMode = $state<"list" | "graph">(localStorage.getItem("alegacy-quest-view") as any || "list");
+
+  function setViewMode(mode: "list" | "graph") {
+    viewMode = mode;
+    localStorage.setItem("alegacy-quest-view", mode);
+  }
+
+  function selectQuestFromGraph(id: string) {
+    const idx = quests.findIndex(q => q.data.id === id);
+    if (idx >= 0) {
+      selectedQuest = idx;
+      viewMode = "list"; // Switch to list to show details
+    }
+  }
 
   let categories = $derived.by(() => { const cats = new Set<string>(); for (const q of quests) cats.add(q.category); return Array.from(cats).sort(); });
   let filteredQuests = $derived.by(() => { if (!filter) return quests; const f = filter.toLowerCase(); return quests.filter(q => q.data.id.toLowerCase().includes(f) || q.category.toLowerCase().includes(f)); });
@@ -69,12 +84,12 @@
       ]);
       quests = results.map(r => ({ path: r.path, data: r.data as QuestConfig, category: r.category }));
       // Build localization lookup
-      const langMap = new Map<string, Record<string, string>>();
+      const langObj: Record<string, Record<string, string>> = {};
       for (const lf of langResult) {
-        if (!langMap.has(lf.locale)) langMap.set(lf.locale, {});
-        Object.assign(langMap.get(lf.locale)!, lf.data);
+        if (!langObj[lf.locale]) langObj[lf.locale] = {};
+        Object.assign(langObj[lf.locale], lf.data);
       }
-      localizationData = langMap;
+      localizationData = langObj;
       if (quests.length > 0 && selectedQuest < 0) selectedQuest = 0;
       if (quests.length === 0) error = t("quests.notFound", lang);
     } catch (e: any) { error = `${e?.message || e}`; }
@@ -183,12 +198,12 @@
     try {
       await api.addLocalizationKey(modPath, key, "");
       const langResult = await api.loadLocalization(modPath);
-      const langMap = new Map<string, Record<string, string>>();
+      const langObj: Record<string, Record<string, string>> = {};
       for (const lf of langResult) {
-        if (!langMap.has(lf.locale)) langMap.set(lf.locale, {});
-        Object.assign(langMap.get(lf.locale)!, lf.data);
+        if (!langObj[lf.locale]) langObj[lf.locale] = {};
+        Object.assign(langObj[lf.locale], lf.data);
       }
-      localizationData = langMap;
+      localizationData = langObj;
     } catch (e: any) { console.error("Failed to create lang key:", e); }
   }
 
@@ -334,6 +349,13 @@
   <div class="flex items-center gap-3 px-6 py-3 border-b border-zinc-800 bg-zinc-950">
     <h2 class="text-sm font-semibold text-zinc-100">{t("quests.title", lang)}</h2>
     <span class="text-xs text-zinc-500">{quests.length} {t("quests.total", lang)}</span>
+
+    <!-- View mode toggle -->
+    <div class="flex items-center gap-0.5 bg-zinc-900 border border-zinc-800 rounded-md p-0.5 ml-3">
+      <button onclick={() => setViewMode("list")} class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors {viewMode === 'list' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><LayoutList size={12} />{lang === "ru" ? "Список" : "List"}</button>
+      <button onclick={() => setViewMode("graph")} class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors {viewMode === 'graph' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><GitBranch size={12} />{lang === "ru" ? "Граф" : "Graph"}</button>
+    </div>
+
     <div class="ml-auto flex items-center gap-2">
       <button onclick={() => showCreateForm = !showCreateForm} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("create.quest", lang)}</button>
       <button onclick={loadQuests} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
@@ -369,6 +391,10 @@
 
   {#if loading}
     <div class="flex-1 flex items-center justify-center text-zinc-500 text-sm"><RefreshCw size={16} class="animate-spin mr-2" /></div>
+  {:else if viewMode === "graph"}
+    <div class="flex-1 overflow-hidden">
+      <QuestGraph {modPath} {lang} onSelectQuest={selectQuestFromGraph} />
+    </div>
   {:else if quests.length > 0}
     <div class="flex-1 flex overflow-hidden">
       <!-- Quest list -->

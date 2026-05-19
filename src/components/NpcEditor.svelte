@@ -27,7 +27,7 @@
   let newNpcCode = $state("");
   let newNpcIsQuestGiver = $state(true);
   let createNpcError = $state("");
-  let localizationData = $state<Map<string, Record<string, string>>>(new Map());
+  let localizationData = $state<Record<string, Record<string, string>>>({});
 
   let current = $derived.by(() => selected >= 0 && selected < npcs.length ? npcs[selected] : null);
   let currentDialogue = $derived.by(() => {
@@ -48,12 +48,12 @@
       npcs = npcResult.map(n => ({ path: n.path, data: n.data, questGiver: n.quest_giver }));
       dialogues = dlgResult;
       // Build localization lookup
-      const langMap = new Map<string, Record<string, string>>();
+      const langObj: Record<string, Record<string, string>> = {};
       for (const lf of langResult) {
-        if (!langMap.has(lf.locale)) langMap.set(lf.locale, {});
-        Object.assign(langMap.get(lf.locale)!, lf.data);
+        if (!langObj[lf.locale]) langObj[lf.locale] = {};
+        Object.assign(langObj[lf.locale], lf.data);
       }
-      localizationData = langMap;
+      localizationData = langObj;
       if (npcs.length > 0 && selected < 0) selected = 0;
       if (npcs.length === 0) error = lang === "ru" ? "NPC не найдены" : "No NPCs found";
     } catch (e: any) { error = e?.message || e; }
@@ -66,12 +66,12 @@
       await api.addLocalizationKey(modPath, key, "");
       // Refresh localization data
       const langResult = await api.loadLocalization(modPath);
-      const langMap = new Map<string, Record<string, string>>();
+      const langObj: Record<string, Record<string, string>> = {};
       for (const lf of langResult) {
-        if (!langMap.has(lf.locale)) langMap.set(lf.locale, {});
-        Object.assign(langMap.get(lf.locale)!, lf.data);
+        if (!langObj[lf.locale]) langObj[lf.locale] = {};
+        Object.assign(langObj[lf.locale], lf.data);
       }
-      localizationData = langMap;
+      localizationData = langObj;
     } catch (e: any) {
       console.error("Failed to create lang key:", e);
     }

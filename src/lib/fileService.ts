@@ -19,7 +19,7 @@ export const api = {
     invoke<{ path: string; folder: string; item: any }[]>("load_items", { modPath }),
 
   loadBosses: (modPath: string) =>
-    invoke<{ path: string; data: any }[]>("load_bosses", { modPath }),
+    invoke<{ path: string; folder: string; data: any }[]>("load_bosses", { modPath }),
 
   loadQuests: (modPath: string) =>
     invoke<{ path: string; category: string; data: any }[]>("load_quests", { modPath }),
@@ -46,7 +46,7 @@ export const api = {
     invoke<{ path: string; relative_path: string; locale: string; data: any }[]>("load_localization", { modPath }),
 
   loadMiscConfigs: (modPath: string) =>
-    invoke<{ reroll: [string, any] | null; promo: [string, any] | null; questland: [string, any] | null; quizzes: [string, any][] }>("load_misc_configs", { modPath }),
+    invoke<{ reroll: [string, any] | null; promo: [string, any] | null; questlands: [string, any][]; quizzes: [string, any][] }>("load_misc_configs", { modPath }),
 
   loadAnalytics: (modPath: string) =>
     invoke<{

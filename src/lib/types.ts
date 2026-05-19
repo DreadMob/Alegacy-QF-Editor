@@ -100,6 +100,31 @@ export const ATTRIBUTE_NAMES: Record<string, Record<string, string>> = {
   secondchancecharges: { ru: "Заряды второго шанса", en: "Second Chance Charges" },
 };
 
+/** Attributes that are stored as decimals but displayed as percentages (0.05 = 5%) */
+export const PERCENT_ATTRIBUTES = new Set([
+  "walkspeed", "attackspeed", "rangeddamagemult", "rangedaccuracy", "rangedchargspeed",
+  "hungerrate", "critchance", "critdamage", "knockbackmult", "bossdamage",
+  "fullhpdamage", "healonkill",
+]);
+
+/** Convert raw value to display value (percentage if applicable) */
+export function attrToDisplay(attr: string, raw: number): number {
+  if (PERCENT_ATTRIBUTES.has(attr)) return raw * 100;
+  return raw;
+}
+
+/** Convert display value back to raw (from percentage if applicable) */
+export function attrFromDisplay(attr: string, display: number): number {
+  if (PERCENT_ATTRIBUTES.has(attr)) return display / 100;
+  return display;
+}
+
+/** Get suffix for display (% or empty) */
+export function attrSuffix(attr: string): string {
+  if (PERCENT_ATTRIBUTES.has(attr)) return "%";
+  return "";
+}
+
 // Known boss ability codes with descriptions (bilingual)
 export const BOSS_ABILITIES: Record<string, Record<string, string>> = {
   bossdash: { ru: "Рывок к цели", en: "Dash to target" },

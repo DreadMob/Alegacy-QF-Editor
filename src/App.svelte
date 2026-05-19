@@ -13,6 +13,7 @@
   import LocalizationEditor from "./components/LocalizationEditor.svelte";
   import MiscConfigsEditor from "./components/MiscConfigsEditor.svelte";
   import PatchnotesEditor from "./components/PatchnotesEditor.svelte";
+  import JournalEditor from "./components/JournalEditor.svelte";
   import CreatePackDialog from "./components/CreatePackDialog.svelte";
   import CommandPalette from "./components/CommandPalette.svelte";
   import Welcome from "./components/Welcome.svelte";
@@ -20,7 +21,7 @@
   import { getLang, setLang, t, type Lang } from "./lib/i18n";
   import { canUndo, canRedo, undo, redo, subscribe as subscribeHistory } from "./lib/history";
 
-  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "quality" | "npcs" | "trials" | "reputation" | "localization" | "configs" | "patchnotes";
+  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "quality" | "npcs" | "trials" | "reputation" | "localization" | "journal" | "configs" | "patchnotes";
 
   let currentView = $state<View>("welcome");
   let questsRoot = $state<string>(localStorage.getItem("alegacy-quests-root") || "");
@@ -245,6 +246,8 @@
       <ReputationEditor {modPath} {lang} />
     {:else if currentView === "localization"}
       <LocalizationEditor {modPath} {lang} />
+    {:else if currentView === "journal"}
+      <JournalEditor {modPath} {lang} />
     {:else if currentView === "configs"}
       <MiscConfigsEditor {modPath} {lang} />
     {:else if currentView === "patchnotes"}

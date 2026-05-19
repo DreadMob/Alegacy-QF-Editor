@@ -2,7 +2,7 @@
   import { RefreshCw, Save, Search, Copy, Trash2, Plus, AlertCircle, X, Table, LayoutGrid, ChevronRight, ChevronDown, FolderOpen } from "@lucide/svelte";
   import { loadItemConfigs, saveJsonFile, api } from "../lib/fileService";
   import { createItemTemplate } from "../lib/templates";
-  import { ATTRIBUTE_NAMES, type ActionItem, type ItemConfigFile } from "../lib/types";
+  import { ATTRIBUTE_NAMES, PERCENT_ATTRIBUTES, attrToDisplay, attrFromDisplay, attrSuffix, type ActionItem, type ItemConfigFile } from "../lib/types";
   import { t, type Lang } from "../lib/i18n";
 
   interface Props {
@@ -118,7 +118,7 @@
     if (!currentItem) return;
     const num = parseFloat(value);
     if (!isNaN(num)) {
-      currentItem.item.attributes[attr] = num;
+      currentItem.item.attributes[attr] = attrFromDisplay(attr, num);
       markChanged();
     }
   }
@@ -310,10 +310,10 @@
     if (col === "id" || col === "itemCode" || col === "name" || col === "description") {
       (entry.item as any)[col] = editingValue;
     } else {
-      // attribute
+      // attribute — convert from display (percentage) to raw
       const num = parseFloat(editingValue);
       if (!isNaN(num)) {
-        entry.item.attributes[col] = num;
+        entry.item.attributes[col] = attrFromDisplay(col, num);
       }
     }
     unsavedChanges.add(entry.path);
@@ -354,11 +354,7 @@
     </div>
 
     <div class="ml-auto flex items-center gap-2">
-      <button onclick={() => (showCreateItem = !showCreateItem)} class="flex items-center gap-1.5 bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/30 text-violet-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
-        <Plus size={13} />
-        {t("create.item", lang)}
-      </button>
-      <button onclick={createNewItem} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
+      <button onclick={() => (showCreateItem = !showCreateItem)} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
         <Plus size={13} />
         {t("items.newItem", lang)}
       </button>
@@ -479,14 +475,15 @@
                   <!-- Attributes -->
                   {#each allAttrKeys as attr}
                     {@const val = entry.item.attributes[attr]}
+                    {@const dv = val !== undefined ? attrToDisplay(attr, val) : undefined}
                     <td
-                      class="px-3 py-1.5 text-right font-mono whitespace-nowrap cursor-pointer {val > 0 ? 'text-emerald-400' : val < 0 ? 'text-red-400' : 'text-zinc-600'}"
-                      ondblclick={() => startEdit(rowIdx, attr, val !== undefined ? String(val) : "0")}
+                      class="px-3 py-1.5 text-right font-mono whitespace-nowrap cursor-pointer {val !== undefined && val > 0 ? 'text-emerald-400' : val !== undefined && val < 0 ? 'text-red-400' : 'text-zinc-600'}"
+                      ondblclick={() => startEdit(rowIdx, attr, dv !== undefined ? String(Math.round(dv * 100) / 100) : "0")}
                     >
                       {#if editingCell?.row === rowIdx && editingCell?.col === attr}
-                        <input type="number" step="0.01" bind:value={editingValue} onblur={commitEdit} onkeydown={(e) => { if (e.key === "Enter") commitEdit(); if (e.key === "Escape") cancelEdit(); }} class="w-20 text-xs text-right font-mono" />
+                        <input type="number" step={PERCENT_ATTRIBUTES.has(attr) ? "1" : "0.01"} bind:value={editingValue} onblur={commitEdit} onkeydown={(e) => { if (e.key === "Enter") commitEdit(); if (e.key === "Escape") cancelEdit(); }} class="w-20 text-xs text-right font-mono" />
                       {:else}
-                        {val !== undefined ? val : "—"}
+                        {dv !== undefined ? (Math.round(dv * 100) / 100) + attrSuffix(attr) : "—"}
                       {/if}
                     </td>
                   {/each}
@@ -618,21 +615,24 @@
 
               <div class="space-y-2">
                 {#each Object.entries(currentItem.item.attributes) as [attr, value]}
+                  {@const displayVal = attrToDisplay(attr, value)}
+                  {@const suffix = attrSuffix(attr)}
                   <div class="flex items-center gap-3 bg-zinc-900 border border-zinc-800 rounded-md px-3 py-2 group">
-                    <span class="text-xs text-zinc-400 font-mono w-44 truncate shrink-0" title={attr}>{getAttrName(attr)}</span>
+                    <span class="text-xs text-zinc-400 font-mono w-44 truncate shrink-0" title={attr}>{getAttrName(attr)}{suffix ? ` (${suffix})` : ""}</span>
                     <input
                       type="number"
-                      step="0.01"
-                      {value}
+                      step={suffix ? "1" : "0.01"}
+                      value={Math.round(displayVal * 100) / 100}
                       onchange={(e) => updateAttr(attr, (e.target as HTMLInputElement).value)}
-                      class="flex-1 text-sm text-right {value > 0 ? 'text-emerald-400' : value < 0 ? 'text-red-400' : 'text-zinc-400'}"
+                      class="flex-1 text-sm text-right {displayVal > 0 ? 'text-emerald-400' : displayVal < 0 ? 'text-red-400' : 'text-zinc-400'}"
                     />
+                    {#if suffix}<span class="text-[10px] text-zinc-600 shrink-0">{suffix}</span>{/if}
                     <!-- Visual bar -->
                     <div class="w-24 h-1.5 bg-zinc-800 rounded-full overflow-hidden shrink-0">
-                      {#if value > 0}
-                        <div class="h-full bg-emerald-500/60 rounded-full" style="width: {Math.min(100, Math.abs(value) * 50)}%"></div>
-                      {:else if value < 0}
-                        <div class="h-full bg-red-500/60 rounded-full" style="width: {Math.min(100, Math.abs(value) * 50)}%"></div>
+                      {#if displayVal > 0}
+                        <div class="h-full bg-emerald-500/60 rounded-full" style="width: {Math.min(100, Math.abs(suffix ? displayVal : displayVal * 50))}%"></div>
+                      {:else if displayVal < 0}
+                        <div class="h-full bg-red-500/60 rounded-full" style="width: {Math.min(100, Math.abs(suffix ? displayVal : displayVal * 50))}%"></div>
                       {/if}
                     </div>
                     <button

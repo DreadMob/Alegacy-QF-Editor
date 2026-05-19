@@ -83,6 +83,31 @@
     return `${ts.slice(0,4)}-${ts.slice(4,6)}-${ts.slice(6,8)} ${ts.slice(9,11)}:${ts.slice(11,13)}`;
   }
 
+  function renderMarkdown(md: string): string {
+    return md
+      // Headers
+      .replace(/^### (.+)$/gm, '<h3 class="text-sm font-semibold text-zinc-200 mt-4 mb-2 flex items-center gap-2">$1</h3>')
+      .replace(/^## (.+)$/gm, '<h2 class="text-base font-bold text-zinc-100 mt-5 mb-3 pb-2 border-b border-zinc-800">$1</h2>')
+      .replace(/^# (.+)$/gm, '<h1 class="text-lg font-bold text-zinc-50 mb-4">$1</h1>')
+      // Blockquotes
+      .replace(/^> (.+)$/gm, '<div class="border-l-2 border-emerald-500/50 pl-3 py-1 text-emerald-400 text-sm italic my-2">$1</div>')
+      // Bold
+      .replace(/\*\*(.+?)\*\*/g, '<strong class="text-zinc-100 font-semibold">$1</strong>')
+      // Inline code
+      .replace(/`(.+?)`/g, '<code class="bg-zinc-800 text-blue-300 px-1.5 py-0.5 rounded text-[11px] font-mono">$1</code>')
+      // Strikethrough
+      .replace(/~~(.+?)~~/g, '<del class="text-red-400/60 line-through">$1</del>')
+      // List items with indentation
+      .replace(/^  - (.+)$/gm, '<div class="pl-6 py-0.5 text-xs text-zinc-400">• $1</div>')
+      .replace(/^- (.+)$/gm, '<div class="py-0.5 text-sm text-zinc-300 flex items-start gap-2"><span class="text-zinc-600 mt-0.5">•</span><span>$1</span></div>')
+      // Horizontal rule
+      .replace(/^---$/gm, '<hr class="border-zinc-800 my-4" />')
+      // Paragraphs (empty lines)
+      .replace(/\n\n/g, '<div class="h-3"></div>')
+      // Line breaks
+      .replace(/\n/g, '<br />');
+  }
+
   $effect(() => { if (modPath) loadSnapshots(); });
 </script>
 
@@ -194,7 +219,7 @@
                 <Download size={13} />{lang === "ru" ? "Сохранить .md" : "Save .md"}
               </button>
             </div>
-            <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-5 font-mono text-xs text-zinc-300 whitespace-pre-wrap leading-relaxed">{patchnote}</div>
+            <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-6 prose-patch leading-relaxed">{@html renderMarkdown(patchnote)}</div>
           </div>
         {:else if !generating}
           <div class="flex-1 flex items-center justify-center text-zinc-600 text-sm p-8 text-center">

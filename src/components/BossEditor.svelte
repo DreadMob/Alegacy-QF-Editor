@@ -13,7 +13,7 @@
 
   let { modPath, lang, initialFilter = "" }: Props = $props();
 
-  let bosses = $state<{ path: string; data: BossEntity }[]>([]);
+  let bosses = $state<{ path: string; folder: string; data: BossEntity }[]>([]);
   let selectedBoss = $state<number>(-1);
   let loading = $state(false);
   let error = $state("");
@@ -47,8 +47,26 @@
   let filteredBosses = $derived.by(() => {
     if (!bossFilter) return bosses;
     const f = bossFilter.toLowerCase();
-    return bosses.filter((b) => b.data.code.toLowerCase().includes(f));
+    return bosses.filter((b) => b.data.code.toLowerCase().includes(f) || b.folder.toLowerCase().includes(f));
   });
+
+  let bossFolders = $derived.by(() => {
+    const map = new Map<string, number[]>();
+    for (let i = 0; i < bosses.length; i++) {
+      const folder = bosses[i].folder || "root";
+      if (!map.has(folder)) map.set(folder, []);
+      map.get(folder)!.push(i);
+    }
+    return map;
+  });
+
+  let collapsedFolders = $state<Set<string>>(new Set());
+
+  function toggleFolder(folder: string) {
+    if (collapsedFolders.has(folder)) collapsedFolders.delete(folder);
+    else collapsedFolders.add(folder);
+    collapsedFolders = new Set(collapsedFolders);
+  }
 
   async function loadBosses() {
     if (!modPath) {
@@ -122,20 +140,29 @@
     bosses = [...bosses];
   }
 
-  function addAbility() {
+  let showAbilityPicker = $state(false);
+
+  async function deleteBoss() {
     if (!currentBoss) return;
-    const codeList = BOSS_ABILITY_CODES.map((c) => `${c} - ${BOSS_ABILITIES[c]?.[lang] || BOSS_ABILITIES[c]?.["en"] || c}`).join("\n");
-    const code = prompt(`${t("bosses.abilityCode", lang)}\n${codeList}`);
-    if (!code) return;
-    const cleanCode = code.split(" ")[0].trim();
+    if (!confirm(lang === "ru" ? `Удалить файл босса "${currentBoss.data.code}"?` : `Delete boss file "${currentBoss.data.code}"?`)) return;
+    try {
+      await api.deleteJsonFile(currentBoss.path);
+      bosses = bosses.filter((_, i) => i !== selectedBoss);
+      if (selectedBoss >= bosses.length) selectedBoss = bosses.length - 1;
+    } catch (e: any) { error = e?.message || String(e); }
+  }
+
+  function addAbility(code: string) {
+    if (!currentBoss) return;
     if (!currentBoss.data.server) currentBoss.data.server = { behaviors: [] };
     currentBoss.data.server.behaviors.push({
-      code: cleanCode,
+      code,
       stages: [{ whenHealthRelBelow: 0.8, cooldownSeconds: 10 }],
     });
     unsavedChanges.add(currentBoss.path);
     unsavedChanges = new Set(unsavedChanges);
     bosses = [...bosses];
+    showAbilityPicker = false;
   }
 
   function removeAbility(abilityIdx: number) {
@@ -373,18 +400,45 @@
           </div>
         </div>
         <div class="flex-1 overflow-y-auto p-2 space-y-0.5">
-          {#each filteredBosses as boss}
-            {@const idx = bosses.indexOf(boss)}
-            <button
-              onclick={() => (selectedBoss = idx)}
-              class="w-full flex items-center justify-between px-3 py-2 rounded-md text-xs transition-colors {selectedBoss === idx ? 'bg-blue-500/10 text-blue-400 border border-blue-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'} {unsavedChanges.has(boss.path) ? '!border-emerald-500/40' : ''}"
-            >
-              <span class="font-mono truncate">{boss.data.code}</span>
-              <span class="text-[10px] text-zinc-500 shrink-0 ml-2">
-                {boss.data.server?.behaviors?.find((b) => b.code === "health")?.maxhealth ?? "?"}
-              </span>
-            </button>
-          {/each}
+          {#if bossFilter}
+            {#each filteredBosses as boss}
+              {@const idx = bosses.indexOf(boss)}
+              <button
+                onclick={() => (selectedBoss = idx)}
+                class="w-full flex items-center justify-between px-3 py-2 rounded-md text-xs transition-colors {selectedBoss === idx ? 'bg-blue-500/10 text-blue-400 border border-blue-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'} {unsavedChanges.has(boss.path) ? '!border-emerald-500/40' : ''}"
+              >
+                <span class="font-mono truncate">{boss.data.code}</span>
+                <span class="text-[10px] text-zinc-500 shrink-0 ml-2">
+                  {boss.data.server?.behaviors?.find((b) => b.code === "health")?.maxhealth ?? "?"}
+                </span>
+              </button>
+            {/each}
+          {:else}
+            {#each [...bossFolders.entries()] as [folder, indices]}
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <!-- svelte-ignore a11y_click_events_have_key_events -->
+              <div onclick={() => toggleFolder(folder)} class="flex items-center gap-1.5 px-2 py-1.5 cursor-pointer text-zinc-500 hover:text-zinc-300 select-none">
+                {#if collapsedFolders.has(folder)}<ChevronRight size={12} />{:else}<ChevronDown size={12} />{/if}
+                <Skull size={12} class="text-zinc-600" />
+                <span class="text-[10px] font-semibold uppercase tracking-wider">{folder}</span>
+                <span class="text-[10px] text-zinc-600 ml-auto">{indices.length}</span>
+              </div>
+              {#if !collapsedFolders.has(folder)}
+                {#each indices as idx}
+                  {@const boss = bosses[idx]}
+                  <button
+                    onclick={() => (selectedBoss = idx)}
+                    class="w-full flex items-center justify-between px-3 py-2 rounded-md text-xs transition-colors ml-2 {selectedBoss === idx ? 'bg-blue-500/10 text-blue-400 border border-blue-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'} {unsavedChanges.has(boss.path) ? '!border-emerald-500/40' : ''}"
+                  >
+                    <span class="font-mono truncate">{boss.data.code}</span>
+                    <span class="text-[10px] text-zinc-500 shrink-0 ml-2">
+                      {boss.data.server?.behaviors?.find((b) => b.code === "health")?.maxhealth ?? "?"}
+                    </span>
+                  </button>
+                {/each}
+              {/if}
+            {/each}
+          {/if}
         </div>
       </div>
 
@@ -407,6 +461,9 @@
                     <span class="text-[10px] bg-amber-500/10 text-amber-400 px-2 py-0.5 rounded border border-amber-500/20">{tag}</span>
                   {/each}
                 {/if}
+                <button onclick={deleteBoss} class="ml-auto p-1.5 text-zinc-600 hover:text-red-400 hover:bg-red-500/10 rounded transition-colors" title={lang === "ru" ? "Удалить файл" : "Delete file"}>
+                  <X size={14} />
+                </button>
               </div>
 
               <div class="flex items-center gap-4 text-xs">
@@ -459,13 +516,27 @@
               <div class="flex items-center justify-between mb-3">
                 <h4 class="text-sm font-semibold text-zinc-100">{t("bosses.abilities", lang)} <span class="text-zinc-500 font-normal">({bossAbilities.length})</span></h4>
                 <button
-                  onclick={addAbility}
+                  onclick={() => showAbilityPicker = !showAbilityPicker}
                   class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
                 >
                   <Plus size={13} />
                   {t("bosses.addAbility", lang)}
                 </button>
               </div>
+
+              {#if showAbilityPicker}
+                <div class="border border-zinc-700 bg-zinc-900 rounded-lg p-2 mb-3 max-h-48 overflow-y-auto space-y-0.5">
+                  {#each BOSS_ABILITY_CODES as code}
+                    <button
+                      onclick={() => addAbility(code)}
+                      class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-xs text-left hover:bg-zinc-800 transition-colors text-zinc-300 hover:text-zinc-100"
+                    >
+                      <span class="font-mono text-blue-400 font-semibold w-44 shrink-0">{code}</span>
+                      <span class="text-zinc-500 truncate">{BOSS_ABILITIES[code]?.[lang] || BOSS_ABILITIES[code]?.["en"] || ""}</span>
+                    </button>
+                  {/each}
+                </div>
+              {/if}
 
               {#each bossAbilities as ability, abilityIdx}
                 <div class="border border-zinc-800 rounded-lg overflow-hidden {expandedAbilities.has(`${abilityIdx}`) ? 'border-zinc-700' : ''}">

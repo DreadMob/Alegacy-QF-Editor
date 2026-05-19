@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { Home, Sword, Skull, ScrollText, Package, FolderOpen, Target, Gem, Users, Flame, Star, Languages, Settings, GitBranch, Plus } from "@lucide/svelte";
+  import { Home, Sword, Skull, ScrollText, Package, FolderOpen, Target, Gem, Users, Flame, Star, Languages, Settings, GitBranch, Plus, BookOpen } from "@lucide/svelte";
   import { t, type Lang } from "../lib/i18n";
 
-  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "quality" | "npcs" | "trials" | "reputation" | "localization" | "configs" | "patchnotes";
+  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "quality" | "npcs" | "trials" | "reputation" | "localization" | "journal" | "configs" | "patchnotes";
 
   interface Props {
     currentView: View;
@@ -146,6 +146,14 @@
     >
       <Languages size={15} class={currentView === "localization" ? "text-blue-400" : "text-zinc-500"} />
       {t("nav.localization", lang)}
+    </button>
+
+    <button
+      onclick={() => onNavigate("journal")}
+      class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'journal' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}"
+    >
+      <BookOpen size={15} class={currentView === "journal" ? "text-blue-400" : "text-zinc-500"} />
+      {lang === "ru" ? "Журнал" : "Journal"}
     </button>
 
     <button

@@ -9,6 +9,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .invoke_handler(tauri::generate_handler![
+            // Loaders
             get_default_quests_root,
             load_quest_packs,
             load_items,
@@ -22,20 +23,23 @@ pub fn run() {
             load_quality,
             load_localization,
             load_misc_configs,
+            // Analytics
             load_analytics,
+            // File operations
             save_json_file,
             read_text_file,
             write_text_file,
-            create_snapshot,
-            list_snapshots,
-            delete_snapshot,
-            generate_patchnote,
-            // Quest Pack Builder
-            create_quest_pack,
             create_json_file,
             delete_json_file,
             create_directory,
             check_file_exists,
+            // Snapshots & Patchnotes
+            create_snapshot,
+            list_snapshots,
+            delete_snapshot,
+            generate_patchnote,
+            // Pack builder
+            create_quest_pack,
             add_localization_key,
             export_quest_pack,
         ])
