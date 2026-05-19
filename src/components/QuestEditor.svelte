@@ -1,10 +1,12 @@
 <script lang="ts">
   import { RefreshCw, Save, Plus, Search, X, AlertCircle, ScrollText, Target, Gift, Play, Trash2, ChevronDown, ChevronRight, Layers, Clock, MapPin, Sword, Eye, Zap, Copy, GitBranch, LayoutList } from "@lucide/svelte";
   import { loadQuestConfigs, saveJsonFile, api } from "../lib/fileService";
-  import { createQuestTemplate } from "../lib/templates";
+  import { createQuestTemplate, type QuestTemplateType } from "../lib/templates";
   import { t, type Lang } from "../lib/i18n";
   import { QUEST_OBJECTIVES, QUEST_OBJECTIVE_CODES, QUEST_ACTIONS, QUEST_ACTION_CODES } from "../lib/types";
   import LangKeyInput from "./LangKeyInput.svelte";
+  import AutocompleteInput from "./AutocompleteInput.svelte";
+  import ConfirmDialog from "./ConfirmDialog.svelte";
   import QuestGraph from "./QuestGraph.svelte";
 
   interface Props { modPath: string; lang: Lang; initialFilter?: string; }
@@ -46,8 +48,10 @@
   let selectedStage = $state<number>(0);
 
   let showCreateForm = $state(false);
+  let showDeleteDialog = $state(false);
   let newQuestId = $state("");
   let newQuestCategory = $state("");
+  let newQuestTemplate = $state<QuestTemplateType>("blank");
   let createError = $state("");
   let localizationData = $state<Record<string, Record<string, string>>>({});
   let viewMode = $state<"list" | "graph">(localStorage.getItem("alegacy-quest-view") as any || "list");
@@ -66,6 +70,7 @@
   }
 
   let categories = $derived.by(() => { const cats = new Set<string>(); for (const q of quests) cats.add(q.category); return Array.from(cats).sort(); });
+  let allQuestIds = $derived.by(() => quests.map(q => q.data.id));
   let filteredQuests = $derived.by(() => { if (!filter) return quests; const f = filter.toLowerCase(); return quests.filter(q => q.data.id.toLowerCase().includes(f) || q.category.toLowerCase().includes(f)); });
   let currentQuest = $derived.by(() => selectedQuest >= 0 && selectedQuest < quests.length ? quests[selectedQuest] : null);
   let hasStages = $derived.by(() => currentQuest?.data.stages && currentQuest.data.stages.length > 0);
@@ -153,6 +158,16 @@
     if (!currentQuest?.data.stages) return;
     currentQuest.data.stages.splice(idx, 1);
     if (selectedStage >= (currentQuest.data.stages.length || 0)) selectedStage = Math.max(0, (currentQuest.data.stages.length || 0) - 1);
+    markChanged();
+  }
+  function moveStage(idx: number, direction: -1 | 1) {
+    if (!currentQuest?.data.stages) return;
+    const newIdx = idx + direction;
+    if (newIdx < 0 || newIdx >= currentQuest.data.stages.length) return;
+    const temp = currentQuest.data.stages[idx];
+    currentQuest.data.stages[idx] = currentQuest.data.stages[newIdx];
+    currentQuest.data.stages[newIdx] = temp;
+    selectedStage = newIdx;
     markChanged();
   }
   function convertToStaged() {
@@ -244,7 +259,7 @@
 
       // Ensure category directory exists
       await api.createDirectory(`${questsRootDir}\\${category}`);
-      await api.createJsonFile(filePath, createQuestTemplate(id));
+      await api.createJsonFile(filePath, createQuestTemplate(id, newQuestTemplate));
 
       // Reload and select the new quest
       await loadQuests();
@@ -256,6 +271,16 @@
       newQuestId = "";
       newQuestCategory = "";
     } catch (e: any) { createError = e?.message || String(e); }
+  }
+
+  async function deleteQuest() {
+    if (!currentQuest) return;
+    try {
+      await api.deleteJsonFile(currentQuest.path);
+      showDeleteDialog = false;
+      await loadQuests();
+      if (selectedQuest >= quests.length) selectedQuest = Math.max(0, quests.length - 1);
+    } catch (e: any) { error = e?.message || String(e); showDeleteDialog = false; }
   }
 
   $effect(() => { if (modPath) loadQuests(); });
@@ -359,7 +384,7 @@
     <div class="ml-auto flex items-center gap-2">
       <button onclick={() => showCreateForm = !showCreateForm} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("create.quest", lang)}</button>
       <button onclick={loadQuests} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
-      {#if currentQuest}<button onclick={duplicateQuest} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Copy size={13} /></button>{/if}
+      {#if currentQuest}<button onclick={duplicateQuest} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Copy size={13} /></button><button onclick={() => showDeleteDialog = true} class="flex items-center gap-1.5 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Trash2 size={13} /></button>{/if}
       {#if unsavedChanges.size > 0}<button onclick={saveCurrentQuest} class="flex items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("quests.save", lang)}</button>{/if}
     </div>
   </div>
@@ -379,6 +404,16 @@
           </select>
           <input type="text" bind:value={newQuestCategory} placeholder="new-category" class="bg-zinc-950 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-200 w-32 focus:border-emerald-500/50 focus:outline-none" />
         </div>
+      </div>
+      <div class="flex flex-col gap-1">
+        <label class="text-xs text-zinc-400">{t("form.template", lang)}</label>
+        <select bind:value={newQuestTemplate} class="bg-zinc-950 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-200 focus:border-emerald-500/50 focus:outline-none">
+          <option value="blank">{lang === "ru" ? "Пустой" : "Blank"}</option>
+          <option value="kill">{lang === "ru" ? "Убить мобов" : "Kill mobs"}</option>
+          <option value="gather">{lang === "ru" ? "Собрать предметы" : "Gather items"}</option>
+          <option value="explore">{lang === "ru" ? "Дойти до точки" : "Reach waypoint"}</option>
+          <option value="staged">{lang === "ru" ? "Многоэтапный" : "Multi-stage"}</option>
+        </select>
       </div>
       <button onclick={createQuest} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("common.create", lang)}</button>
       <button onclick={() => { showCreateForm = false; createError = ""; }} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><X size={13} /></button>
@@ -434,7 +469,15 @@
             <div class="grid grid-cols-4 gap-3">
               <div><span class="text-[10px] text-zinc-500 uppercase">Cooldown</span><input type="number" value={currentQuest.data.cooldown ?? -1} onchange={(e) => updateMeta("cooldown", (e.target as HTMLInputElement).value)} class="w-full text-xs mt-0.5" /></div>
               <div><span class="text-[10px] text-zinc-500 uppercase">Per Player</span><select value={currentQuest.data.perPlayer ? "true" : "false"} onchange={(e) => updateMeta("perPlayer", (e.target as HTMLSelectElement).value)} class="w-full text-xs mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
-              <div><span class="text-[10px] text-zinc-500 uppercase">Predecessor</span><input type="text" value={currentQuest.data.predecessor || ""} onchange={(e) => updateMeta("predecessor", (e.target as HTMLInputElement).value)} class="w-full text-xs mt-0.5 font-mono" placeholder="none" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Predecessor</span>
+                <AutocompleteInput
+                  value={currentQuest.data.predecessor || ""}
+                  suggestions={allQuestIds}
+                  placeholder="none"
+                  className="w-full text-xs mt-0.5 font-mono"
+                  onchange={(v) => updateMeta("predecessor", v)}
+                />
+              </div>
               <div class="flex items-end">
                 {#if !hasStages}<button onclick={convertToStaged} class="w-full flex items-center justify-center gap-1.5 bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-purple-400 px-2 py-1.5 rounded text-xs transition-colors"><Layers size={12} />{lang === "ru" ? "→ Стадии" : "→ Stages"}</button>{/if}
               </div>
@@ -451,12 +494,20 @@
                 <!-- Stage tabs -->
                 <div class="flex items-center gap-1 mb-4 flex-wrap">
                   {#each currentQuest.data.stages || [] as stage, idx}
-                    <button onclick={() => selectedStage = idx} class="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors {selectedStage === idx ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30' : 'bg-zinc-900 text-zinc-400 border border-zinc-800 hover:text-zinc-200'}">
-                      Stage {idx + 1}
-                    </button>
-                    <!-- svelte-ignore a11y_no_static_element_interactions -->
-                    <!-- svelte-ignore a11y_click_events_have_key_events -->
-                    <span onclick={(e) => { e.stopPropagation(); removeStage(idx); }} class="text-zinc-600 hover:text-red-400 cursor-pointer -ml-1"><X size={10} /></span>
+                    <div class="flex items-center gap-0.5">
+                      {#if idx > 0}
+                        <button onclick={() => moveStage(idx, -1)} class="text-zinc-600 hover:text-purple-400 text-[10px] px-0.5" title="Move left">◀</button>
+                      {/if}
+                      <button onclick={() => selectedStage = idx} class="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors {selectedStage === idx ? 'bg-purple-500/20 text-purple-300 border border-purple-500/30' : 'bg-zinc-900 text-zinc-400 border border-zinc-800 hover:text-zinc-200'}">
+                        Stage {idx + 1}
+                      </button>
+                      {#if idx < (currentQuest.data.stages?.length || 0) - 1}
+                        <button onclick={() => moveStage(idx, 1)} class="text-zinc-600 hover:text-purple-400 text-[10px] px-0.5" title="Move right">▶</button>
+                      {/if}
+                      <!-- svelte-ignore a11y_no_static_element_interactions -->
+                      <!-- svelte-ignore a11y_click_events_have_key_events -->
+                      <span onclick={(e) => { e.stopPropagation(); removeStage(idx); }} class="text-zinc-600 hover:text-red-400 cursor-pointer"><X size={10} /></span>
+                    </div>
                   {/each}
                 </div>
 
@@ -600,4 +651,13 @@
       </div>
     </div>
   {/if}
+
+<ConfirmDialog
+  open={showDeleteDialog}
+  title={lang === "ru" ? "Удалить квест" : "Delete Quest"}
+  message={lang === "ru" ? `Удалить квест "${currentQuest?.data.id}"?` : `Delete quest "${currentQuest?.data.id}"?`}
+  {lang}
+  onconfirm={deleteQuest}
+  oncancel={() => showDeleteDialog = false}
+/>
 </div>

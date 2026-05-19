@@ -1,7 +1,9 @@
 <script lang="ts">
   import { RefreshCw, Save, Plus, Search, X, AlertCircle, Target, Trash2 } from "@lucide/svelte";
-  import { loadBossHuntConfigs, saveJsonFile } from "../lib/fileService";
+  import { loadBossHuntConfigs, saveJsonFile, api } from "../lib/fileService";
   import { t, type Lang } from "../lib/i18n";
+  import AutocompleteInput from "./AutocompleteInput.svelte";
+  import ConfirmDialog from "./ConfirmDialog.svelte";
 
   interface Props { modPath: string; lang: Lang; }
   let { modPath, lang }: Props = $props();
@@ -18,6 +20,9 @@
   let selected = $state<number>(-1);
   let unsavedChanges = $state<Set<string>>(new Set());
   let saveStatus = $state("");
+  let bossCodes = $state<string[]>([]);
+  let questIds = $state<string[]>([]);
+  let showDeleteDialog = $state(false);
 
   let current = $derived.by(() => selected >= 0 && selected < configs.length ? configs[selected] : null);
 
@@ -30,6 +35,12 @@
       if (configs.length === 0) error = lang === "ru" ? "Конфиги босс-ханта не найдены" : "No boss hunt configs found";
     } catch (e: any) { error = e?.message || e; }
     loading = false;
+    // Load autocomplete data
+    try {
+      const [bosses, quests] = await Promise.all([api.loadBosses(modPath), api.loadQuests(modPath)]);
+      bossCodes = bosses.map(b => b.data?.code).filter(Boolean);
+      questIds = quests.map(q => q.data?.id).filter(Boolean);
+    } catch {}
   }
 
   function update(field: string, value: string) {
@@ -67,6 +78,16 @@
     selected = configs.length - 1;
   }
 
+  async function deleteCurrent() {
+    if (!current) return;
+    try {
+      await api.deleteJsonFile(current.path);
+      showDeleteDialog = false;
+      await load();
+      if (selected >= configs.length) selected = Math.max(0, configs.length - 1);
+    } catch (e: any) { error = e?.message || String(e); showDeleteDialog = false; }
+  }
+
   $effect(() => { if (modPath) load(); });
 </script>
 
@@ -76,6 +97,7 @@
     <span class="text-xs text-zinc-500">{configs.length}</span>
     <div class="ml-auto flex items-center gap-2">
       <button onclick={createNew} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("common.add", lang)}</button>
+      <button onclick={() => showDeleteDialog = true} disabled={!current} class="flex items-center gap-1.5 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><Trash2 size={13} /></button>
       <button onclick={load} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
       {#if unsavedChanges.size > 0}
         <button onclick={save} class="flex items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("quests.save", lang)}</button>
@@ -101,9 +123,8 @@
           <div class="max-w-2xl space-y-4">
             <div class="flex items-center gap-3 mb-4"><Target size={20} class="text-zinc-400" /><h3 class="text-lg font-semibold text-zinc-100 font-mono">{current.data.bossKey}</h3></div>
             <div class="grid grid-cols-2 gap-4">
-              {#each [["bossKey","Boss Key"],["questId","Quest ID"]] as [field, label]}
-                <div><span class="text-[10px] text-zinc-500 uppercase">{label}</span><input type="text" value={current.data[field]} onchange={(e) => update(field, (e.target as HTMLInputElement).value)} class="w-full text-sm font-mono mt-0.5" /></div>
-              {/each}
+              <div><span class="text-[10px] text-zinc-500 uppercase">Boss Key</span><AutocompleteInput value={current.data.bossKey} suggestions={bossCodes} placeholder="modid:bosshunt:key" onchange={(v) => update("bossKey", v)} className="text-sm font-mono mt-0.5" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Quest ID</span><AutocompleteInput value={current.data.questId} suggestions={questIds} placeholder="modid:quest-id" onchange={(v) => update("questId", v)} className="text-sm font-mono mt-0.5" /></div>
               {#each [["relocateIntervalHours","Relocate Interval (h)"],["respawnInGameHours","Respawn (game h)"],["noRelocateAfterDamageMinutes","No Relocate After Dmg (min)"],["rotationDays","Rotation Days"],["activationRange","Activation Range"],["playerLockRange","Player Lock Range"]] as [field, label]}
                 <div><span class="text-[10px] text-zinc-500 uppercase">{label}</span><input type="number" value={current.data[field]} onchange={(e) => update(field, (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
               {/each}
@@ -114,4 +135,12 @@
       </div>
     </div>
   {/if}
+  <ConfirmDialog
+    open={showDeleteDialog}
+    title={lang === "ru" ? "Удалить BossHunt" : "Delete BossHunt"}
+    message={lang === "ru" ? `Удалить конфиг "${current?.data.bossKey}"?` : `Delete config "${current?.data.bossKey}"?`}
+    {lang}
+    onconfirm={deleteCurrent}
+    oncancel={() => showDeleteDialog = false}
+  />
 </div>

@@ -4,6 +4,7 @@
   import { createNpcTemplate, createDialogueTemplate } from "../lib/templates";
   import { t, type Lang } from "../lib/i18n";
   import LangKeyInput from "./LangKeyInput.svelte";
+  import ConfirmDialog from "./ConfirmDialog.svelte";
 
   interface Props { modPath: string; lang: Lang; }
   let { modPath, lang }: Props = $props();
@@ -19,7 +20,7 @@
   let loading = $state(false);
   let error = $state("");
   let selected = $state<number>(-1);
-  let tab = $state<"config" | "dialogue">("config");
+  let tab = $state<"config" | "dialogue" | "preview">("config");
   let selectedComp = $state<number>(0);
   let unsavedChanges = $state<Set<string>>(new Set());
   let saveStatus = $state("");
@@ -27,6 +28,7 @@
   let newNpcCode = $state("");
   let newNpcIsQuestGiver = $state(true);
   let createNpcError = $state("");
+  let showDeleteNpc = $state(false);
   let localizationData = $state<Record<string, Record<string, string>>>({});
 
   let current = $derived.by(() => selected >= 0 && selected < npcs.length ? npcs[selected] : null);
@@ -179,6 +181,21 @@
     } catch (e: any) { createNpcError = e?.message || String(e); }
   }
 
+  async function deleteNpc() {
+    if (!current) return;
+    try {
+      await api.deleteJsonFile(current.path);
+      // Also try to delete associated dialogue file
+      const dlg = dialogues.find(d => d.name === current.data.code);
+      if (dlg) {
+        try { await api.deleteJsonFile(dlg.path); } catch {}
+      }
+      showDeleteNpc = false;
+      await load();
+      if (selected >= npcs.length) selected = Math.max(0, npcs.length - 1);
+    } catch (e: any) { error = e?.message || String(e); showDeleteNpc = false; }
+  }
+
   $effect(() => { if (modPath) load(); });
 </script>
 
@@ -189,6 +206,7 @@
     <div class="ml-auto flex items-center gap-2">
       <button onclick={() => showCreateNpc = !showCreateNpc} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("create.npc", lang)}</button>
       <button onclick={load} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
+      {#if current}<button onclick={() => showDeleteNpc = true} class="flex items-center gap-1.5 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><X size={13} /></button>{/if}
       {#if unsavedChanges.size > 0}<button onclick={save} class="flex items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("quests.save", lang)}</button>{/if}
     </div>
   </div>
@@ -241,6 +259,7 @@
             <div class="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-md p-0.5 w-fit">
               <button onclick={() => tab = "config"} class="px-3 py-1.5 rounded text-xs font-medium transition-colors {tab === 'config' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><ScrollText size={12} class="inline mr-1.5" />Quest Giver</button>
               <button onclick={() => tab = "dialogue"} class="px-3 py-1.5 rounded text-xs font-medium transition-colors {tab === 'dialogue' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><MessageSquare size={12} class="inline mr-1.5" />Dialogue {currentDialogue ? `(${currentDialogue.data.components.length})` : ""}</button>
+              <button onclick={() => tab = "preview"} class="px-3 py-1.5 rounded text-xs font-medium transition-colors {tab === 'preview' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><MessageSquare size={12} class="inline mr-1.5" />{lang === "ru" ? "Превью" : "Preview"}</button>
             </div>
 
             {#if tab === "config" && current.questGiver}
@@ -359,10 +378,64 @@
               {/if}
             {/if}
 
+            {#if tab === "preview"}
+              {#if currentDialogue}
+                <div class="border border-zinc-800 rounded-lg overflow-hidden">
+                  <div class="px-4 py-2.5 bg-zinc-900/50 border-b border-zinc-800 flex items-center gap-2">
+                    <MessageSquare size={14} class="text-zinc-400" />
+                    <span class="text-xs font-semibold text-zinc-200">{lang === "ru" ? "Превью диалога" : "Dialogue Preview"}</span>
+                    <span class="text-[10px] text-zinc-600 ml-auto">{lang === "ru" ? "Как будет выглядеть в игре" : "How it looks in-game"}</span>
+                  </div>
+                  <div class="p-4 space-y-3 max-h-[500px] overflow-y-auto bg-zinc-950/50">
+                    {#each currentDialogue.data.components as comp}
+                      <div class="flex {comp.owner === 'player' ? 'justify-end' : 'justify-start'}">
+                        <div class="max-w-[75%]">
+                          <div class="text-[9px] text-zinc-600 mb-0.5 {comp.owner === 'player' ? 'text-right' : ''}">
+                            {comp.owner === "npc" ? current.data.code : (lang === "ru" ? "Игрок" : "Player")}
+                            <span class="text-zinc-700 ml-1">[{comp.code}]</span>
+                          </div>
+                          {#each comp.text as entry}
+                            {@const bareKey = entry.value.includes(":") ? entry.value.split(":").slice(1).join(":") : entry.value}
+                            {@const translated = localizationData[lang]?.[bareKey] || localizationData["ru"]?.[bareKey] || localizationData["en"]?.[bareKey] || ""}
+                            <div class="rounded-lg px-3 py-2 text-xs leading-relaxed mb-1 {comp.owner === 'player' ? 'bg-blue-500/15 text-blue-200 border border-blue-500/20 rounded-br-sm' : 'bg-zinc-800 text-zinc-200 border border-zinc-700 rounded-bl-sm'}">
+                              {#if translated}
+                                {translated}
+                              {:else}
+                                <span class="font-mono text-zinc-500 text-[10px]">{entry.value}</span>
+                              {/if}
+                              {#if entry.jumpTo}
+                                <span class="text-[9px] text-zinc-600 block mt-1">→ {entry.jumpTo}</span>
+                              {/if}
+                              {#if entry.trigger}
+                                <span class="text-[9px] text-amber-500/70 block mt-0.5">⚡ {entry.trigger}</span>
+                              {/if}
+                            </div>
+                          {/each}
+                          {#if comp.jumpTo}
+                            <div class="text-[9px] text-zinc-600 mt-0.5 {comp.owner === 'player' ? 'text-right' : ''}">→ {comp.jumpTo}</div>
+                          {/if}
+                        </div>
+                      </div>
+                    {/each}
+                  </div>
+                </div>
+              {:else}
+                <div class="text-sm text-zinc-500 italic">{lang === "ru" ? "Диалог не найден" : "No dialogue found"}</div>
+              {/if}
+            {/if}
+
             <div class="text-[10px] text-zinc-600 font-mono border-t border-zinc-800 pt-3">{current.path}</div>
           </div>
         {/if}
       </div>
     </div>
   {/if}
+<ConfirmDialog
+  open={showDeleteNpc}
+  title={lang === "ru" ? "Удалить NPC" : "Delete NPC"}
+  message={lang === "ru" ? `Удалить NPC "${current?.data.code}" и его диалог?` : `Delete NPC "${current?.data.code}" and its dialogue?`}
+  {lang}
+  onconfirm={deleteNpc}
+  oncancel={() => showDeleteNpc = false}
+/>
 </div>

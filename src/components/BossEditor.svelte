@@ -4,6 +4,7 @@
   import { createBossTemplate, type BossTemplateType } from "../lib/templates";
   import { BOSS_ABILITIES, BOSS_ABILITY_CODES, type BossEntity, type BossBehavior, type BossStage } from "../lib/types";
   import { t, type Lang } from "../lib/i18n";
+  import ConfirmDialog from "./ConfirmDialog.svelte";
 
   interface Props {
     modPath: string;
@@ -31,6 +32,9 @@
   let newBossHitboxY = $state(1.5);
   let newBossTemplate = $state<BossTemplateType>("basic");
   let createBossError = $state("");
+  let showDeleteBoss = $state(false);
+  let showBatchHp = $state(false);
+  let batchHpFactor = $state(1.0);
 
   let currentBoss = $derived.by(() => {
     if (selectedBoss >= 0 && selectedBoss < bosses.length) return bosses[selectedBoss];
@@ -144,12 +148,12 @@
 
   async function deleteBoss() {
     if (!currentBoss) return;
-    if (!confirm(lang === "ru" ? `Удалить файл босса "${currentBoss.data.code}"?` : `Delete boss file "${currentBoss.data.code}"?`)) return;
     try {
       await api.deleteJsonFile(currentBoss.path);
-      bosses = bosses.filter((_, i) => i !== selectedBoss);
-      if (selectedBoss >= bosses.length) selectedBoss = bosses.length - 1;
-    } catch (e: any) { error = e?.message || String(e); }
+      showDeleteBoss = false;
+      await loadBosses();
+      if (selectedBoss >= bosses.length) selectedBoss = Math.max(0, bosses.length - 1);
+    } catch (e: any) { error = e?.message || String(e); showDeleteBoss = false; }
   }
 
   function addAbility(code: string) {
@@ -222,6 +226,22 @@
     return entry[lang] || entry["en"] || code;
   }
 
+  function applyBatchHp() {
+    if (batchHpFactor <= 0) return;
+    for (const boss of bosses) {
+      const h = boss.data.server?.behaviors?.find((b) => b.code === "health");
+      if (h && h.maxhealth) {
+        h.maxhealth = Math.round(h.maxhealth * batchHpFactor);
+        h.currenthealth = h.maxhealth;
+        unsavedChanges.add(boss.path);
+      }
+    }
+    unsavedChanges = new Set(unsavedChanges);
+    bosses = [...bosses];
+    showBatchHp = false;
+    batchHpFactor = 1.0;
+  }
+
   async function createBoss() {
     createBossError = "";
     const code = newBossCode.trim();
@@ -280,6 +300,14 @@
         {t("create.boss", lang)}
       </button>
       <button
+        onclick={() => showBatchHp = !showBatchHp}
+        class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
+        title={lang === "ru" ? "Массовое изменение HP" : "Batch HP change"}
+      >
+        <Heart size={13} />
+        {lang === "ru" ? "Баланс" : "Balance"}
+      </button>
+      <button
         onclick={loadBosses}
         disabled={loading}
         class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"
@@ -288,6 +316,14 @@
         {t("bosses.refresh", lang)}
       </button>
 
+      {#if currentBoss}
+        <button
+          onclick={() => showDeleteBoss = true}
+          class="flex items-center gap-1.5 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
+        >
+          <X size={13} />
+        </button>
+      {/if}
       {#if unsavedChanges.size > 0}
         <button
           onclick={saveCurrentBoss}
@@ -366,6 +402,23 @@
       {#if createBossError}
         <div class="mt-2 text-xs text-red-400">{createBossError}</div>
       {/if}
+    </div>
+  {/if}
+
+  {#if showBatchHp}
+    <div class="px-6 py-3 border-b border-zinc-800 bg-amber-500/5">
+      <div class="flex items-center gap-4">
+        <span class="text-xs text-amber-400 font-semibold">{lang === "ru" ? "Массовое изменение HP всех боссов" : "Batch HP change for all bosses"}</span>
+        <div class="flex items-center gap-2">
+          <span class="text-xs text-zinc-400">×</span>
+          <input type="number" step="0.1" min="0.1" bind:value={batchHpFactor} class="w-20 text-xs text-center" />
+          <button onclick={applyBatchHp} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
+            {lang === "ru" ? "Применить" : "Apply"}
+          </button>
+          <button onclick={() => showBatchHp = false} class="p-1.5 text-zinc-500 hover:text-zinc-300 rounded"><X size={13} /></button>
+        </div>
+        <span class="text-[10px] text-zinc-600">{lang === "ru" ? "Пример: 1.5 = +50% HP, 0.8 = -20% HP" : "Example: 1.5 = +50% HP, 0.8 = -20% HP"}</span>
+      </div>
     </div>
   {/if}
 
@@ -461,7 +514,7 @@
                     <span class="text-[10px] bg-amber-500/10 text-amber-400 px-2 py-0.5 rounded border border-amber-500/20">{tag}</span>
                   {/each}
                 {/if}
-                <button onclick={deleteBoss} class="ml-auto p-1.5 text-zinc-600 hover:text-red-400 hover:bg-red-500/10 rounded transition-colors" title={lang === "ru" ? "Удалить файл" : "Delete file"}>
+                <button onclick={() => showDeleteBoss = true} class="ml-auto p-1.5 text-zinc-600 hover:text-red-400 hover:bg-red-500/10 rounded transition-colors" title={lang === "ru" ? "Удалить файл" : "Delete file"}>
                   <X size={14} />
                 </button>
               </div>
@@ -652,3 +705,12 @@
     </div>
   {/if}
 </div>
+
+<ConfirmDialog
+  open={showDeleteBoss}
+  title={lang === "ru" ? "Удалить босса" : "Delete Boss"}
+  message={lang === "ru" ? `Удалить босса "${currentBoss?.data.code}"?` : `Delete boss "${currentBoss?.data.code}"?`}
+  {lang}
+  onconfirm={deleteBoss}
+  oncancel={() => showDeleteBoss = false}
+/>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import "./app.css";
-  import { HardDrive, FolderOpen, Globe, Sun, Moon, Search, Undo2, Redo2 } from "@lucide/svelte";
+  import { HardDrive, FolderOpen, Globe, Sun, Moon, Search, Undo2, Redo2, Save } from "@lucide/svelte";
   import Sidebar from "./components/Sidebar.svelte";
   import ItemEditor from "./components/ItemEditor.svelte";
   import BossEditor from "./components/BossEditor.svelte";
@@ -15,6 +15,7 @@
   import PatchnotesEditor from "./components/PatchnotesEditor.svelte";
   import JournalEditor from "./components/JournalEditor.svelte";
   import CreatePackDialog from "./components/CreatePackDialog.svelte";
+  import ConfirmDialog from "./components/ConfirmDialog.svelte";
   import CommandPalette from "./components/CommandPalette.svelte";
   import Welcome from "./components/Welcome.svelte";
   import { openFolderDialog, api } from "./lib/fileService";
@@ -51,6 +52,31 @@
   let showCreatePack = $state(false);
   let showCommandPalette = $state(false);
   let historyVersion = $state(0);
+  let hasUnsavedChanges = $state(false);
+  let pendingNavigation = $state<View | null>(null);
+  let showUnsavedDialog = $state(false);
+  let autoSaveEnabled = $state(localStorage.getItem("alegacy-autosave") === "true");
+  let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  let autoSaveStatus = $state("");
+
+  // Track unsaved changes from editors
+  export function setUnsaved(dirty: boolean) {
+    hasUnsavedChanges = dirty;
+    // Trigger autosave after 5 seconds of inactivity
+    if (dirty && autoSaveEnabled) {
+      if (autoSaveTimer) clearTimeout(autoSaveTimer);
+      autoSaveTimer = setTimeout(() => {
+        document.dispatchEvent(new CustomEvent("editor-save"));
+        autoSaveStatus = lang === "ru" ? "Автосохранено" : "Auto-saved";
+        setTimeout(() => autoSaveStatus = "", 2000);
+      }, 5000);
+    }
+  }
+
+  function toggleAutoSave() {
+    autoSaveEnabled = !autoSaveEnabled;
+    localStorage.setItem("alegacy-autosave", autoSaveEnabled ? "true" : "false");
+  }
 
   // Subscribe to history changes for reactivity
   subscribeHistory(() => { historyVersion++; });
@@ -63,9 +89,14 @@
       showCommandPalette = !showCommandPalette;
       return;
     }
+    // Ctrl+S — Save (dispatch custom event for active editor)
+    if ((e.ctrlKey || e.metaKey) && e.key === "s") {
+      e.preventDefault();
+      document.dispatchEvent(new CustomEvent("editor-save"));
+      return;
+    }
     // Ctrl+Z — Undo
     if ((e.ctrlKey || e.metaKey) && e.key === "z" && !e.shiftKey) {
-      // Only intercept if not in an input/textarea
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       e.preventDefault();
@@ -96,7 +127,27 @@
   }
 
   function onNavigate(view: View) {
+    if (hasUnsavedChanges && view !== currentView) {
+      pendingNavigation = view;
+      showUnsavedDialog = true;
+      return;
+    }
     currentView = view;
+    hasUnsavedChanges = false;
+  }
+
+  function confirmNavigation() {
+    showUnsavedDialog = false;
+    hasUnsavedChanges = false;
+    if (pendingNavigation) {
+      currentView = pendingNavigation;
+      pendingNavigation = null;
+    }
+  }
+
+  function cancelNavigation() {
+    showUnsavedDialog = false;
+    pendingNavigation = null;
   }
 
   async function selectFolder() {
@@ -210,11 +261,17 @@
       <button onclick={toggleTheme} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-zinc-200 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors" title={theme === "dark" ? "Light theme" : "Dark theme"}>
         {#if theme === "dark"}<Sun size={13} />{:else}<Moon size={13} />{/if}
       </button>
+      <button onclick={toggleAutoSave} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors {autoSaveEnabled ? 'text-emerald-400 border-emerald-500/30' : 'text-zinc-400'}" title={autoSaveEnabled ? (lang === "ru" ? "Автосохранение ВКЛ" : "Auto-save ON") : (lang === "ru" ? "Автосохранение ВЫКЛ" : "Auto-save OFF")}>
+        <Save size={13} />
+      </button>
+      {#if autoSaveStatus}
+        <span class="text-[10px] text-emerald-400 animate-pulse">{autoSaveStatus}</span>
+      {/if}
       <button onclick={toggleLang} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-zinc-200 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors" title="Switch language">
         <Globe size={13} />
         {lang.toUpperCase()}
       </button>
-      <button onclick={selectFolder} class="flex items-center gap-2 bg-zinc-100 hover:bg-white text-zinc-900 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
+      <button onclick={selectFolder} class="flex items-center gap-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 hover:text-zinc-100 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
         <FolderOpen size={14} />
         {modPath ? t("app.changeFolder", lang) : t("app.selectFolder", lang)}
       </button>
@@ -255,3 +312,14 @@
     {/if}
   </div>
 </main>
+
+<ConfirmDialog
+  open={showUnsavedDialog}
+  title={lang === "ru" ? "Несохранённые изменения" : "Unsaved Changes"}
+  message={lang === "ru" ? "У вас есть несохранённые изменения. Вы уверены, что хотите уйти?" : "You have unsaved changes. Are you sure you want to leave?"}
+  confirmLabel={lang === "ru" ? "Уйти без сохранения" : "Leave without saving"}
+  cancelLabel={lang === "ru" ? "Остаться" : "Stay"}
+  {lang}
+  onconfirm={confirmNavigation}
+  oncancel={cancelNavigation}
+/>

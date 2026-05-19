@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { FileCode2, Skull, ScrollText, Sword, Info, Target, BarChart3, TrendingUp, ShieldCheck, Download } from "@lucide/svelte";
+  import { FileCode2, Skull, ScrollText, Sword, Info, Target, BarChart3, TrendingUp, ShieldCheck, Download, Upload } from "@lucide/svelte";
   import { t, type Lang } from "../lib/i18n";
   import { api } from "../lib/fileService";
   import { ATTRIBUTE_NAMES } from "../lib/types";
   import { validateQuestPack, type ValidationIssue } from "../lib/validation";
   import ValidationPanel from "./ValidationPanel.svelte";
-  import { save } from "@tauri-apps/plugin-dialog";
+  import { save, open } from "@tauri-apps/plugin-dialog";
 
   interface Props { modPath: string; lang: Lang; onSelectFolder: () => void; }
   let { modPath, lang, onSelectFolder }: Props = $props();
@@ -24,13 +24,57 @@
   let validating = $state(false);
   let exporting = $state(false);
   let exportStatus = $state("");
+  let locStats = $state<{ total: number; byLocale: Record<string, { filled: number; missing: number; empty: number }> } | null>(null);
 
   async function loadStats(path: string) {
     loadingStats = true;
     analyticsError = "";
     try {
       const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error("Timeout")), 10000));
-      stats = await Promise.race([api.loadAnalytics(path), timeout]) as Stats;
+      const [statsResult, langResult] = await Promise.all([
+        Promise.race([api.loadAnalytics(path), timeout]) as Promise<Stats>,
+        api.loadLocalization(path).catch(() => []),
+      ]);
+      stats = statsResult;
+      // Compute localization stats
+      if (langResult && langResult.length > 0) {
+        const byLocale: Record<string, { filled: number; missing: number; empty: number }> = {};
+        const allKeys = new Set<string>();
+        const localeKeys = new Map<string, Set<string>>();
+        
+        // First pass: collect all keys per locale
+        for (const lf of langResult) {
+          if (!localeKeys.has(lf.locale)) localeKeys.set(lf.locale, new Set());
+          if (lf.data && typeof lf.data === "object") {
+            for (const [key, value] of Object.entries(lf.data)) {
+              if (key.startsWith("_")) continue;
+              allKeys.add(key);
+              if (value && value !== "") {
+                localeKeys.get(lf.locale)!.add(key);
+              }
+            }
+          }
+        }
+        
+        // Second pass: compute stats relative to total keys
+        const totalKeys = allKeys.size;
+        for (const [locale, keys] of localeKeys) {
+          const filled = keys.size;
+          const missing = totalKeys - filled;
+          // Count explicitly empty values (key exists but value is "")
+          let emptyCount = 0;
+          for (const lf of langResult) {
+            if (lf.locale !== locale || !lf.data) continue;
+            for (const [key, value] of Object.entries(lf.data)) {
+              if (key.startsWith("_")) continue;
+              if (value === "" || value === null) emptyCount++;
+            }
+          }
+          byLocale[locale] = { filled, missing, empty: emptyCount };
+        }
+        
+        locStats = { total: totalKeys, byLocale };
+      }
     } catch (e: any) {
       console.error("Analytics error:", e);
       analyticsError = String(e?.message || e);
@@ -75,6 +119,64 @@
       exportStatus = `Error: ${e?.message || e}`;
     }
     exporting = false;
+  }
+
+  let importStatus = $state("");
+
+  async function importJson() {
+    if (!modPath) return;
+    importStatus = "";
+    try {
+      const filePath = await open({
+        title: lang === "ru" ? "Импортировать JSON" : "Import JSON",
+        filters: [{ name: "JSON", extensions: ["json"] }],
+      });
+      if (!filePath) return;
+      const content = await api.readTextFile(filePath as string);
+      const data = JSON.parse(content);
+
+      // Determine type and target path
+      let targetDir = "";
+      let fileName = (filePath as string).split("\\").pop() || "imported.json";
+
+      if (data.id && (data.killObjectives || data.actionObjectives || data.gatherObjectives || data.stages)) {
+        // It's a quest
+        targetDir = `${modPath}\\assets`;
+        // Find first asset dir
+        const packs = await api.loadItems(modPath).catch(() => []);
+        if (packs.length > 0) {
+          const parts = packs[0].path.split("\\");
+          const configIdx = parts.indexOf("config");
+          if (configIdx > 0) targetDir = parts.slice(0, configIdx).join("\\") + "\\config\\quests\\imported";
+        }
+      } else if (data.code && data.server?.behaviors) {
+        // It's a boss or NPC entity
+        const hasBossAbility = data.server.behaviors.some((b: any) => b.code?.startsWith("boss") || b.code === "health");
+        if (hasBossAbility) {
+          targetDir = `${modPath}\\assets`;
+          const bosses = await api.loadBosses(modPath).catch(() => []);
+          if (bosses.length > 0) targetDir = bosses[0].path.substring(0, bosses[0].path.lastIndexOf("\\"));
+        }
+      } else if (data.bossKey && data.questId) {
+        // It's a BossHunt config
+        targetDir = `${modPath}\\assets`;
+      }
+
+      if (!targetDir) {
+        // Fallback: just copy to assets root
+        targetDir = modPath;
+      }
+
+      const targetPath = `${targetDir}\\${fileName}`;
+      await api.createJsonFile(targetPath, data);
+      importStatus = `✓ ${lang === "ru" ? "Импортировано" : "Imported"}: ${fileName}`;
+      setTimeout(() => importStatus = "", 5000);
+      // Reload stats
+      loadStats(modPath);
+    } catch (e: any) {
+      importStatus = `Error: ${e?.message || e}`;
+      setTimeout(() => importStatus = "", 5000);
+    }
   }
 
   function getAttrName(attr: string): string {
@@ -145,14 +247,61 @@
           <Download size={16} />
           {exporting ? t("common.exporting", lang) : t("validation.exportZip", lang)}
         </button>
+        <button
+          onclick={importJson}
+          class="flex items-center gap-2 bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-purple-400 px-4 py-2 rounded-md text-sm font-medium transition-colors"
+        >
+          <Upload size={16} />
+          {lang === "ru" ? "Импорт JSON" : "Import JSON"}
+        </button>
         {#if exportStatus}
           <span class="text-xs {exportStatus.startsWith('Error') ? 'text-red-400' : 'text-emerald-400'}">{exportStatus}</span>
+        {/if}
+        {#if importStatus}
+          <span class="text-xs {importStatus.startsWith('Error') ? 'text-red-400' : 'text-emerald-400'}">{importStatus}</span>
         {/if}
       </div>
 
       <!-- Validation Results -->
       {#if validationIssues !== null}
         <ValidationPanel issues={validationIssues} {lang} onclose={() => validationIssues = null} />
+      {/if}
+
+      <!-- Localization Progress -->
+      {#if locStats && Object.keys(locStats.byLocale).length > 0}
+        <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-5">
+          <div class="flex items-center gap-2 mb-3">
+            <span class="text-base">🌐</span>
+            <h3 class="text-sm font-semibold text-zinc-200">{lang === "ru" ? "Прогресс локализации" : "Localization Progress"}</h3>
+            <span class="text-xs text-zinc-500 ml-auto">{locStats.total} {lang === "ru" ? "уникальных ключей" : "unique keys"}</span>
+          </div>
+          <div class="space-y-2.5">
+            {#each Object.entries(locStats.byLocale).sort((a, b) => b[1].filled - a[1].filled) as [locale, info]}
+              {@const pct = locStats.total > 0 ? Math.round((info.filled / locStats.total) * 100) : 0}
+              <div class="flex items-center gap-3">
+                <span class="text-xs font-bold text-zinc-300 uppercase w-8">{locale}</span>
+                <div class="flex-1 h-5 bg-zinc-800 rounded-md overflow-hidden relative">
+                  <div class="h-full rounded-md transition-all {pct === 100 ? 'bg-emerald-500/70' : pct > 80 ? 'bg-blue-500/60' : pct > 50 ? 'bg-amber-500/60' : 'bg-red-500/50'}" style="width: {pct}%"></div>
+                  <span class="absolute inset-0 flex items-center justify-center text-[10px] font-semibold text-zinc-200">{pct}%</span>
+                </div>
+                <div class="text-right w-28">
+                  <span class="text-xs text-zinc-300">{info.filled}/{locStats.total}</span>
+                  {#if info.missing > 0}
+                    <span class="text-[10px] text-red-400 ml-1">(-{info.missing})</span>
+                  {/if}
+                  {#if info.empty > 0}
+                    <span class="text-[10px] text-amber-400 ml-1">(⚠{info.empty})</span>
+                  {/if}
+                </div>
+              </div>
+            {/each}
+          </div>
+          <div class="flex items-center gap-4 mt-3 text-[10px] text-zinc-600">
+            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-emerald-500/70"></span> {lang === "ru" ? "Переведено" : "Translated"}</span>
+            <span class="flex items-center gap-1"><span class="text-red-400">-N</span> {lang === "ru" ? "Отсутствует" : "Missing"}</span>
+            <span class="flex items-center gap-1"><span class="text-amber-400">⚠N</span> {lang === "ru" ? "Пустое значение" : "Empty value"}</span>
+          </div>
+        </div>
       {/if}
 
       <!-- Charts Row -->

@@ -25,7 +25,7 @@
     <div class="flex items-center gap-2.5">
       <img src="/logo.png" alt="AQF" class="w-7 h-7 rounded-md" />
       <span class="font-semibold text-sm text-zinc-100 tracking-tight">Alegacy Quest Framework</span>
-      <span class="text-[10px] font-mono bg-zinc-800 text-zinc-500 px-1.5 py-0.5 rounded ml-1">0.3</span>
+      <span class="text-[10px] font-mono bg-zinc-800 text-zinc-500 px-1.5 py-0.5 rounded ml-1">0.4</span>
     </div>
   </div>
 
@@ -161,7 +161,7 @@
       class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'configs' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}"
     >
       <Settings size={15} class={currentView === "configs" ? "text-blue-400" : "text-zinc-500"} />
-      {lang === "ru" ? "Конфиги" : "Configs"}
+      {lang === "ru" ? "Утилиты" : "Utils"}
     </button>
 
     <button

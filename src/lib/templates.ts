@@ -2,8 +2,10 @@ import type { BossHuntConfig } from "./types";
 
 // ─── Quest Template ─────────────────────────────────────────────────────────
 
-export function createQuestTemplate(id: string) {
-  return {
+export type QuestTemplateType = "blank" | "kill" | "gather" | "explore" | "staged";
+
+export function createQuestTemplate(id: string, template: QuestTemplateType = "blank") {
+  const base: any = {
     id,
     cooldown: -1,
     perPlayer: false,
@@ -13,6 +15,32 @@ export function createQuestTemplate(id: string) {
     itemRewards: [],
     actionRewards: [],
   };
+
+  switch (template) {
+    case "kill":
+      base.killObjectives = [{ validCodes: ["entity-code"], demand: 3 }];
+      base.itemRewards = [{ itemCode: "game:item-reward", amount: 1 }];
+      break;
+    case "gather":
+      base.gatherObjectives = [{ validCodes: ["game:item-code"], demand: 5 }];
+      base.itemRewards = [{ itemCode: "game:item-reward", amount: 1 }];
+      break;
+    case "explore":
+      base.actionObjectives = [{ id: "reachwaypoint", args: [id], onCompleteActions: "" }];
+      break;
+    case "staged":
+      delete base.killObjectives;
+      delete base.actionObjectives;
+      delete base.gatherObjectives;
+      base.stages = [
+        { stageTitleLangKey: `${id}-stage1-title`, actionObjectives: [{ id: "interactat", args: [id] }] },
+        { stageTitleLangKey: `${id}-stage2-title`, killObjectives: [{ validCodes: ["entity-code"], demand: 1 }] },
+      ];
+      base.itemRewards = [{ itemCode: "game:item-reward", amount: 1 }];
+      break;
+  }
+
+  return base;
 }
 
 // ─── Boss Templates ─────────────────────────────────────────────────────────
