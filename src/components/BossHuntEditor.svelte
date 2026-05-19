@@ -62,20 +62,21 @@
     } catch (e: any) { saveStatus = `Error: ${e?.message || e}`; }
   }
 
-  function createNew() {
-    if (configs.length === 0) return;
-    const path = current?.path || configs[0].path;
-    const dir = path.substring(0, path.lastIndexOf("\\"));
+  async function createNew() {
     const newConfig: BossHuntConfig = {
       bossKey: "modid:bosshunt:new-boss", questId: "modid:bosshunt-new-boss",
       relocateIntervalHours: 168, respawnInGameHours: 24,
       noRelocateAfterDamageMinutes: 10, rotationDays: 365,
       activationRange: 160, playerLockRange: 0,
     };
-    const newPath = dir + "\\new-boss.json";
-    configs = [...configs, { path: newPath, data: newConfig }];
-    unsavedChanges.add(newPath); unsavedChanges = new Set(unsavedChanges);
-    selected = configs.length - 1;
+    try {
+      const newPath = await api.createBossHuntFile(modPath, `new-boss-${Date.now()}.json`, newConfig);
+      configs = [...configs, { path: newPath, data: newConfig }];
+      unsavedChanges.add(newPath); unsavedChanges = new Set(unsavedChanges);
+      selected = configs.length - 1;
+    } catch (e: any) {
+      error = e?.message || String(e);
+    }
   }
 
   async function deleteCurrent() {

@@ -232,34 +232,8 @@
     if (!/^[a-z0-9\-:]+$/.test(id)) { createError = "ID can only contain a-z, 0-9, dash, colon"; return; }
     if (!category) { createError = "Category is required"; return; }
 
-    // Derive quests root directory from existing quests or modPath
-    let questsRootDir: string;
-    if (quests.length > 0) {
-      // Strip category/filename from first quest path to get quests root
-      const firstPath = quests[0].path;
-      const parts = firstPath.split("\\");
-      // path is like ...\\config\\quests\\<category>\\<file>.json
-      const questsIdx = parts.lastIndexOf("quests");
-      if (questsIdx >= 0) {
-        questsRootDir = parts.slice(0, questsIdx + 1).join("\\");
-      } else {
-        // fallback: go up 2 levels from file (category + quests)
-        questsRootDir = parts.slice(0, -2).join("\\");
-      }
-    } else {
-      // No quests yet - try to find assets subfolder
-      questsRootDir = `${modPath}\\assets\\vsquest\\config\\quests`;
-    }
-
-    const filePath = `${questsRootDir}\\${category}\\${id}.json`;
-
     try {
-      const exists = await api.checkFileExists(filePath);
-      if (exists) { createError = "A quest with this ID already exists in this category"; return; }
-
-      // Ensure category directory exists
-      await api.createDirectory(`${questsRootDir}\\${category}`);
-      await api.createJsonFile(filePath, createQuestTemplate(id, newQuestTemplate));
+      await api.createQuestFile(modPath, category, id, createQuestTemplate(id, newQuestTemplate));
 
       // Reload and select the new quest
       await loadQuests();

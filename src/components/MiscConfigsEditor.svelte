@@ -106,12 +106,15 @@
   }
 
   // QuestLand creation
-  function createNewQuestland() {
+  async function createNewQuestland() {
     const newQl = { allowedQuestPrefixes: [], enterAction: "", exitAction: "", defaultExitMessage: "", enterMessages: {} };
-    const path = `${modPath}\\assets\\vsquest\\config\\questland${questlandConfigs.length > 0 ? '-' + (questlandConfigs.length + 1) : ''}.json`;
-    questlandConfigs = [...questlandConfigs, { path, data: newQl }];
-    selectedQuestland = questlandConfigs.length - 1;
-    markChanged();
+    try {
+      const path = await api.createQuestlandFile(modPath, questlandConfigs.length > 0 ? questlandConfigs.length + 1 : 0, newQl);
+      questlandConfigs = [...questlandConfigs, { path, data: newQl }];
+      selectedQuestland = questlandConfigs.length - 1;
+    } catch (e: any) {
+      error = e?.message || String(e);
+    }
   }
 
   function deleteQuestland(idx: number) {
@@ -263,7 +266,7 @@
           <div class="flex gap-1 flex-wrap">
             {#each questlandConfigs as ql, idx}
               <button onclick={() => selectedQuestland = idx} class="px-3 py-1.5 rounded-md text-xs font-medium transition-colors {selectedQuestland === idx ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' : 'bg-zinc-900 text-zinc-400 border border-zinc-800 hover:text-zinc-200'}">
-                {ql.path.split("\\").pop()?.replace(".json", "") || `Region ${idx + 1}`}
+                {ql.path.split(/[\\/]/).pop()?.replace(".json", "") || `Region ${idx + 1}`}
               </button>
             {/each}
           </div>
@@ -274,7 +277,7 @@
           {#if ql}
             <div class="border border-zinc-800 rounded-lg p-4 space-y-4">
               <div class="flex items-center justify-between">
-                <span class="text-xs font-mono text-zinc-500">{ql.path.split("\\").pop()}</span>
+                <span class="text-xs font-mono text-zinc-500">{ql.path.split(/[\\/]/).pop()}</span>
                 <button onclick={() => deleteQuestland(selectedQuestland)} class="text-xs text-zinc-600 hover:text-red-400 flex items-center gap-1"><Trash2 size={12} />{lang === "ru" ? "Удалить" : "Delete"}</button>
               </div>
 
@@ -354,7 +357,7 @@
           <div class="border border-zinc-800 rounded-lg p-4 space-y-4">
             <div class="flex items-center justify-between">
               <span class="font-mono text-sm text-blue-400 font-semibold">{quiz.data.id}</span>
-              <span class="text-[10px] text-zinc-600">{quiz.path.split("\\").pop()}</span>
+              <span class="text-[10px] text-zinc-600">{quiz.path.split(/[\\/]/).pop()}</span>
             </div>
 
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">

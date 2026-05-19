@@ -27,8 +27,9 @@
   let currentView = $state<View>("welcome");
   let questsRoot = $state<string>(localStorage.getItem("alegacy-quests-root") || "");
   let questPacks = $state<string[]>([]);
+  let packPaths = $state<Record<string, string>>({});
   let activePack = $state<string>(localStorage.getItem("alegacy-active-pack") || "");
-  let modPath = $derived(questsRoot && activePack ? `${questsRoot}\\${activePack}` : "");
+  let modPath = $derived(activePack ? (packPaths[activePack] || "") : "");
   let folderError = $state("");
   let lang = $state<Lang>(getLang());
   let theme = $state<"dark" | "light">((localStorage.getItem("alegacy-theme") as "dark" | "light") || "dark");
@@ -161,6 +162,9 @@
       }
       folderError = "";
       questsRoot = selected;
+      const nextPaths: Record<string, string> = {};
+      for (const p of packs) nextPaths[p.name] = p.path;
+      packPaths = nextPaths;
       questPacks = packs.map(p => p.name);
       localStorage.setItem("alegacy-quests-root", selected);
       if (!activePack || !questPacks.includes(activePack)) {
@@ -186,6 +190,9 @@
       await api.createQuestPack(questsRoot, name, domain);
       // Refresh packs list
       const packs = await api.loadQuestPacks(questsRoot);
+      const nextPaths: Record<string, string> = {};
+      for (const p of packs) nextPaths[p.name] = p.path;
+      packPaths = nextPaths;
       questPacks = packs.map(p => p.name);
       // Select the new pack
       activePack = name;
@@ -210,12 +217,16 @@
     if (!questsRoot) return;
     try {
       const packs = await api.loadQuestPacks(questsRoot);
+      const nextPaths: Record<string, string> = {};
+      for (const p of packs) nextPaths[p.name] = p.path;
+      packPaths = nextPaths;
       questPacks = packs.map(p => p.name);
       if (!activePack || !questPacks.includes(activePack)) {
         activePack = questPacks[0] || "";
       }
     } catch {
       questPacks = [];
+      packPaths = {};
     }
   }
 

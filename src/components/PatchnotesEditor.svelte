@@ -86,9 +86,8 @@
   async function saveToFile() {
     if (!patchnote || !modPath) return;
     const timestamp = new Date().toISOString().slice(0, 10);
-    const filePath = `${modPath}\\.snapshots\\patchnote-${timestamp}.md`;
     try {
-      await api.writeTextFile(filePath, patchnote);
+      await api.savePatchnoteFile(modPath, timestamp, patchnote);
     } catch (e: any) { error = e?.message || e; }
   }
 

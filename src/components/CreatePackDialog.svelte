@@ -102,7 +102,7 @@
 
         {#if questsRoot}
           <div class="text-[10px] text-zinc-600 font-mono truncate">
-            → {questsRoot}\{packName || "..."}\assets\{domain || "..."}\
+            → {questsRoot}/{packName || "..."}/assets/{domain || "..."}/
           </div>
         {/if}
       </div>

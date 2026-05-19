@@ -43,6 +43,15 @@ pub fn run() {
             create_quest_pack,
             add_localization_key,
             export_quest_pack,
+            // Cross-platform creation/import helpers
+            create_quest_file,
+            create_boss_file,
+            create_npc_files,
+            create_boss_hunt_file,
+            create_questland_file,
+            get_default_item_config_path,
+            save_patchnote_file,
+            import_json_into_mod,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -132,43 +132,9 @@
         filters: [{ name: "JSON", extensions: ["json"] }],
       });
       if (!filePath) return;
-      const content = await api.readTextFile(filePath as string);
-      const data = JSON.parse(content);
-
-      // Determine type and target path
-      let targetDir = "";
-      let fileName = (filePath as string).split("\\").pop() || "imported.json";
-
-      if (data.id && (data.killObjectives || data.actionObjectives || data.gatherObjectives || data.stages)) {
-        // It's a quest
-        targetDir = `${modPath}\\assets`;
-        // Find first asset dir
-        const packs = await api.loadItems(modPath).catch(() => []);
-        if (packs.length > 0) {
-          const parts = packs[0].path.split("\\");
-          const configIdx = parts.indexOf("config");
-          if (configIdx > 0) targetDir = parts.slice(0, configIdx).join("\\") + "\\config\\quests\\imported";
-        }
-      } else if (data.code && data.server?.behaviors) {
-        // It's a boss or NPC entity
-        const hasBossAbility = data.server.behaviors.some((b: any) => b.code?.startsWith("boss") || b.code === "health");
-        if (hasBossAbility) {
-          targetDir = `${modPath}\\assets`;
-          const bosses = await api.loadBosses(modPath).catch(() => []);
-          if (bosses.length > 0) targetDir = bosses[0].path.substring(0, bosses[0].path.lastIndexOf("\\"));
-        }
-      } else if (data.bossKey && data.questId) {
-        // It's a BossHunt config
-        targetDir = `${modPath}\\assets`;
-      }
-
-      if (!targetDir) {
-        // Fallback: just copy to assets root
-        targetDir = modPath;
-      }
-
-      const targetPath = `${targetDir}\\${fileName}`;
-      await api.createJsonFile(targetPath, data);
+      const sourcePath = filePath as string;
+      const targetPath = await api.importJsonIntoMod(modPath, sourcePath);
+      const fileName = targetPath.split(/[\\/]/).pop() || "imported.json";
       importStatus = `✓ ${lang === "ru" ? "Импортировано" : "Imported"}: ${fileName}`;
       setTimeout(() => importStatus = "", 5000);
       // Reload stats

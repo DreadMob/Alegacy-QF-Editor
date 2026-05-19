@@ -183,7 +183,7 @@
     if (items.length > 0) {
       targetPath = items[0].path;
     } else {
-      targetPath = `${modPath}\\assets\\vsquest\\config\\itemconfig\\items.json`;
+      targetPath = await api.getDefaultItemConfigPath(modPath);
     }
 
     const template = createItemTemplate(id, code, newItemName.trim(), "");

@@ -190,7 +190,7 @@
           <div class="px-4 py-1.5 border-t border-zinc-800 text-[10px] text-zinc-600 flex items-center gap-4">
             <span>{Object.keys(currentFile.data).length} keys</span>
             <span>{filteredKeys.length} shown</span>
-            <span class="font-mono">{currentFile.path.split("\\").slice(-3).join("/")}</span>
+            <span class="font-mono">{currentFile.path.split(/[\\/]/).slice(-3).join("/")}</span>
           </div>
         {/if}
       </div>

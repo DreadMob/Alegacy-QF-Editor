@@ -103,6 +103,35 @@ export const api = {
 
   exportQuestPack: (modPath: string, outputPath: string) =>
     invoke<string>("export_quest_pack", { modPath, outputPath }),
+
+  createQuestFile: (modPath: string, category: string, id: string, data: any) =>
+    invoke<string>("create_quest_file", { modPath, category, id, data }),
+
+  createBossFile: (modPath: string, code: string, data: any) =>
+    invoke<string>("create_boss_file", { modPath, code, data }),
+
+  createNpcFiles: (modPath: string, code: string, npcData: any, dialogueData: any | null) =>
+    invoke<{ npc_path: string; dialogue_path: string | null }>("create_npc_files", {
+      modPath,
+      code,
+      npcData,
+      dialogueData,
+    }),
+
+  createBossHuntFile: (modPath: string, fileName: string, data: any) =>
+    invoke<string>("create_boss_hunt_file", { modPath, fileName, data }),
+
+  createQuestlandFile: (modPath: string, suggestedIndex: number, data: any) =>
+    invoke<string>("create_questland_file", { modPath, suggestedIndex, data }),
+
+  getDefaultItemConfigPath: (modPath: string) =>
+    invoke<string>("get_default_item_config_path", { modPath }),
+
+  savePatchnoteFile: (modPath: string, dateIso: string, content: string) =>
+    invoke<string>("save_patchnote_file", { modPath, dateIso, content }),
+
+  importJsonIntoMod: (modPath: string, sourceFilePath: string) =>
+    invoke<string>("import_json_into_mod", { modPath, sourceFilePath }),
 };
 
 // No more window.electronAPI — all components use api directly

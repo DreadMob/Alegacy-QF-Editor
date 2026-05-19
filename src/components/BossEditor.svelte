@@ -249,23 +249,9 @@
     if (!/^[a-z0-9\-]+$/.test(code)) { createBossError = "Code: only lowercase letters, digits, dash"; return; }
     if (bosses.some(b => b.data.code === code)) { createBossError = "Boss with this code already exists"; return; }
 
-    // Derive boss directory from existing bosses or modPath
-    let bossDir: string;
-    if (bosses.length > 0) {
-      const firstPath = bosses[0].path;
-      bossDir = firstPath.substring(0, firstPath.lastIndexOf("\\"));
-    } else {
-      bossDir = `${modPath}\\assets\\vsquest\\entities\\boss`;
-    }
-
-    const filePath = `${bossDir}\\${code}.json`;
-
     try {
-      const exists = await api.checkFileExists(filePath);
-      if (exists) { createBossError = "File already exists"; return; }
-
       const template = createBossTemplate(code, newBossHp, newBossHitboxX, newBossHitboxY, newBossTemplate);
-      await api.createJsonFile(filePath, template);
+      await api.createBossFile(modPath, code, template);
 
       await loadBosses();
       const idx = bosses.findIndex(b => b.data.code === code);

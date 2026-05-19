@@ -133,43 +133,9 @@
     if (!/^[a-z0-9\-]+$/.test(code)) { createNpcError = "Code: only lowercase letters, digits, dash"; return; }
     if (npcs.some(n => n.data.code === code)) { createNpcError = "NPC with this code already exists"; return; }
 
-    // Derive NPC directory from existing NPCs or modPath
-    let npcDir: string;
-    let dialogueDir: string;
-    if (npcs.length > 0) {
-      const firstPath = npcs[0].path;
-      npcDir = firstPath.substring(0, firstPath.lastIndexOf("\\"));
-      // Dialogue dir is typically at same level: .../config/dialogue/
-      const parts = firstPath.split("\\");
-      const entitiesIdx = parts.lastIndexOf("entities");
-      if (entitiesIdx >= 0) {
-        dialogueDir = parts.slice(0, entitiesIdx).join("\\") + "\\config\\dialogue";
-      } else {
-        dialogueDir = npcDir.replace("entities\\npc", "config\\dialogue");
-      }
-    } else {
-      npcDir = `${modPath}\\assets\\vsquest\\entities\\npc`;
-      dialogueDir = `${modPath}\\assets\\vsquest\\config\\dialogue`;
-    }
-
-    const npcFilePath = `${npcDir}\\${code}.json`;
-    const dialogueFilePath = `${dialogueDir}\\${code}.json`;
-
     try {
-      const exists = await api.checkFileExists(npcFilePath);
-      if (exists) { createNpcError = "NPC file already exists"; return; }
-
       const npcTemplate = createNpcTemplate(code, newNpcIsQuestGiver);
-      await api.createJsonFile(npcFilePath, npcTemplate);
-
-      // Create dialogue file for quest givers
-      if (newNpcIsQuestGiver) {
-        await api.createDirectory(dialogueDir);
-        const dlgExists = await api.checkFileExists(dialogueFilePath);
-        if (!dlgExists) {
-          await api.createJsonFile(dialogueFilePath, createDialogueTemplate());
-        }
-      }
+      await api.createNpcFiles(modPath, code, npcTemplate, newNpcIsQuestGiver ? createDialogueTemplate() : null);
 
       // Reload
       await load();
