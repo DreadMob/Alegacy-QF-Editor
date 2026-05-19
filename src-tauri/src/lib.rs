@@ -38,6 +38,7 @@ pub fn run() {
             list_snapshots,
             delete_snapshot,
             generate_patchnote,
+            generate_patchnote_from_zip,
             // Pack builder
             create_quest_pack,
             add_localization_key,

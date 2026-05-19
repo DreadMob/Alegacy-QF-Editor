@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { RefreshCw, Save, Plus, Trash2, AlertCircle, GitBranch, FileText, Download, Copy, ArrowRight } from "@lucide/svelte";
+  import { RefreshCw, Save, Plus, Trash2, AlertCircle, GitBranch, FileText, Download, Copy, ArrowRight, Upload } from "@lucide/svelte";
   import { api } from "../lib/fileService";
   import { t, type Lang } from "../lib/i18n";
+  import { open } from "@tauri-apps/plugin-dialog";
 
   interface Props { modPath: string; lang: Lang; }
   let { modPath, lang }: Props = $props();
@@ -59,6 +60,20 @@
     try {
       const to = toSnapshot === "__current__" ? null : toSnapshot;
       patchnote = await api.generatePatchnote(modPath, fromSnapshot, to, lang);
+    } catch (e: any) { error = e?.message || e; }
+    generating = false;
+  }
+
+  async function generateFromZip() {
+    if (!modPath) return;
+    try {
+      const zipPath = await open({
+        title: lang === "ru" ? "Выбрать ZIP старой версии" : "Select ZIP of old version",
+        filters: [{ name: "ZIP Archive", extensions: ["zip"] }],
+      });
+      if (!zipPath) return;
+      generating = true; patchnote = "";
+      patchnote = await api.generatePatchnoteFromZip(modPath, zipPath as string, lang);
     } catch (e: any) { error = e?.message || e; }
     generating = false;
   }
@@ -203,6 +218,14 @@
           >
             <FileText size={13} />
             {generating ? "..." : (lang === "ru" ? "Сгенерировать" : "Generate")}
+          </button>
+          <button
+            onclick={generateFromZip}
+            disabled={generating}
+            class="flex items-center gap-1.5 bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-purple-400 px-4 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-30 mt-2 shrink-0"
+          >
+            <Upload size={13} />
+            {lang === "ru" ? "Сравнить с ZIP" : "Compare with ZIP"}
           </button>
         </div>
       </div>

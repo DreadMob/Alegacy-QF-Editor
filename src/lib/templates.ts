@@ -89,7 +89,14 @@ export function createBossTemplate(
 
 // ─── NPC Template ───────────────────────────────────────────────────────────
 
-export function createNpcTemplate(code: string, isQuestGiver: boolean) {
+export type NpcTemplateType = "questgiver" | "bosshunter" | "trader" | "plain";
+
+export function createNpcTemplate(code: string, templateType: NpcTemplateType | boolean = "questgiver") {
+  // Backward compat: boolean means isQuestGiver
+  if (typeof templateType === "boolean") {
+    templateType = templateType ? "questgiver" : "plain";
+  }
+
   const entity: any = {
     code,
     server: {
@@ -100,14 +107,45 @@ export function createNpcTemplate(code: string, isQuestGiver: boolean) {
     },
   };
 
-  if (isQuestGiver) {
-    entity.server.behaviors.push({
-      code: "questgiver",
-      quests: [],
-      alwaysquests: [],
-      priorityquests: [],
-      rotationpool: [],
-    });
+  switch (templateType) {
+    case "questgiver":
+      entity.server.behaviors.push({
+        code: "questgiver",
+        quests: [],
+        alwaysquests: [],
+        priorityquests: [],
+        rotationpool: [],
+      });
+      break;
+    case "bosshunter":
+      entity.server.behaviors.push({
+        code: "questgiver",
+        quests: [],
+        alwaysquests: [],
+        priorityquests: [],
+        rotationpool: [],
+        bosshuntactiveonly: true,
+        singlequestatatime: true,
+        maxavailablequests: 1,
+      });
+      break;
+    case "trader":
+      entity.server.behaviors.push({
+        code: "questgiver",
+        quests: [],
+        alwaysquests: [],
+        priorityquests: [],
+        rotationpool: [],
+        maxavailablequests: 3,
+      });
+      entity.server.behaviors.push({
+        code: "trading",
+        tradeItems: [],
+      });
+      break;
+    case "plain":
+      // No special behaviors
+      break;
   }
 
   return entity;
