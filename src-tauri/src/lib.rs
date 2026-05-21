@@ -52,6 +52,16 @@ pub fn run() {
             get_default_item_config_path,
             save_patchnote_file,
             import_json_into_mod,
+            // Raid system
+            load_raids,
+            load_raid_packs,
+            load_raid_analytics,
+            validate_raid,
+            create_raid_file,
+            get_puzzle_mechanics,
+            get_stage_types,
+            create_raid_pack,
+            generate_raid_template,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

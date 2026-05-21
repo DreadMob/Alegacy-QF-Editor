@@ -14,22 +14,39 @@
   import MiscConfigsEditor from "./components/MiscConfigsEditor.svelte";
   import PatchnotesEditor from "./components/PatchnotesEditor.svelte";
   import JournalEditor from "./components/JournalEditor.svelte";
+  import RaidEditor from "./components/RaidEditor.svelte";
+  import RaidStagesEditor from "./components/RaidStagesEditor.svelte";
+  import RaidPuzzlesEditor from "./components/RaidPuzzlesEditor.svelte";
+  import RaidValidateEditor from "./components/RaidValidateEditor.svelte";
   import CreatePackDialog from "./components/CreatePackDialog.svelte";
   import ConfirmDialog from "./components/ConfirmDialog.svelte";
   import CommandPalette from "./components/CommandPalette.svelte";
   import Welcome from "./components/Welcome.svelte";
   import { openFolderDialog, api } from "./lib/fileService";
+  import { invoke } from "@tauri-apps/api/core";
   import { getLang, setLang, t, type Lang } from "./lib/i18n";
   import { canUndo, canRedo, undo, redo, subscribe as subscribeHistory } from "./lib/history";
 
-  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "quality" | "npcs" | "trials" | "reputation" | "localization" | "journal" | "configs" | "patchnotes";
+  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "quality" | "npcs" | "trials" | "reputation" | "localization" | "journal" | "configs" | "patchnotes" | "raids" | "raid-stages" | "raid-puzzles" | "raid-validate";
+  type AppModule = "quest" | "raid";
 
   let currentView = $state<View>("welcome");
+  let currentModule = $state<AppModule>((localStorage.getItem("alegacy-module") as AppModule) || "quest");
   let questsRoot = $state<string>(localStorage.getItem("alegacy-quests-root") || "");
   let questPacks = $state<string[]>([]);
   let packPaths = $state<Record<string, string>>({});
   let activePack = $state<string>(localStorage.getItem("alegacy-active-pack") || "");
   let modPath = $derived(activePack ? (packPaths[activePack] || "") : "");
+
+  // Raid packs state (separate from quest packs)
+  let raidsRoot = $state<string>(localStorage.getItem("alegacy-raids-root") || "");
+  let raidPacks = $state<string[]>([]);
+  let raidPackPaths = $state<Record<string, string>>({});
+  let activeRaidPack = $state<string>(localStorage.getItem("alegacy-active-raidpack") || "");
+  let raidModPath = $derived(activeRaidPack ? (raidPackPaths[activeRaidPack] || "") : "");
+
+  // Active path depends on current module
+  let activeModPath = $derived(currentModule === "raid" ? raidModPath : modPath);
   let folderError = $state("");
   let lang = $state<Lang>(getLang());
   let theme = $state<"dark" | "light">((localStorage.getItem("alegacy-theme") as "dark" | "light") || "dark");
@@ -137,6 +154,64 @@
     hasUnsavedChanges = false;
   }
 
+  function onModuleSwitch(module: AppModule) {
+    currentModule = module;
+    localStorage.setItem("alegacy-module", module);
+    currentView = "welcome";
+  }
+
+  async function selectRaidFolder() {
+    try {
+      const selected = await openFolderDialog();
+      if (!selected) return;
+      raidsRoot = selected;
+      localStorage.setItem("alegacy-raids-root", selected);
+      await loadRaidPacks();
+    } catch (e: any) {
+      folderError = `Error: ${e?.message || e}`;
+    }
+  }
+
+  async function loadRaidPacks() {
+    if (!raidsRoot) return;
+    try {
+      const packs: { name: string; path: string; raid_count: number }[] = await invoke("load_raid_packs", { raidsRoot });
+      const nextPaths: Record<string, string> = {};
+      for (const p of packs) nextPaths[p.name] = p.path;
+      raidPackPaths = nextPaths;
+      raidPacks = packs.map(p => p.name);
+      if (!activeRaidPack || !raidPacks.includes(activeRaidPack)) {
+        activeRaidPack = raidPacks[0] || "";
+        localStorage.setItem("alegacy-active-raidpack", activeRaidPack);
+      }
+    } catch {
+      raidPacks = [];
+      raidPackPaths = {};
+    }
+  }
+
+  function selectRaidPack(pack: string) {
+    activeRaidPack = pack;
+    localStorage.setItem("alegacy-active-raidpack", pack);
+  }
+
+  async function handleCreateRaidPack() {
+    // For now, use a simple prompt-like approach via the existing dialog
+    // TODO: create a proper CreateRaidPackDialog component
+    if (!raidsRoot) {
+      folderError = lang === "ru" ? "Сначала выберите папку рейдов" : "Select raids folder first";
+      return;
+    }
+    const packName = "new_raidpack";
+    const domain = "newraid";
+    try {
+      await invoke("create_raid_pack", { raidsRoot, packName, domain });
+      await loadRaidPacks();
+    } catch (e: any) {
+      folderError = `Error: ${e?.message || e}`;
+    }
+  }
+
   function confirmNavigation() {
     showUnsavedDialog = false;
     hasUnsavedChanges = false;
@@ -230,14 +305,14 @@
     }
   }
 
-  $effect(() => { initPacks(); });
+  $effect(() => { initPacks(); loadRaidPacks(); });
 </script>
 
 <svelte:window onkeydown={handleGlobalKeydown} />
 
 <CommandPalette open={showCommandPalette} {modPath} {lang} onNavigate={navigateFromSearch} onClose={() => showCommandPalette = false} />
 
-<Sidebar {currentView} {modPath} {questPacks} {activePack} {lang} {onNavigate} onSelectFolder={selectFolder} onSelectPack={selectPack} onCreatePack={() => showCreatePack = true} />
+<Sidebar {currentView} {currentModule} modPath={activeModPath} {questPacks} {activePack} {raidPacks} {activeRaidPack} {lang} {onNavigate} {onModuleSwitch} onSelectFolder={selectFolder} onSelectPack={selectPack} onSelectRaidPack={selectRaidPack} onSelectRaidFolder={selectRaidFolder} onCreatePack={() => showCreatePack = true} onCreateRaidPack={handleCreateRaidPack} />
 
 <CreatePackDialog
   open={showCreatePack}
@@ -252,8 +327,8 @@
   <header class="h-12 flex items-center justify-between px-6 border-b border-zinc-800 bg-zinc-950 shrink-0">
     <div class="flex items-center gap-2 text-sm min-w-0">
       <HardDrive size={14} class="text-zinc-500 shrink-0" />
-      {#if modPath}
-        <span class="text-zinc-500 font-mono text-xs truncate">{modPath}</span>
+      {#if activeModPath}
+        <span class="text-zinc-500 font-mono text-xs truncate">{activeModPath}</span>
       {:else}
         <span class="text-zinc-600 text-xs italic">{t("app.noFolder", lang)}</span>
       {/if}
@@ -295,7 +370,7 @@
 
   <div class="flex-1 overflow-hidden" style="background: var(--bg-surface)">
     {#if currentView === "welcome"}
-      <Welcome {modPath} {lang} onSelectFolder={selectFolder} />
+      <Welcome modPath={activeModPath} {lang} onSelectFolder={currentModule === "raid" ? selectRaidFolder : selectFolder} />
     {:else if currentView === "items"}
       <ItemEditor {modPath} {lang} initialFilter={searchFilter} />
     {:else if currentView === "bosses"}
@@ -313,13 +388,21 @@
     {:else if currentView === "reputation"}
       <ReputationEditor {modPath} {lang} />
     {:else if currentView === "localization"}
-      <LocalizationEditor {modPath} {lang} />
+      <LocalizationEditor modPath={activeModPath} {lang} />
     {:else if currentView === "journal"}
       <JournalEditor {modPath} {lang} />
     {:else if currentView === "configs"}
       <MiscConfigsEditor {modPath} {lang} />
     {:else if currentView === "patchnotes"}
-      <PatchnotesEditor {modPath} {lang} />
+      <PatchnotesEditor modPath={activeModPath} {lang} />
+    {:else if currentView === "raids"}
+      <RaidEditor modPath={raidModPath} {lang} />
+    {:else if currentView === "raid-stages"}
+      <RaidStagesEditor modPath={raidModPath} {lang} />
+    {:else if currentView === "raid-puzzles"}
+      <RaidPuzzlesEditor modPath={raidModPath} {lang} />
+    {:else if currentView === "raid-validate"}
+      <RaidValidateEditor modPath={raidModPath} {lang} />
     {/if}
   </div>
 </main>
