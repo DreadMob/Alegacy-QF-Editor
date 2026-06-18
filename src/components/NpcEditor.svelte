@@ -113,12 +113,23 @@
     markChanged(currentDialogue.path);
   }
 
+  function syncQuestGiverToData(npc: typeof npcs[number]) {
+    if (!npc.questGiver || !npc.data.server?.behaviors) return;
+    const behaviors = npc.data.server.behaviors as any[];
+    const idx = behaviors.findIndex((b: any) => b.code === "questgiver");
+    if (idx >= 0) {
+      behaviors[idx] = npc.questGiver;
+    } else {
+      behaviors.push(npc.questGiver);
+    }
+  }
+
   async function save() {
     saveStatus = "...";
     try {
       for (const path of unsavedChanges) {
         const npc = npcs.find(n => n.path === path);
-        if (npc) { await saveJsonFile(npc.path, npc.data); continue; }
+        if (npc) { syncQuestGiverToData(npc); await saveJsonFile(npc.path, npc.data); continue; }
         const dlg = dialogues.find(d => d.path === path);
         if (dlg) { await saveJsonFile(dlg.path, dlg.data); }
       }

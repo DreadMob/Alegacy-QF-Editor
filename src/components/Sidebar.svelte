@@ -47,13 +47,14 @@
         <ScrollText size={12} />
         Quests
       </button>
-      <button
+      <!-- Raid module hidden temporarily -->
+      <!-- <button
         onclick={() => onModuleSwitch("raid")}
         class="flex-1 flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md text-xs font-medium transition-all {currentModule === 'raid' ? 'bg-purple-500/20 text-purple-400 shadow-sm' : 'text-zinc-500 hover:text-zinc-300'}"
       >
         <Shield size={12} />
         Raids
-      </button>
+      </button> -->
     </div>
   </div>
 
