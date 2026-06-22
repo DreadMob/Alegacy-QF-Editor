@@ -17,13 +17,42 @@
       actions?: any[];
     };
     lang: Lang;
+    localizationData?: Record<string, Record<string, string>>;
   }
 
-  let { item, lang }: Props = $props();
+  let { item, lang, localizationData = {} }: Props = $props();
 
   // Strip HTML tags from name/description
   function stripHtml(s: string): string {
     return s.replace(/<[^>]*>/g, "");
+  }
+
+  function isLangKey(s: string): boolean {
+    if (!s) return false;
+    if (s.includes("<") || s.includes(">")) return false;
+    return /^[a-z0-9_-]+:[a-z0-9_-]+/i.test(s);
+  }
+
+  function getLocalizedText(key: string): string {
+    if (!key) return "";
+    const bareKey = key.includes(":") ? key.substring(key.indexOf(":") + 1) : key;
+    const data = localizationData[lang];
+    if (data && bareKey in data) return data[bareKey];
+    const ru = localizationData["ru"];
+    if (ru && bareKey in ru) return ru[bareKey];
+    const en = localizationData["en"];
+    if (en && bareKey in en) return en[bareKey];
+    return "";
+  }
+
+  function getDisplayText(field: string): string {
+    if (!field) return "";
+    if (isLangKey(field)) {
+      const translated = getLocalizedText(field);
+      if (translated) return stripHtml(translated);
+      return field;
+    }
+    return stripHtml(field);
   }
 
   // Get color for attribute value
@@ -44,7 +73,7 @@
 <div class="vs-tooltip">
   <!-- Item name -->
   {#if item.name}
-    <div class="vs-name">{stripHtml(item.name)}</div>
+    <div class="vs-name">{getDisplayText(item.name)}</div>
   {/if}
 
   <!-- Item code -->
@@ -52,7 +81,7 @@
 
   <!-- Description -->
   {#if item.description}
-    <div class="vs-desc">{stripHtml(item.description)}</div>
+    <div class="vs-desc">{getDisplayText(item.description)}</div>
   {/if}
 
   <!-- Attributes -->

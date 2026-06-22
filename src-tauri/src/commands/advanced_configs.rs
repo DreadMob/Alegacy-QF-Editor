@@ -65,9 +65,23 @@ pub fn load_private_shops(mod_path: String) -> Vec<ConfigFile> {
 #[tauri::command]
 pub fn load_world_events(mod_path: String) -> Vec<ConfigFile> {
     let mut results = Vec::new();
+    // Search root config/worldevents
     let path = Path::new(&mod_path).join("config").join("worldevents");
     if path.is_dir() {
         for file in loader::find_json_files(&path) {
+            if let Ok(data) = loader::read_json(&file) {
+                results.push(ConfigFile {
+                    path: file.to_string_lossy().to_string(),
+                    data,
+                });
+            }
+        }
+    }
+    // Also search under asset dirs
+    for asset_dir in loader::get_asset_dirs(Path::new(&mod_path)) {
+        let p = asset_dir.join("config").join("worldevents");
+        if !p.is_dir() { continue; }
+        for file in loader::find_json_files(&p) {
             if let Ok(data) = loader::read_json(&file) {
                 results.push(ConfigFile {
                     path: file.to_string_lossy().to_string(),
@@ -221,6 +235,7 @@ pub fn load_custom_icons(mod_path: String) -> Option<ConfigFile> {
 
 #[tauri::command]
 pub fn load_infogui(mod_path: String) -> Option<ConfigFile> {
+    // Search root config/ first
     let path = Path::new(&mod_path).join("config").join("infogui.json");
     if path.is_file() {
         if let Ok(data) = loader::read_json(&path) {
@@ -228,6 +243,18 @@ pub fn load_infogui(mod_path: String) -> Option<ConfigFile> {
                 path: path.to_string_lossy().to_string(),
                 data,
             });
+        }
+    }
+    // Fallback: search under asset dirs
+    for asset_dir in loader::get_asset_dirs(Path::new(&mod_path)) {
+        let p = asset_dir.join("config").join("infogui.json");
+        if p.is_file() {
+            if let Ok(data) = loader::read_json(&p) {
+                return Some(ConfigFile {
+                    path: p.to_string_lossy().to_string(),
+                    data,
+                });
+            }
         }
     }
     None

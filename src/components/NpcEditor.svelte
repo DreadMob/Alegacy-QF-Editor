@@ -6,6 +6,7 @@
   import LangKeyInput from "./LangKeyInput.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import DialogueFlowchart from "./DialogueFlowchart.svelte";
+  import BoolToggle from "./BoolToggle.svelte";
 
   interface Props { modPath: string; lang: Lang; }
   let { modPath, lang }: Props = $props();
@@ -244,15 +245,49 @@
               <!-- Quest Giver Config -->
               <div class="border border-emerald-500/20 bg-emerald-500/5 rounded-lg p-4 space-y-4">
                 <div class="grid grid-cols-2 gap-3">
-                  <div><span class="text-[10px] text-zinc-500 uppercase">Reputation NPC</span><input type="text" value={current.questGiver.reputationnpc || ""} onchange={(e) => updateQgField("reputationnpc", (e.target as HTMLInputElement).value)} class="w-full text-sm font-mono mt-0.5" placeholder="none" /></div>
-                  <div><span class="text-[10px] text-zinc-500 uppercase">Max Available</span><input type="number" value={current.questGiver.maxavailablequests ?? 1} onchange={(e) => updateQgField("maxavailablequests", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
-                  <div><span class="text-[10px] text-zinc-500 uppercase">Chain Cooldown (days)</span><input type="number" value={current.questGiver.chaincooldowndays ?? 0} onchange={(e) => updateQgField("chaincooldowndays", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
-                  <div><span class="text-[10px] text-zinc-500 uppercase">Single at a Time</span><select value={current.questGiver.singlequestatatime ? "true" : "false"} onchange={(e) => updateQgField("singlequestatatime", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
+                  <div class="flex flex-col gap-0.5">
+                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">Reputation NPC</span>
+                    <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "ID NPC для репутации" : "NPC ID for reputation"}</span>
+                    <input type="text" value={current.questGiver.reputationnpc || ""} onchange={(e) => updateQgField("reputationnpc", (e.target as HTMLInputElement).value)} class="w-full text-sm font-mono mt-0.5" placeholder="none" />
+                  </div>
+                  <div class="flex flex-col gap-0.5">
+                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">Max Available</span>
+                    <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Макс. одновременных квестов" : "Max simultaneous quests"}</span>
+                    <input type="number" value={current.questGiver.maxavailablequests ?? 1} onchange={(e) => updateQgField("maxavailablequests", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" />
+                  </div>
+                  <div class="flex flex-col gap-0.5">
+                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">Chain Cooldown (days)</span>
+                    <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Кулдаун цепочки (дни)" : "Chain cooldown (days)"}</span>
+                    <input type="number" value={current.questGiver.chaincooldowndays ?? 0} onchange={(e) => updateQgField("chaincooldowndays", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" />
+                  </div>
+                  <div class="flex items-end pb-1">
+                    <BoolToggle value={current.questGiver.singlequestatatime ?? false} onchange={(v) => updateQgField("singlequestatatime", v ? "true" : "false")} label="Single Quest at a Time" description={lang === "ru" ? "Только один квест одновременно" : "Only one quest at a time"} />
+                  </div>
                 </div>
-                <div><span class="text-[10px] text-zinc-500 uppercase">Always Quests</span><input type="text" value={(current.questGiver.alwaysquests || []).join(", ")} onchange={(e) => updateQuestList("alwaysquests", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono mt-0.5" /></div>
-                <div><span class="text-[10px] text-zinc-500 uppercase">Priority Quests</span><input type="text" value={(current.questGiver.priorityquests || []).join(", ")} onchange={(e) => updateQuestList("priorityquests", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono mt-0.5" /></div>
-                <div><span class="text-[10px] text-zinc-500 uppercase">Rotation Pool</span><textarea value={(current.questGiver.rotationpool || []).join("\n")} onchange={(e) => { if (current?.questGiver) { current.questGiver.rotationpool = (e.target as HTMLTextAreaElement).value.split("\n").map(s => s.trim()).filter(s => s); markChanged(); } }} class="w-full text-xs font-mono mt-0.5 min-h-[60px] resize-y" placeholder="one quest per line"></textarea></div>
-                <div><span class="text-[10px] text-zinc-500 uppercase">Fixed Quests</span><input type="text" value={(current.questGiver.quests || []).join(", ")} onchange={(e) => updateQuestList("quests", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono mt-0.5" /></div>
+                <div class="flex flex-col gap-0.5">
+                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">Always Quests</span>
+                  <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Квесты, всегда доступные (через запятую)" : "Always-available quests (comma-separated)"}</span>
+                  <input type="text" value={(current.questGiver.alwaysquests || []).join(", ")} onchange={(e) => updateQuestList("alwaysquests", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono mt-0.5" />
+                </div>
+                <div class="flex flex-col gap-0.5">
+                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">Priority Quests</span>
+                  <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Приоритетные квесты (через запятую)" : "Priority quests (comma-separated)"}</span>
+                  <input type="text" value={(current.questGiver.priorityquests || []).join(", ")} onchange={(e) => updateQuestList("priorityquests", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono mt-0.5" />
+                </div>
+                <div class="flex flex-col gap-0.5">
+                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">Rotation Pool</span>
+                  <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Пул ротации (по одному в строку)" : "Rotation pool (one per line)"}</span>
+                  <textarea value={(current.questGiver.rotationpool || []).join("\n")} onchange={(e) => { if (current?.questGiver) { current.questGiver.rotationpool = (e.target as HTMLTextAreaElement).value.split("\n").map(s => s.trim()).filter(s => s); markChanged(); } }} class="w-full text-xs font-mono mt-0.5 min-h-[60px] resize-y" placeholder="one quest per line"></textarea>
+                </div>
+                <div class="flex flex-col gap-0.5">
+                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">Fixed Quests</span>
+                  <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Фиксированные квесты (через запятую)" : "Fixed quests (comma-separated)"}</span>
+                  <input type="text" value={(current.questGiver.quests || []).join(", ")} onchange={(e) => updateQuestList("quests", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono mt-0.5" />
+                </div>
+                <div class="flex gap-6 pt-2">
+                  <BoolToggle value={current.questGiver.bosshuntactiveonly ?? false} onchange={(v) => updateQgField("bosshuntactiveonly", v ? "true" : "false")} label="Boss Hunt Only" description={lang === "ru" ? "Активен только во время охоты на босса" : "Active only during boss hunt"} />
+                  <BoolToggle value={current.questGiver.trialactiveonly ?? false} onchange={(v) => updateQgField("trialactiveonly", v ? "true" : "false")} label="Trial Only" description={lang === "ru" ? "Активен только во время испытания" : "Active only during trial"} />
+                </div>
               </div>
             {:else if tab === "config" && !current.questGiver}
               <div class="text-sm text-zinc-500 italic">{lang === "ru" ? "Этот NPC не является квестгивером" : "Not a quest giver"}</div>

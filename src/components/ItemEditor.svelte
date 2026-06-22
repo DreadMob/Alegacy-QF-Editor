@@ -1,10 +1,12 @@
 <script lang="ts">
-  import { RefreshCw, Save, Search, Copy, Trash2, Plus, AlertCircle, X, Table, LayoutGrid, ChevronRight, ChevronDown, FolderOpen } from "@lucide/svelte";
+  import { RefreshCw, Save, Search, Copy, Trash2, Plus, AlertCircle, X, Table, LayoutGrid, ChevronRight, ChevronDown, FolderOpen, Zap } from "@lucide/svelte";
   import { loadItemConfigs, saveJsonFile, api } from "../lib/fileService";
   import { createItemTemplate } from "../lib/templates";
-  import { ATTRIBUTE_NAMES, PERCENT_ATTRIBUTES, attrToDisplay, attrFromDisplay, attrSuffix, type ActionItem, type ItemConfigFile } from "../lib/types";
+  import { ATTRIBUTE_NAMES, PERCENT_ATTRIBUTES, attrToDisplay, attrFromDisplay, attrSuffix, EFFECT_TYPES, EFFECT_TYPE_CODES, EFFECT_TRIGGERS, EFFECT_TRIGGER_CODES, type ActionItem, type ItemConfigFile, type ItemEffect } from "../lib/types";
   import { t, type Lang } from "../lib/i18n";
   import ItemPreview from "./ItemPreview.svelte";
+  import LangKeySelect from "./LangKeySelect.svelte";
+  import BoolToggle from "./BoolToggle.svelte";
 
   interface Props {
     modPath: string;
@@ -18,6 +20,7 @@
   let loading = $state(false);
   let error = $state("");
   let filter = $state("");
+  let localizationData = $state<Record<string, Record<string, string>>>({});
 
   // Apply initial filter from command palette navigation
   $effect(() => { if (initialFilter) filter = initialFilter; });
@@ -34,6 +37,8 @@
   let newItemCode = $state("");
   let newItemName = $state("");
   let createItemError = $state("");
+  let showEffectPicker = $state(false);
+  let newEffectArgKey = $state<Record<number, { key: string; value: string }>>({});
 
   // All known attribute keys for dropdown
   let allKnownAttrs = $derived.by(() => Object.keys(ATTRIBUTE_NAMES));
@@ -89,7 +94,10 @@
     loading = true;
     error = "";
     try {
-      const configs = await loadItemConfigs(modPath);
+      const [configs, loc] = await Promise.all([
+        loadItemConfigs(modPath),
+        api.loadLocalization(modPath).catch(() => []),
+      ]);
       const newItems: { path: string; item: ActionItem }[] = [];
       for (const { path, data } of configs) {
         if (!data.actionItems) continue;
@@ -100,6 +108,16 @@
         }
       }
       items = newItems;
+      const locMap: Record<string, Record<string, string>> = {};
+      for (const l of loc) {
+        if (!locMap[l.locale]) locMap[l.locale] = {};
+        if (l.data && typeof l.data === "object") {
+          for (const [k, v] of Object.entries(l.data)) {
+            if (typeof v === "string") locMap[l.locale][k] = v;
+          }
+        }
+      }
+      localizationData = locMap;
       if (newItems.length > 0 && selectedItem < 0) selectedItem = 0;
       if (newItems.length === 0) error = t("items.notFound", lang);
     } catch (e: any) {
@@ -148,6 +166,95 @@
     if (!currentItem.item.showAttributes.includes(attrKey)) {
       currentItem.item.showAttributes.push(attrKey);
     }
+    markChanged();
+  }
+
+  // ── Effects ──────────────────────────────────────────────────────────
+  function addEffect(effectId: string) {
+    if (!currentItem) return;
+    if (!currentItem.item.effects) currentItem.item.effects = [];
+    const schema = EFFECT_TYPES[effectId];
+    const newEffect: ItemEffect = {
+      trigger: "onUse",
+      id: effectId,
+      args: {},
+    };
+    if (schema) {
+      for (const arg of schema.args) {
+        newEffect.args![arg.key] = arg.default ?? (arg.type === "number" ? 0 : arg.type === "boolean" ? false : "");
+      }
+    }
+    currentItem.item.effects.push(newEffect);
+    showEffectPicker = false;
+    markChanged();
+  }
+
+  function removeEffect(idx: number) {
+    if (!currentItem?.item.effects) return;
+    currentItem.item.effects.splice(idx, 1);
+    markChanged();
+  }
+
+  function updateEffectField(idx: number, field: "trigger" | "id", value: string) {
+    if (!currentItem?.item.effects) return;
+    currentItem.item.effects[idx][field] = value;
+    if (field === "id") {
+      // Reset args to schema defaults when effect type changes
+      const schema = EFFECT_TYPES[value];
+      if (schema) {
+        const newArgs: Record<string, any> = {};
+        for (const arg of schema.args) {
+          newArgs[arg.key] = arg.default ?? (arg.type === "number" ? 0 : arg.type === "boolean" ? false : "");
+        }
+        currentItem.item.effects[idx].args = newArgs;
+      }
+    }
+    markChanged();
+  }
+
+  function updateEffectArg(idx: number, argKey: string, value: string) {
+    if (!currentItem?.item.effects) return;
+    const effect = currentItem.item.effects[idx];
+    if (!effect.args) effect.args = {};
+    const schema = EFFECT_TYPES[effect.id];
+    const argSchema = schema?.args.find(a => a.key === argKey);
+    if (argSchema?.type === "number") {
+      const num = parseFloat(value);
+      effect.args[argKey] = isNaN(num) ? 0 : num;
+    } else if (argSchema?.type === "boolean") {
+      effect.args[argKey] = value === "true";
+    } else {
+      effect.args[argKey] = value;
+    }
+    markChanged();
+  }
+
+  function addEffectArg(idx: number, key: string, value: string) {
+    if (!currentItem?.item.effects || !key.trim()) return;
+    const effect = currentItem.item.effects[idx];
+    if (!effect.args) effect.args = {};
+    const numVal = parseFloat(value);
+    if (!isNaN(numVal) && value.trim() !== "" && /^-?\d+\.?\d*$/.test(value.trim())) {
+      effect.args[key.trim()] = numVal;
+    } else if (value === "true" || value === "false") {
+      effect.args[key.trim()] = value === "true";
+    } else {
+      effect.args[key.trim()] = value;
+    }
+    markChanged();
+  }
+
+  function removeEffectArg(idx: number, argKey: string) {
+    if (!currentItem?.item.effects) return;
+    const effect = currentItem.item.effects[idx];
+    if (!effect.args) return;
+    delete effect.args[argKey];
+    markChanged();
+  }
+
+  function toggleBlockField(field: "blockMove" | "blockEquip" | "blockDrop" | "blockDeath" | "blockGroundStorage") {
+    if (!currentItem) return;
+    currentItem.item[field] = !currentItem.item[field];
     markChanged();
   }
 
@@ -266,7 +373,6 @@
   }
 
   function wrapWithColor(text: string, color: string): string {
-    // Strip existing font tags first
     const clean = text.replace(/<\/?font[^>]*>/gi, "");
     return `<font color="${color}">${clean}</font>`;
   }
@@ -276,6 +382,44 @@
     const current = currentItem.item[field] || "";
     (currentItem.item as any)[field] = wrapWithColor(current, color);
     markChanged();
+  }
+
+  function isLangKey(s: string): boolean {
+    if (!s) return false;
+    if (s.includes("<") || s.includes(">")) return false;
+    return /^[a-z0-9_-]+:[a-z0-9_-]+/i.test(s);
+  }
+
+  function getLocalizedText(key: string): string {
+    if (!key) return "";
+    const bareKey = key.includes(":") ? key.substring(key.indexOf(":") + 1) : key;
+    const data = localizationData[lang];
+    if (data && bareKey in data) return data[bareKey];
+    const ru = localizationData["ru"];
+    if (ru && bareKey in ru) return ru[bareKey];
+    const en = localizationData["en"];
+    if (en && bareKey in en) return en[bareKey];
+    return "";
+  }
+
+  function getDisplayName(item: ActionItem): string {
+    const name = item.name || "";
+    if (isLangKey(name)) {
+      const translated = getLocalizedText(name);
+      if (translated) return stripHtml(translated);
+      return name;
+    }
+    return stripHtml(name);
+  }
+
+  function getDisplayColor(item: ActionItem): string | null {
+    const name = item.name || "";
+    if (isLangKey(name)) {
+      const translated = getLocalizedText(name);
+      if (translated) return extractColor(translated);
+      return null;
+    }
+    return extractColor(name);
   }
 
   function getAttrName(attr: string): string {
@@ -470,7 +614,7 @@
                     {#if editingCell?.row === rowIdx && editingCell?.col === "name"}
                       <input type="text" bind:value={editingValue} onblur={commitEdit} onkeydown={(e) => { if (e.key === "Enter") commitEdit(); if (e.key === "Escape") cancelEdit(); }} class="w-full text-xs" />
                     {:else}
-                      {stripHtml(entry.item.name || "")}
+                      {getDisplayName(entry.item)}
                     {/if}
                   </td>
                   <!-- Attributes -->
@@ -517,7 +661,7 @@
                 class="w-full text-left px-3 py-2 rounded-md text-xs transition-colors {selectedItem === idx ? 'bg-blue-500/10 text-blue-400 border border-blue-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'} {unsavedChanges.has(entry.path) ? '!border-emerald-500/40' : ''}"
               >
                 <div class="font-mono text-[11px] truncate">{entry.item.id}</div>
-                <div class="text-[10px] truncate mt-0.5" style="color: {extractColor(entry.item.name || '') || '#52525b'}">{stripHtml(entry.item.name || "")}</div>
+                <div class="text-[10px] truncate mt-0.5" style="color: {getDisplayColor(entry.item) || '#52525b'}">{getDisplayName(entry.item)}</div>
               </button>
             {/each}
           {:else}
@@ -567,37 +711,50 @@
                 </div>
                 <div>
                   <span class="text-[10px] text-zinc-500 uppercase tracking-wider">{t("items.name", lang)}</span>
-                  <div class="flex items-center gap-2 mt-0.5">
-                    <input type="text" value={currentItem.item.name || ""} onchange={(e) => updateField("name", (e.target as HTMLInputElement).value)} class="flex-1 text-sm" />
-                    <input
-                      type="color"
-                      value={extractColor(currentItem.item.name || "") || "#ffffff"}
-                      oninput={(e) => setFieldColor("name", (e.target as HTMLInputElement).value)}
-                      class="w-8 h-8 rounded border border-zinc-700 cursor-pointer bg-transparent p-0.5"
-                      title="Name color"
-                    />
-                  </div>
+                  {#if isLangKey(currentItem.item.name || "")}
+                    <div class="mt-0.5">
+                      <LangKeySelect value={currentItem.item.name || ""} {lang} {localizationData} placeholder="item name key..." onchange={(v) => updateField("name", v)} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => loadItems()); }} />
+                    </div>
+                  {:else}
+                    <div class="flex items-center gap-2 mt-0.5">
+                      <input type="text" value={currentItem.item.name || ""} onchange={(e) => updateField("name", (e.target as HTMLInputElement).value)} class="flex-1 text-sm" />
+                      <input
+                        type="color"
+                        value={extractColor(currentItem.item.name || "") || "#ffffff"}
+                        oninput={(e) => setFieldColor("name", (e.target as HTMLInputElement).value)}
+                        class="w-8 h-8 rounded border border-zinc-700 cursor-pointer bg-transparent p-0.5"
+                        title="Name color"
+                      />
+                    </div>
+                  {/if}
                   {#if currentItem.item.name}
-                    <div class="mt-1.5 text-sm font-medium px-2 py-1 bg-zinc-900 rounded border border-zinc-800" style="color: {extractColor(currentItem.item.name) || '#e4e4e7'}">
-                      {stripHtml(currentItem.item.name)}
+                    <div class="mt-1.5 text-sm font-medium px-2 py-1 bg-zinc-900 rounded border border-zinc-800" style="color: {getDisplayColor(currentItem.item) || '#e4e4e7'}">
+                      {getDisplayName(currentItem.item)}
                     </div>
                   {/if}
                 </div>
                 <div>
                   <span class="text-[10px] text-zinc-500 uppercase tracking-wider">Description</span>
-                  <div class="flex items-center gap-2 mt-0.5">
-                    <input type="text" value={currentItem.item.description || ""} onchange={(e) => updateField("description", (e.target as HTMLInputElement).value)} class="flex-1 text-sm" />
-                    <input
-                      type="color"
-                      value={extractColor(currentItem.item.description || "") || "#9ca3af"}
-                      oninput={(e) => setFieldColor("description", (e.target as HTMLInputElement).value)}
-                      class="w-8 h-8 rounded border border-zinc-700 cursor-pointer bg-transparent p-0.5"
-                      title="Description color"
-                    />
-                  </div>
+                  {#if isLangKey(currentItem.item.description || "")}
+                    <div class="mt-0.5">
+                      <LangKeySelect value={currentItem.item.description || ""} {lang} {localizationData} placeholder="item description key..." onchange={(v) => updateField("description", v)} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => loadItems()); }} />
+                    </div>
+                  {:else}
+                    <div class="flex items-center gap-2 mt-0.5">
+                      <input type="text" value={currentItem.item.description || ""} onchange={(e) => updateField("description", (e.target as HTMLInputElement).value)} class="flex-1 text-sm" />
+                      <input
+                        type="color"
+                        value={extractColor(currentItem.item.description || "") || "#9ca3af"}
+                        oninput={(e) => setFieldColor("description", (e.target as HTMLInputElement).value)}
+                        class="w-8 h-8 rounded border border-zinc-700 cursor-pointer bg-transparent p-0.5"
+                        title="Description color"
+                      />
+                    </div>
+                  {/if}
                   {#if currentItem.item.description}
-                    <div class="mt-1.5 text-xs px-2 py-1 bg-zinc-900 rounded border border-zinc-800 whitespace-pre-wrap" style="color: {extractColor(currentItem.item.description) || '#9ca3af'}">
-                      {stripHtml(currentItem.item.description)}
+                    {@const descTranslated = isLangKey(currentItem.item.description) ? getLocalizedText(currentItem.item.description) : currentItem.item.description}
+                    <div class="mt-1.5 text-xs px-2 py-1 bg-zinc-900 rounded border border-zinc-800 whitespace-pre-wrap" style="color: {extractColor(descTranslated) || '#9ca3af'}">
+                      {stripHtml(descTranslated)}
                     </div>
                   {/if}
                 </div>
@@ -609,7 +766,7 @@
             </div>
 
             <!-- VS-style Preview -->
-            <ItemPreview item={currentItem.item} {lang} />
+            <ItemPreview item={currentItem.item} {lang} {localizationData} />
 
             <!-- Attributes -->
             <div>
@@ -674,6 +831,200 @@
                 >
                   <Plus size={12} />
                 </button>
+              </div>
+            </div>
+
+            <!-- Effects -->
+            <div>
+              <div class="flex items-center justify-between mb-3">
+                <h4 class="text-sm font-semibold text-zinc-100 flex items-center gap-1.5">
+                  <Zap size={13} class="text-amber-400" />
+                  {lang === "ru" ? "Эффекты" : "Effects"}
+                  <span class="text-zinc-500 font-normal">({currentItem.item.effects?.length || 0})</span>
+                </h4>
+                <button
+                  onclick={() => showEffectPicker = !showEffectPicker}
+                  class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
+                >
+                  <Plus size={13} />
+                  {lang === "ru" ? "Добавить эффект" : "Add Effect"}
+                </button>
+              </div>
+
+              {#if showEffectPicker}
+                <div class="border border-zinc-700 bg-zinc-900 rounded-lg p-2 mb-3 max-h-56 overflow-y-auto space-y-0.5">
+                  {#each EFFECT_TYPE_CODES as code}
+                    <button
+                      onclick={() => addEffect(code)}
+                      class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-xs text-left hover:bg-zinc-800 transition-colors text-zinc-300 hover:text-zinc-100"
+                    >
+                      <span class="font-mono text-amber-400 font-semibold w-40 shrink-0">{code}</span>
+                      <span class="text-zinc-500 truncate">{EFFECT_TYPES[code]?.desc?.[lang] || EFFECT_TYPES[code]?.desc?.["en"] || ""}</span>
+                    </button>
+                  {/each}
+                </div>
+              {/if}
+
+              <div class="space-y-2">
+                {#each currentItem.item.effects || [] as effect, effIdx}
+                  <div class="border border-zinc-800 rounded-lg overflow-hidden bg-zinc-900/50">
+                    <!-- Effect header -->
+                    <div class="flex items-center gap-2 px-3 py-2 bg-zinc-900/50">
+                      <span class="font-mono text-xs text-amber-400 font-semibold flex-1 truncate">{effect.id}</span>
+                      <span class="text-[10px] text-zinc-500">{EFFECT_TYPES[effect.id]?.desc?.[lang] || EFFECT_TYPES[effect.id]?.desc?.["en"] || ""}</span>
+                      <button
+                        onclick={() => removeEffect(effIdx)}
+                        class="p-1 text-zinc-500 hover:text-red-400 hover:bg-red-500/10 rounded transition-colors"
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                    <!-- Effect body -->
+                    <div class="p-3 space-y-3">
+                      <!-- Trigger & ID selectors -->
+                      <div class="grid grid-cols-2 gap-2">
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Trigger</span>
+                          <select
+                            value={effect.trigger}
+                            onchange={(e) => updateEffectField(effIdx, "trigger", (e.target as HTMLSelectElement).value)}
+                            class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200"
+                          >
+                            {#each EFFECT_TRIGGER_CODES as tr}
+                              <option value={tr}>{EFFECT_TRIGGERS[tr]?.[lang] || EFFECT_TRIGGERS[tr]?.["en"] || tr}</option>
+                            {/each}
+                            {#if !EFFECT_TRIGGER_CODES.includes(effect.trigger)}
+                              <option value={effect.trigger}>{effect.trigger}</option>
+                            {/if}
+                          </select>
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Effect ID</span>
+                          <select
+                            value={effect.id}
+                            onchange={(e) => updateEffectField(effIdx, "id", (e.target as HTMLSelectElement).value)}
+                            class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200"
+                          >
+                            {#each EFFECT_TYPE_CODES as code}
+                              <option value={code}>{code}</option>
+                            {/each}
+                            {#if !EFFECT_TYPE_CODES.includes(effect.id)}
+                              <option value={effect.id}>{effect.id}</option>
+                            {/if}
+                          </select>
+                        </div>
+                      </div>
+
+                      <!-- Args -->
+                      {#if effect.args && Object.keys(effect.args).length > 0}
+                        <div class="grid grid-cols-2 md:grid-cols-3 gap-2">
+                          {#each Object.keys(effect.args) as argKey}
+                            {@const schema = EFFECT_TYPES[effect.id]?.args.find(a => a.key === argKey)}
+                            <div class="flex flex-col gap-0.5">
+                              <div class="flex items-center gap-1">
+                                <span class="text-[10px] text-zinc-500 font-mono flex-1 truncate" title={schema?.label?.[lang] || argKey}>
+                                  {schema?.label?.[lang] || schema?.label?.["en"] || argKey}
+                                </span>
+                                <button
+                                  onclick={() => removeEffectArg(effIdx, argKey)}
+                                  class="text-zinc-600 hover:text-red-400 shrink-0"
+                                  title={lang === "ru" ? "Удалить" : "Remove"}
+                                ><X size={9} /></button>
+                              </div>
+                              {#if schema?.type === "boolean" || typeof effect.args[argKey] === "boolean"}
+                                <BoolToggle value={effect.args[argKey]} onchange={(v: boolean) => updateEffectArg(effIdx, argKey, String(v))} />
+                              {:else if typeof effect.args[argKey] === "object"}
+                                <textarea
+                                  class="text-[10px] font-mono min-h-[36px] resize-y bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200"
+                                  value={JSON.stringify(effect.args[argKey], null, 1)}
+                                  onchange={(e) => {
+                                    try {
+                                      if (effect.args) {
+                                        effect.args[argKey] = JSON.parse((e.target as HTMLTextAreaElement).value);
+                                        markChanged();
+                                      }
+                                    } catch {}
+                                  }}
+                                ></textarea>
+                              {:else}
+                                <input
+                                  type="text"
+                                  class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200"
+                                  value={effect.args[argKey]}
+                                  onchange={(e) => updateEffectArg(effIdx, argKey, (e.target as HTMLInputElement).value)}
+                                />
+                              {/if}
+                            </div>
+                          {/each}
+                        </div>
+                      {/if}
+
+                      <!-- Add new arg -->
+                      <div class="flex items-center gap-1.5 pt-2 border-t border-zinc-800">
+                        <input
+                          type="text"
+                          placeholder={lang === "ru" ? "ключ..." : "key..."}
+                          class="flex-1 text-[10px] font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1"
+                          value={newEffectArgKey[effIdx]?.key ?? ""}
+                          oninput={(e) => {
+                            newEffectArgKey[effIdx] = { key: (e.target as HTMLInputElement).value, value: newEffectArgKey[effIdx]?.value ?? "" };
+                            newEffectArgKey = { ...newEffectArgKey };
+                          }}
+                        />
+                        <input
+                          type="text"
+                          placeholder={lang === "ru" ? "значение..." : "value..."}
+                          class="flex-1 text-[10px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1"
+                          value={newEffectArgKey[effIdx]?.value ?? ""}
+                          oninput={(e) => {
+                            newEffectArgKey[effIdx] = { key: newEffectArgKey[effIdx]?.key ?? "", value: (e.target as HTMLInputElement).value };
+                            newEffectArgKey = { ...newEffectArgKey };
+                          }}
+                          onkeydown={(e) => {
+                            if (e.key === "Enter") {
+                              const na = newEffectArgKey[effIdx];
+                              if (na && na.key.trim()) {
+                                addEffectArg(effIdx, na.key.trim(), na.value);
+                                newEffectArgKey[effIdx] = { key: "", value: "" };
+                                newEffectArgKey = { ...newEffectArgKey };
+                              }
+                            }
+                          }}
+                        />
+                        <button
+                          onclick={() => {
+                            const na = newEffectArgKey[effIdx];
+                            if (na && na.key.trim()) {
+                              addEffectArg(effIdx, na.key.trim(), na.value);
+                              newEffectArgKey[effIdx] = { key: "", value: "" };
+                              newEffectArgKey = { ...newEffectArgKey };
+                            }
+                          }}
+                          class="text-[10px] text-emerald-400 hover:text-emerald-300 px-2 py-1 border border-emerald-500/30 rounded hover:bg-emerald-500/10"
+                        ><Plus size={10} /></button>
+                      </div>
+                    </div>
+                  </div>
+                {/each}
+                {#if !currentItem.item.effects || currentItem.item.effects.length === 0}
+                  <div class="text-xs text-zinc-600 italic py-2 text-center">{lang === "ru" ? "Нет эффектов" : "No effects"}</div>
+                {/if}
+              </div>
+            </div>
+
+            <!-- Block Fields -->
+            <div>
+              <h4 class="text-xs font-semibold text-zinc-400 mb-2">{lang === "ru" ? "Ограничения" : "Restrictions"}</h4>
+              <div class="grid grid-cols-2 md:grid-cols-3 gap-2">
+                {#each ["blockMove", "blockEquip", "blockDrop", "blockDeath", "blockGroundStorage"] as field}
+                  <button
+                    onclick={() => toggleBlockField(field as any)}
+                    class="flex items-center gap-2 px-3 py-2 rounded-md text-xs border transition-colors {currentItem.item[field as keyof ActionItem] ? 'bg-amber-500/10 border-amber-500/30 text-amber-400' : 'bg-zinc-900 border-zinc-800 text-zinc-500 hover:text-zinc-300'}"
+                  >
+                    <span class="w-2 h-2 rounded-full {currentItem.item[field as keyof ActionItem] ? 'bg-amber-400' : 'bg-zinc-700'}"></span>
+                    <span>{lang === "ru" ? ({ blockMove: "Блок. перемещение", blockEquip: "Блок. надевание", blockDrop: "Блок. выброс", blockDeath: "Блок. при смерти", blockGroundStorage: "Блок. хранилище" } as any)[field] : ({ blockMove: "Block Move", blockEquip: "Block Equip", blockDrop: "Block Drop", blockDeath: "Block Death", blockGroundStorage: "Block Ground Storage" } as any)[field]}</span>
+                  </button>
+                {/each}
               </div>
             </div>
 

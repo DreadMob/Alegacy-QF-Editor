@@ -2,11 +2,14 @@
   import { RefreshCw, Save, Plus, X, AlertCircle, Trash2, Globe } from "@lucide/svelte";
   import { saveJsonFile, api } from "../lib/fileService";
   import { t, type Lang } from "../lib/i18n";
+  import LangKeySelect from "./LangKeySelect.svelte";
+  import BoolToggle from "./BoolToggle.svelte";
 
   interface Props { modPath: string; lang: Lang; }
   let { modPath, lang }: Props = $props();
 
   let files = $state<{ path: string; data: any }[]>([]);
+  let localizationData = $state<Record<string, Record<string, string>>>({});
   let loading = $state(false);
   let error = $state("");
   let unsaved = $state(false);
@@ -16,8 +19,18 @@
     if (!modPath) return;
     loading = true; error = "";
     try {
-      const result = await api.loadWorldEvents(modPath);
+      const [result, loc] = await Promise.all([api.loadWorldEvents(modPath), api.loadLocalization(modPath)]);
       files = result.map((r: any) => ({ path: r.path, data: r.data }));
+      const locMap: Record<string, Record<string, string>> = {};
+      for (const l of loc) {
+        if (!locMap[l.locale]) locMap[l.locale] = {};
+        if (l.data && typeof l.data === "object") {
+          for (const [k, v] of Object.entries(l.data)) {
+            if (typeof v === "string") locMap[l.locale][k] = v;
+          }
+        }
+      }
+      localizationData = locMap;
     } catch (e: any) { error = e?.message || e; }
     loading = false;
   }
@@ -141,9 +154,9 @@
             </div>
           </div>
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Event ID</span><input type="text" value={file.data.eventId} onchange={(e) => { file.data.eventId = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
-            <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Name Key</span><input type="text" value={file.data.nameKey || ""} onchange={(e) => { file.data.nameKey = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
-            <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Desc Key</span><input type="text" value={file.data.descKey || ""} onchange={(e) => { file.data.descKey = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
+            <div class="flex flex-col gap-0.5"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Event ID</span><span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Уникальный ID события" : "Unique event ID"}</span><input type="text" value={file.data.eventId} onchange={(e) => { file.data.eventId = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
+            <div class="flex flex-col gap-0.5"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Name Key</span><span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации названия" : "Localization key for name"}</span><LangKeySelect value={file.data.nameKey || ""} {lang} {localizationData} onchange={(v) => { file.data.nameKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} /></div>
+            <div class="flex flex-col gap-0.5"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Desc Key</span><span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации описания" : "Localization key for description"}</span><LangKeySelect value={file.data.descKey || ""} {lang} {localizationData} onchange={(v) => { file.data.descKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} /></div>
             <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Severity</span><select value={file.data.severity || "minor"} onchange={(e) => { file.data.severity = (e.target as HTMLSelectElement).value; markChanged(); }} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="minor">minor</option><option value="moderate">moderate</option><option value="major">major</option><option value="catastrophic">catastrophic</option></select></div>
             <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Duration (min)</span><input type="number" value={file.data.durationMinutes || 0} onchange={(e) => { file.data.durationMinutes = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" /></div>
             <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Cooldown (min)</span><input type="number" value={file.data.cooldownMinutes || 0} onchange={(e) => { file.data.cooldownMinutes = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" /></div>

@@ -3,6 +3,12 @@ export interface ItemAttribute {
   [key: string]: number;
 }
 
+export interface ItemEffect {
+  trigger: string;
+  id: string;
+  args?: Record<string, any>;
+}
+
 export interface ActionItem {
   id: string;
   itemCode: string;
@@ -12,6 +18,12 @@ export interface ActionItem {
   attributes: ItemAttribute;
   showAttributes: string[];
   hideVanillaTooltips?: string[];
+  effects?: ItemEffect[];
+  blockMove?: boolean;
+  blockEquip?: boolean;
+  blockDrop?: boolean;
+  blockDeath?: boolean;
+  blockGroundStorage?: boolean;
 }
 
 export interface ItemConfigFile {
@@ -107,6 +119,117 @@ export const PERCENT_ATTRIBUTES = new Set([
   "fullhpdamage", "healonkill",
 ]);
 
+// Known item effect triggers with descriptions
+export const EFFECT_TRIGGERS: Record<string, Record<string, string>> = {
+  onUse: { ru: "При использовании", en: "On use" },
+  onDamaged: { ru: "При получении урона", en: "On damaged" },
+  onAttack: { ru: "При атаке", en: "On attack" },
+  onKill: { ru: "При убийстве", en: "On kill" },
+  onEquip: { ru: "При надевании", en: "On equip" },
+  onUnequip: { ru: "При снятии", en: "On unequip" },
+  onDeath: { ru: "При смерти", en: "On death" },
+  onTick: { ru: "Каждый тик", en: "On tick" },
+  onHit: { ru: "При попадании", en: "On hit" },
+};
+
+// Known item effect IDs with descriptions and arg schemas
+export interface EffectArgSchema {
+  key: string;
+  type: "number" | "string" | "boolean";
+  label: { ru: string; en: string };
+  default?: any;
+}
+
+export const EFFECT_TYPES: Record<string, {
+  desc: Record<string, string>;
+  args: EffectArgSchema[];
+}> = {
+  dash_impulse: {
+    desc: { ru: "Рывок (импульс движения)", en: "Dash (movement impulse)" },
+    args: [
+      { key: "launchPower", type: "number", label: { ru: "Сила рывка", en: "Launch power" }, default: 0.35 },
+      { key: "vertical", type: "number", label: { ru: "Вертикальная сила", en: "Vertical power" }, default: 0.12 },
+      { key: "cooldownMs", type: "number", label: { ru: "Кулдаун (мс)", en: "Cooldown (ms)" }, default: 4000 },
+      { key: "baseDmgMin", type: "number", label: { ru: "Мин. базовый урон", en: "Min base dmg" }, default: 0 },
+      { key: "baseDmgMax", type: "number", label: { ru: "Макс. базовый урон", en: "Max base dmg" }, default: 0.5 },
+      { key: "stackDmgMin", type: "number", label: { ru: "Мин. урон стака", en: "Min stack dmg" }, default: 1.0 },
+      { key: "stackDmgMax", type: "number", label: { ru: "Макс. урон стака", en: "Max stack dmg" }, default: 2.0 },
+      { key: "maxStacks", type: "number", label: { ru: "Макс. стаков", en: "Max stacks" }, default: 5 },
+    ],
+  },
+  damage_accumulator: {
+    desc: { ru: "Аккумулятор урона (стаки)", en: "Damage accumulator (stacks)" },
+    args: [
+      { key: "stackThreshold", type: "number", label: { ru: "Порог стака", en: "Stack threshold" }, default: 5 },
+      { key: "stackDecayMs", type: "number", label: { ru: "Затухание стака (мс)", en: "Stack decay (ms)" }, default: 5000 },
+      { key: "cooldownMs", type: "number", label: { ru: "Кулдаун (мс)", en: "Cooldown (ms)" }, default: 20000 },
+      { key: "fire", type: "string", label: { ru: "Срабатывание (эффект)", en: "Fire (effect)" }, default: "knockback_nova" },
+      { key: "radius", type: "number", label: { ru: "Радиус", en: "Radius" }, default: 12.0 },
+      { key: "knockbackPower", type: "number", label: { ru: "Сила отброса", en: "Knockback power" }, default: 7.0 },
+      { key: "selfStabilize", type: "number", label: { ru: "Самостабилизация", en: "Self stabilize" }, default: 0.05 },
+    ],
+  },
+  knockback_nova: {
+    desc: { ru: "Нова отбрасывания", en: "Knockback nova" },
+    args: [
+      { key: "radius", type: "number", label: { ru: "Радиус", en: "Radius" }, default: 8.0 },
+      { key: "knockbackPower", type: "number", label: { ru: "Сила отброса", en: "Knockback power" }, default: 5.0 },
+    ],
+  },
+  heal_self: {
+    desc: { ru: "Лечение себя", en: "Heal self" },
+    args: [
+      { key: "amount", type: "number", label: { ru: "Кол-во лечения", en: "Heal amount" }, default: 5 },
+      { key: "cooldownMs", type: "number", label: { ru: "Кулдаун (мс)", en: "Cooldown (ms)" }, default: 10000 },
+    ],
+  },
+  shield: {
+    desc: { ru: "Щит (поглощение урона)", en: "Shield (damage absorb)" },
+    args: [
+      { key: "shieldAmount", type: "number", label: { ru: "Размер щита", en: "Shield amount" }, default: 20 },
+      { key: "durationMs", type: "number", label: { ru: "Длительность (мс)", en: "Duration (ms)" }, default: 5000 },
+      { key: "cooldownMs", type: "number", label: { ru: "Кулдаун (мс)", en: "Cooldown (ms)" }, default: 15000 },
+    ],
+  },
+  buff_attribute: {
+    desc: { ru: "Бафф атрибута", en: "Buff attribute" },
+    args: [
+      { key: "attribute", type: "string", label: { ru: "Атрибут", en: "Attribute" }, default: "attackspeed" },
+      { key: "amount", type: "number", label: { ru: "Кол-во", en: "Amount" }, default: 0.1 },
+      { key: "durationMs", type: "number", label: { ru: "Длительность (мс)", en: "Duration (ms)" }, default: 10000 },
+      { key: "cooldownMs", type: "number", label: { ru: "Кулдаун (мс)", en: "Cooldown (ms)" }, default: 20000 },
+    ],
+  },
+  poison_nova: {
+    desc: { ru: "Нова яда", en: "Poison nova" },
+    args: [
+      { key: "radius", type: "number", label: { ru: "Радиус", en: "Radius" }, default: 6.0 },
+      { key: "dps", type: "number", label: { ru: "Урон/сек", en: "DPS" }, default: 3 },
+      { key: "durationSec", type: "number", label: { ru: "Длительность (сек)", en: "Duration (sec)" }, default: 5 },
+      { key: "cooldownMs", type: "number", label: { ru: "Кулдаун (мс)", en: "Cooldown (ms)" }, default: 12000 },
+    ],
+  },
+  teleport: {
+    desc: { ru: "Телепортация", en: "Teleport" },
+    args: [
+      { key: "range", type: "number", label: { ru: "Дальность", en: "Range" }, default: 15 },
+      { key: "cooldownMs", type: "number", label: { ru: "Кулдаун (мс)", en: "Cooldown (ms)" }, default: 8000 },
+    ],
+  },
+  summon: {
+    desc: { ru: "Призыв мобов", en: "Summon mobs" },
+    args: [
+      { key: "entityCode", type: "string", label: { ru: "Код моба", en: "Entity code" }, default: "game:drifter" },
+      { key: "count", type: "number", label: { ru: "Кол-во", en: "Count" }, default: 1 },
+      { key: "lifetimeSec", type: "number", label: { ru: "Время жизни (сек)", en: "Lifetime (sec)" }, default: 30 },
+      { key: "cooldownMs", type: "number", label: { ru: "Кулдаун (мс)", en: "Cooldown (ms)" }, default: 30000 },
+    ],
+  },
+};
+
+export const EFFECT_TYPE_CODES = Object.keys(EFFECT_TYPES);
+export const EFFECT_TRIGGER_CODES = Object.keys(EFFECT_TRIGGERS);
+
 /** Convert raw value to display value (percentage if applicable) */
 export function attrToDisplay(attr: string, raw: number): number {
   if (PERCENT_ATTRIBUTES.has(attr)) return raw * 100;
@@ -147,8 +270,44 @@ export const BOSS_ABILITIES: Record<string, Record<string, string>> = {
   bossspinattack: { ru: "Вращающаяся атака", en: "Spin attack" },
   bosschainlightning: { ru: "Цепная молния", en: "Chain lightning" },
   bossshield: { ru: "Щит", en: "Shield" },
-  bossenrage: { ru: "Ярость", en: "Enrage" },
+  bossenrage: { ru: "Ярость (таймер)", en: "Enrage (timer)" },
   bossphaseshift: { ru: "Смена фазы", en: "Phase shift" },
+  // New abilities
+  bossabsorb: { ru: "Поглощение (хил от урона)", en: "Absorb (heal from damage)" },
+  bossanticheese: { ru: "Анти-чит (защита от эксплойтов)", en: "Anti-cheese (exploit protection)" },
+  bossarena: { ru: "Арена (зона боя)", en: "Arena (combat zone)" },
+  bossbloodprice: { ru: "Кровавая цена", en: "Blood price" },
+  bosscloning: { ru: "Клонирование", en: "Cloning" },
+  bosscursemark: { ru: "Метка проклятия", en: "Curse mark" },
+  bosscursestack: { ru: "Стаки проклятия", en: "Curse stack" },
+  bossdebuff: { ru: "Дебафф игроков", en: "Debuff players" },
+  bossdamagesourceimmunity: { ru: "Иммунитет к типу урона", en: "Damage source immunity" },
+  bossexecute: { ru: "Казнь (добивание)", en: "Execute" },
+  bossghostflight: { ru: "Призрачный полёт", en: "Ghost flight" },
+  bossgrab: { ru: "Захват игрока", en: "Grab" },
+  bossgravity: { ru: "Гравитация (притяжение)", en: "Gravity (pull)" },
+  bossgrowthritual: { ru: "Ритуал роста", en: "Growth ritual" },
+  bosshazardzone: { ru: "Опасная зона", en: "Hazard zone" },
+  bosshook: { ru: "Крюк (притяжение цели)", en: "Hook" },
+  bossintermissiondispel: { ru: "Диспелл в перерыве", en: "Intermission dispel" },
+  bossintoxaura: { ru: "Аура интоксикации", en: "Intox aura" },
+  bossmindcontrol: { ru: "Контроль разума", en: "Mind control" },
+  bossmirrorimage: { ru: "Зеркальные образы", en: "Mirror image" },
+  bossmodelswap: { ru: "Смена модели", en: "Model swap" },
+  bossparasiteleech: { ru: "Паразит-лич", en: "Parasite leech" },
+  bossplayerclone: { ru: "Клон игрока", en: "Player clone" },
+  bosspotionsuppression: { ru: "Подавление зелий", en: "Potion suppression" },
+  bossrandomlightning: { ru: "Случайные молнии", en: "Random lightning" },
+  bossrebirth2: { ru: "Возрождение 2", en: "Rebirth 2" },
+  bossrepulsestun: { ru: "Стан отталкиванием", en: "Repulse stun" },
+  bossrequiemchains: { ru: "Цепи реквиема", en: "Requiem chains" },
+  bossretaliation: { ru: "Ответный удар", en: "Retaliation" },
+  bosssoulchain: { ru: "Цепь душ", en: "Soul chain" },
+  bosstelegraph: { ru: "Телеграф (предупреждение)", en: "Telegraph" },
+  bosstrail: { ru: "След (опасный шлейф)", en: "Trail" },
+  bosstrapclone: { ru: "Клон-ловушка", en: "Trap clone" },
+  bossvoidzone: { ru: "Пустотная зона", en: "Void zone" },
+  bossvulnerabilitywindow: { ru: "Окно уязвимости", en: "Vulnerability window" },
 };
 
 export const BOSS_ABILITY_CODES = Object.keys(BOSS_ABILITIES);

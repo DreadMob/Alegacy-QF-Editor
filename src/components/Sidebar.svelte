@@ -131,12 +131,17 @@
   <!-- Navigation -->
   <nav class="flex-1 px-3 py-3 space-y-0.5 overflow-y-auto">
     {#if currentModule === "quest"}
-      <!-- Quest Framework Navigation -->
-      <div class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider mb-2 px-2">{t("nav.menu", lang)}</div>
+      <!-- Core -->
+      <div class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider mb-2 px-2">{lang === "ru" ? "Основное" : "Core"}</div>
 
       <button onclick={() => onNavigate("welcome")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'welcome' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
         <Home size={15} class={currentView === "welcome" ? "text-blue-400" : "text-zinc-500"} />
         {t("nav.home", lang)}
+      </button>
+
+      <button onclick={() => onNavigate("quests")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'quests' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
+        <ScrollText size={15} class={currentView === "quests" ? "text-blue-400" : "text-zinc-500"} />
+        {t("nav.quests", lang)}
       </button>
 
       <button onclick={() => onNavigate("items")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'items' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
@@ -149,19 +154,9 @@
         {t("nav.bosses", lang)}
       </button>
 
-      <button onclick={() => onNavigate("quests")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'quests' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <ScrollText size={15} class={currentView === "quests" ? "text-blue-400" : "text-zinc-500"} />
-        {t("nav.quests", lang)}
-      </button>
-
       <button onclick={() => onNavigate("bosshunt")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'bosshunt' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
         <Target size={15} class={currentView === "bosshunt" ? "text-blue-400" : "text-zinc-500"} />
         {t("nav.bosshunt", lang)}
-      </button>
-
-      <button onclick={() => onNavigate("quality")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'quality' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <Gem size={15} class={currentView === "quality" ? "text-blue-400" : "text-zinc-500"} />
-        {t("nav.quality", lang)}
       </button>
 
       <button onclick={() => onNavigate("npcs")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'npcs' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
@@ -169,15 +164,49 @@
         NPCs
       </button>
 
-      <button onclick={() => onNavigate("trials")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'trials' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <Flame size={15} class={currentView === "trials" ? "text-blue-400" : "text-zinc-500"} />
-        {t("nav.trials", lang)}
+      <button onclick={() => onNavigate("shops")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'shops' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
+        <Store size={15} class={currentView === "shops" ? "text-blue-400" : "text-zinc-500"} />
+        {lang === "ru" ? "Магазины" : "Shops"}
       </button>
+
+      <!-- Progression -->
+      <div class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider mt-4 mb-2 px-2">{lang === "ru" ? "Прогрессия" : "Progression"}</div>
 
       <button onclick={() => onNavigate("reputation")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'reputation' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
         <Star size={15} class={currentView === "reputation" ? "text-blue-400" : "text-zinc-500"} />
         {t("nav.reputation", lang)}
       </button>
+
+      <button onclick={() => onNavigate("progression")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'progression' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
+        <TrendingUp size={15} class={currentView === "progression" ? "text-blue-400" : "text-zinc-500"} />
+        {lang === "ru" ? "Прогрессия" : "Progression"}
+      </button>
+
+      <button onclick={() => onNavigate("achievements")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'achievements' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
+        <Trophy size={15} class={currentView === "achievements" ? "text-blue-400" : "text-zinc-500"} />
+        {lang === "ru" ? "Достижения" : "Achievements"}
+      </button>
+
+      <button onclick={() => onNavigate("quality")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'quality' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
+        <Gem size={15} class={currentView === "quality" ? "text-blue-400" : "text-zinc-500"} />
+        {t("nav.quality", lang)}
+      </button>
+
+      <!-- World -->
+      <div class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider mt-4 mb-2 px-2">{lang === "ru" ? "Мир" : "World"}</div>
+
+      <button onclick={() => onNavigate("world-events")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'world-events' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
+        <Globe size={15} class={currentView === "world-events" ? "text-blue-400" : "text-zinc-500"} />
+        {lang === "ru" ? "События мира" : "World Events"}
+      </button>
+
+      <button onclick={() => onNavigate("trials")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'trials' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
+        <Flame size={15} class={currentView === "trials" ? "text-blue-400" : "text-zinc-500"} />
+        {t("nav.trials", lang)}
+      </button>
+
+      <!-- Tools -->
+      <div class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider mt-4 mb-2 px-2">{lang === "ru" ? "Инструменты" : "Tools"}</div>
 
       <button onclick={() => onNavigate("localization")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'localization' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
         <Languages size={15} class={currentView === "localization" ? "text-blue-400" : "text-zinc-500"} />
@@ -189,6 +218,11 @@
         {lang === "ru" ? "Журнал" : "Journal"}
       </button>
 
+      <button onclick={() => onNavigate("display")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'display' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
+        <Monitor size={15} class={currentView === "display" ? "text-blue-400" : "text-zinc-500"} />
+        {lang === "ru" ? "Отображение" : "Display"}
+      </button>
+
       <button onclick={() => onNavigate("configs")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'configs' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
         <Settings size={15} class={currentView === "configs" ? "text-blue-400" : "text-zinc-500"} />
         {lang === "ru" ? "Утилиты" : "Utils"}
@@ -197,33 +231,6 @@
       <button onclick={() => onNavigate("patchnotes")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'patchnotes' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
         <GitBranch size={15} class={currentView === "patchnotes" ? "text-blue-400" : "text-zinc-500"} />
         {lang === "ru" ? "Патчноуты" : "Patch Notes"}
-      </button>
-
-      <div class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider mt-4 mb-2 px-2">{lang === "ru" ? "Дополнительно" : "Extra"}</div>
-
-      <button onclick={() => onNavigate("achievements")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'achievements' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <Trophy size={15} class={currentView === "achievements" ? "text-blue-400" : "text-zinc-500"} />
-        {lang === "ru" ? "Достижения" : "Achievements"}
-      </button>
-
-      <button onclick={() => onNavigate("shops")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'shops' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <Store size={15} class={currentView === "shops" ? "text-blue-400" : "text-zinc-500"} />
-        {lang === "ru" ? "Магазины" : "Shops"}
-      </button>
-
-      <button onclick={() => onNavigate("world-events")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'world-events' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <Globe size={15} class={currentView === "world-events" ? "text-blue-400" : "text-zinc-500"} />
-        {lang === "ru" ? "События мира" : "World Events"}
-      </button>
-
-      <button onclick={() => onNavigate("progression")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'progression' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <TrendingUp size={15} class={currentView === "progression" ? "text-blue-400" : "text-zinc-500"} />
-        {lang === "ru" ? "Прогрессия" : "Progression"}
-      </button>
-
-      <button onclick={() => onNavigate("display")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'display' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <Monitor size={15} class={currentView === "display" ? "text-blue-400" : "text-zinc-500"} />
-        {lang === "ru" ? "Отображение" : "Display"}
       </button>
 
     {:else}

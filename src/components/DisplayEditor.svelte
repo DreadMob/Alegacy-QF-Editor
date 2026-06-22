@@ -2,6 +2,7 @@
   import { RefreshCw, Save, Plus, X, AlertCircle, Trash2, Monitor } from "@lucide/svelte";
   import { saveJsonFile, api } from "../lib/fileService";
   import { t, type Lang } from "../lib/i18n";
+  import LangKeySelect from "./LangKeySelect.svelte";
 
   interface Props { modPath: string; lang: Lang; }
   let { modPath, lang }: Props = $props();
@@ -11,6 +12,7 @@
   let error = $state("");
   let unsaved = $state(false);
   let saveStatus = $state("");
+  let localizationData = $state<Record<string, Record<string, string>>>({});
 
   let guiFiles = $state<{ path: string; data: any }[]>([]);
   let mobNames = $state<{ path: string; data: any } | null>(null);
@@ -21,16 +23,27 @@
     if (!modPath) return;
     loading = true; error = "";
     try {
-      const [g, m, c, i] = await Promise.all([
+      const [g, m, c, i, loc] = await Promise.all([
         api.loadGuiConfigs(modPath),
         api.loadMobDisplayNames(modPath),
         api.loadCustomIcons(modPath),
         api.loadInfogui(modPath),
+        api.loadLocalization(modPath),
       ]);
       guiFiles = g.map((x: any) => ({ path: x.path, data: x.data }));
       mobNames = m;
       customIcons = c;
       infoGui = i;
+      const locMap: Record<string, Record<string, string>> = {};
+      for (const l of loc) {
+        if (!locMap[l.locale]) locMap[l.locale] = {};
+        if (l.data && typeof l.data === "object") {
+          for (const [k, v] of Object.entries(l.data)) {
+            if (typeof v === "string") locMap[l.locale][k] = v;
+          }
+        }
+      }
+      localizationData = locMap;
     } catch (e: any) { error = e?.message || e; }
     loading = false;
   }
@@ -179,23 +192,38 @@
       {#if infoGui}
         <div class="max-w-3xl space-y-4">
           <h3 class="text-base font-semibold text-zinc-100">{lang === "ru" ? "Info GUI" : "Info GUI"}</h3>
+          {#if infoGui.data.titleKey !== undefined}
+            <div class="flex flex-col gap-0.5">
+              <span class="text-[10px] text-zinc-500 uppercase font-semibold">Title Lang Key</span>
+              <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации заголовка" : "Localization key for title"}</span>
+              <LangKeySelect value={infoGui.data.titleKey || ""} {lang} {localizationData} onchange={(v) => { infoGui.data.titleKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
+            </div>
+          {/if}
           {#each infoGui.data.tabs || [] as tab, tIdx}
             <div class="border border-zinc-800 rounded-lg p-4 space-y-3">
               <div class="flex items-center justify-between">
-                <span class="font-mono text-sm text-blue-400 font-semibold">{tab.id}</span>
+                <span class="font-mono text-sm text-blue-400 font-semibold">{tab.id || tab.tabLangKey || `Tab ${tIdx + 1}`}</span>
                 <button onclick={() => removeInfoRow(tIdx)} class="text-zinc-500 hover:text-red-400"><Trash2 size={13} /></button>
               </div>
               <div class="grid grid-cols-2 gap-3">
-                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">ID</span><input type="text" value={tab.id} onchange={(e) => { tab.id = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
-                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Label Key</span><input type="text" value={tab.labelKey || ""} onchange={(e) => { tab.labelKey = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
+                <div class="flex flex-col gap-0.5">
+                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">Tab Lang Key</span>
+                  <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации вкладки" : "Localization key for tab name"}</span>
+                  <LangKeySelect value={tab.tabLangKey || tab.labelKey || ""} {lang} {localizationData} onchange={(v) => { tab.tabLangKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
+                </div>
+                <div class="flex flex-col gap-0.5">
+                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">Body Lang Key</span>
+                  <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации содержимого" : "Localization key for body content"}</span>
+                  <LangKeySelect value={tab.bodyLangKey || ""} {lang} {localizationData} onchange={(v) => { tab.bodyLangKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
+                </div>
               </div>
               <div>
-                <div class="flex items-center justify-between mb-1"><span class="text-[10px] text-zinc-500 uppercase">Content</span><button onclick={() => addInfoContent(tIdx)} class="text-[10px] text-emerald-400 hover:text-emerald-300">+ add</button></div>
+                <div class="flex items-center justify-between mb-1"><span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Содержимое" : "Content"}</span><button onclick={() => addInfoContent(tIdx)} class="text-[10px] text-emerald-400 hover:text-emerald-300 flex items-center gap-1"><Plus size={10} /> {lang === "ru" ? "Добавить" : "Add"}</button></div>
                 <div class="space-y-1">
                   {#each tab.content || [] as c, cIdx}
                     <div class="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded px-2.5 py-1.5">
                       <select value={c.type || "text"} onchange={(e) => { c.type = (e.target as HTMLSelectElement).value; markChanged(); }} class="text-xs bg-zinc-800 border border-zinc-700 rounded px-1.5 py-0.5 text-zinc-300 w-20"><option value="text">text</option><option value="image">image</option><option value="list">list</option></select>
-                      <input type="text" value={c.value || ""} onchange={(e) => { c.value = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs font-mono" />
+                      <input type="text" value={c.value || ""} onchange={(e) => { c.value = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs font-mono" placeholder={lang === "ru" ? "значение или ключ" : "value or lang key"} />
                       <button onclick={() => removeInfoContent(tIdx, cIdx)} class="text-zinc-600 hover:text-red-400"><X size={12} /></button>
                     </div>
                   {/each}

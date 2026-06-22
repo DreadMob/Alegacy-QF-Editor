@@ -185,5 +185,11 @@ export function createItemTemplate(id: string, itemCode: string, name = "", desc
     actions: [],
     attributes: {},
     showAttributes: [],
+    effects: [],
+    blockMove: false,
+    blockEquip: false,
+    blockDrop: false,
+    blockDeath: false,
+    blockGroundStorage: false,
   };
 }

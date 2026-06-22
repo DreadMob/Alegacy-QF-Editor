@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { RefreshCw, Save, Plus, Search, ChevronRight, ChevronDown, X, AlertCircle, Skull, Heart } from "@lucide/svelte";
+  import { RefreshCw, Save, Plus, Search, ChevronRight, ChevronDown, X, AlertCircle, Skull, Heart, Zap } from "@lucide/svelte";
   import { loadBossEntities, saveJsonFile, api } from "../lib/fileService";
   import { createBossTemplate, type BossTemplateType } from "../lib/templates";
   import { BOSS_ABILITIES, BOSS_ABILITY_CODES, type BossEntity, type BossBehavior, type BossStage } from "../lib/types";
   import { t, type Lang } from "../lib/i18n";
   import ConfirmDialog from "./ConfirmDialog.svelte";
+  import BoolToggle from "./BoolToggle.svelte";
 
   interface Props {
     modPath: string;
@@ -35,6 +36,8 @@
   let showDeleteBoss = $state(false);
   let showBatchHp = $state(false);
   let batchHpFactor = $state(1.0);
+  let newStageKeys = $state<Record<string, { key: string; value: string }>>({});
+  let newAbilityProps = $state<Record<number, { key: string; value: string }>>({});
 
   let currentBoss = $derived.by(() => {
     if (selectedBoss >= 0 && selectedBoss < bosses.length) return bosses[selectedBoss];
@@ -44,7 +47,7 @@
   let bossAbilities = $derived.by(() => {
     if (!currentBoss) return [];
     return (currentBoss.data.server?.behaviors ?? []).filter(
-      (b) => b.code.startsWith("boss") || b.code === "emotionstates"
+      (b) => b.code.startsWith("boss") && b.code !== "emotionstates"
     );
   });
 
@@ -98,13 +101,15 @@
   function updateStageValue(abilityIdx: number, stageIdx: number, key: string, value: string) {
     if (!currentBoss) return;
     const abilities = (currentBoss.data.server?.behaviors ?? []).filter(
-      (b) => b.code.startsWith("boss") || b.code === "emotionstates"
+      (b) => b.code.startsWith("boss") && b.code !== "emotionstates"
     );
     const ability = abilities[abilityIdx];
     if (!ability?.stages?.[stageIdx]) return;
     const numVal = parseFloat(value);
-    if (!isNaN(numVal) && value.trim() !== "") {
+    if (!isNaN(numVal) && value.trim() !== "" && /^-?\d+\.?\d*$/.test(value.trim())) {
       ability.stages[stageIdx][key] = numVal;
+    } else if (value === "true" || value === "false") {
+      ability.stages[stageIdx][key] = value === "true";
     } else {
       ability.stages[stageIdx][key] = value;
     }
@@ -113,10 +118,96 @@
     bosses = [...bosses];
   }
 
+  function addStageKey(abilityIdx: number, stageIdx: number, key: string, value: string) {
+    if (!currentBoss || !key.trim()) return;
+    const abilities = (currentBoss.data.server?.behaviors ?? []).filter(
+      (b) => b.code.startsWith("boss") && b.code !== "emotionstates"
+    );
+    const ability = abilities[abilityIdx];
+    if (!ability?.stages?.[stageIdx]) return;
+    const numVal = parseFloat(value);
+    if (!isNaN(numVal) && value.trim() !== "" && /^-?\d+\.?\d*$/.test(value.trim())) {
+      ability.stages[stageIdx][key] = numVal;
+    } else if (value === "true" || value === "false") {
+      ability.stages[stageIdx][key] = value === "true";
+    } else {
+      ability.stages[stageIdx][key] = value;
+    }
+    unsavedChanges.add(currentBoss.path);
+    unsavedChanges = new Set(unsavedChanges);
+    bosses = [...bosses];
+  }
+
+  function removeStageKey(abilityIdx: number, stageIdx: number, key: string) {
+    if (!currentBoss) return;
+    const abilities = (currentBoss.data.server?.behaviors ?? []).filter(
+      (b) => b.code.startsWith("boss") && b.code !== "emotionstates"
+    );
+    const ability = abilities[abilityIdx];
+    if (!ability?.stages?.[stageIdx]) return;
+    delete ability.stages[stageIdx][key];
+    unsavedChanges.add(currentBoss.path);
+    unsavedChanges = new Set(unsavedChanges);
+    bosses = [...bosses];
+  }
+
+  function updateAbilityProperty(abilityIdx: number, key: string, value: string) {
+    if (!currentBoss) return;
+    const abilities = (currentBoss.data.server?.behaviors ?? []).filter(
+      (b) => b.code.startsWith("boss") && b.code !== "emotionstates"
+    );
+    const ability = abilities[abilityIdx];
+    if (!ability) return;
+    const numVal = parseFloat(value);
+    if (!isNaN(numVal) && value.trim() !== "" && /^-?\d+\.?\d*$/.test(value.trim())) {
+      ability[key] = numVal;
+    } else if (value === "true" || value === "false") {
+      ability[key] = value === "true";
+    } else {
+      ability[key] = value;
+    }
+    unsavedChanges.add(currentBoss.path);
+    unsavedChanges = new Set(unsavedChanges);
+    bosses = [...bosses];
+  }
+
+  function addAbilityProperty(abilityIdx: number, key: string, value: string) {
+    if (!currentBoss || !key.trim()) return;
+    const abilities = (currentBoss.data.server?.behaviors ?? []).filter(
+      (b) => b.code.startsWith("boss") && b.code !== "emotionstates"
+    );
+    const ability = abilities[abilityIdx];
+    if (!ability) return;
+    const numVal = parseFloat(value);
+    if (!isNaN(numVal) && value.trim() !== "" && /^-?\d+\.?\d*$/.test(value.trim())) {
+      ability[key] = numVal;
+    } else if (value === "true" || value === "false") {
+      ability[key] = value === "true";
+    } else {
+      ability[key] = value;
+    }
+    unsavedChanges.add(currentBoss.path);
+    unsavedChanges = new Set(unsavedChanges);
+    bosses = [...bosses];
+  }
+
+  function removeAbilityProperty(abilityIdx: number, key: string) {
+    if (!currentBoss) return;
+    const abilities = (currentBoss.data.server?.behaviors ?? []).filter(
+      (b) => b.code.startsWith("boss") && b.code !== "emotionstates"
+    );
+    const ability = abilities[abilityIdx];
+    if (!ability) return;
+    delete ability[key];
+    unsavedChanges.add(currentBoss.path);
+    unsavedChanges = new Set(unsavedChanges);
+    bosses = [...bosses];
+  }
+
   function addStage(abilityIdx: number) {
     if (!currentBoss) return;
     const abilities = (currentBoss.data.server?.behaviors ?? []).filter(
-      (b) => b.code.startsWith("boss") || b.code === "emotionstates"
+      (b) => b.code.startsWith("boss") && b.code !== "emotionstates"
     );
     const ability = abilities[abilityIdx];
     if (!ability) return;
@@ -134,7 +225,7 @@
   function removeStage(abilityIdx: number, stageIdx: number) {
     if (!currentBoss) return;
     const abilities = (currentBoss.data.server?.behaviors ?? []).filter(
-      (b) => b.code.startsWith("boss") || b.code === "emotionstates"
+      (b) => b.code.startsWith("boss") && b.code !== "emotionstates"
     );
     const ability = abilities[abilityIdx];
     if (!ability?.stages) return;
@@ -159,10 +250,12 @@
   function addAbility(code: string) {
     if (!currentBoss) return;
     if (!currentBoss.data.server) currentBoss.data.server = { behaviors: [] };
-    currentBoss.data.server.behaviors.push({
-      code,
-      stages: [{ whenHealthRelBelow: 0.8, cooldownSeconds: 10 }],
-    });
+    const hasStages = !['bosscombatmarker', 'bosshastargetsync', 'bossrespawn', 'bosspassiveregen', 'bossenrage', 'bossanticheese', 'bossarena', 'bosstelegraph', 'bossintoxaura', 'bosspotionsuppression', 'bossdamagesourceimmunity', 'bossintermissiondispel', 'bossmodelswap', 'bossgrowthritual'].includes(code);
+    const newBehavior: BossBehavior = { code };
+    if (hasStages) {
+      newBehavior.stages = [{ whenHealthRelBelow: 0.8, cooldownSeconds: 10 }];
+    }
+    currentBoss.data.server.behaviors.push(newBehavior);
     unsavedChanges.add(currentBoss.path);
     unsavedChanges = new Set(unsavedChanges);
     bosses = [...bosses];
@@ -173,7 +266,7 @@
     if (!currentBoss) return;
     if (!confirm(t("bosses.deleteAbility", lang))) return;
     const abilities = (currentBoss.data.server?.behaviors ?? []).filter(
-      (b) => b.code.startsWith("boss") || b.code === "emotionstates"
+      (b) => b.code.startsWith("boss") && b.code !== "emotionstates"
     );
     const target = abilities[abilityIdx];
     const all = currentBoss.data.server!.behaviors;
@@ -265,6 +358,57 @@
       newBossTemplate = "basic";
     } catch (e: any) { createBossError = e?.message || String(e); }
   }
+
+  let emotionStatesBehavior = $derived.by(() => {
+    if (!currentBoss) return null;
+    return (currentBoss.data.server?.behaviors ?? []).find(b => b.code === "emotionstates") ?? null;
+  });
+
+  function addEmotionStatesBehavior() {
+    if (!currentBoss) return;
+    if (!currentBoss.data.server) currentBoss.data.server = { behaviors: [] };
+    if (!currentBoss.data.server.behaviors) currentBoss.data.server.behaviors = [];
+    if (currentBoss.data.server.behaviors.some(b => b.code === "emotionstates")) return;
+    currentBoss.data.server.behaviors.push({ code: "emotionstates", states: [] });
+    unsavedChanges.add(currentBoss.path);
+    unsavedChanges = new Set(unsavedChanges);
+    bosses = [...bosses];
+  }
+
+  function addEmotionState() {
+    if (!currentBoss || !emotionStatesBehavior) return;
+    if (!emotionStatesBehavior.states) emotionStatesBehavior.states = [];
+    emotionStatesBehavior.states.push({ code: "new-state", duration: 30, chance: 1, slot: 0, priority: 0.5, accumType: "noaccum" });
+    unsavedChanges.add(currentBoss.path);
+    unsavedChanges = new Set(unsavedChanges);
+    bosses = [...bosses];
+  }
+
+  function removeEmotionState(idx: number) {
+    if (!currentBoss || !emotionStatesBehavior) return;
+    emotionStatesBehavior.states.splice(idx, 1);
+    unsavedChanges.add(currentBoss.path);
+    unsavedChanges = new Set(unsavedChanges);
+    bosses = [...bosses];
+  }
+
+  function updateEmotionState(idx: number, key: string, value: string) {
+    if (!currentBoss || !emotionStatesBehavior) return;
+    const state = emotionStatesBehavior.states[idx];
+    if (!state) return;
+    if (["duration", "slot"].includes(key)) {
+      state[key] = parseInt(value) || 0;
+    } else if (["chance", "priority", "whenHealthRelBelow"].includes(key)) {
+      state[key] = parseFloat(value) || 0;
+    } else {
+      state[key] = value;
+    }
+    unsavedChanges.add(currentBoss.path);
+    unsavedChanges = new Set(unsavedChanges);
+    bosses = [...bosses];
+  }
+
+  const accumTypes = ["noaccum", "add", "max", "replace"];
 
   $effect(() => {
     if (modPath) loadBosses();
@@ -624,7 +768,14 @@
                             <div class="grid grid-cols-2 md:grid-cols-3 gap-2">
                               {#each Object.keys(stage) as key}
                                 <div class="flex flex-col gap-0.5">
-                                  <span class="text-[10px] text-zinc-500 font-mono">{key}</span>
+                                  <div class="flex items-center gap-1">
+                                    <span class="text-[10px] text-zinc-500 font-mono flex-1 truncate">{key}</span>
+                                    <button
+                                      onclick={() => removeStageKey(abilityIdx, stageIdx, key)}
+                                      class="text-zinc-600 hover:text-red-400 shrink-0"
+                                      title={lang === "ru" ? "Удалить поле" : "Remove field"}
+                                    ><X size={9} /></button>
+                                  </div>
                                   {#if typeof stage[key] === "object"}
                                     <textarea
                                       class="text-[10px] font-mono min-h-[40px] resize-y"
@@ -641,6 +792,8 @@
                                         } catch {}
                                       }}
                                     ></textarea>
+                                  {:else if typeof stage[key] === "boolean"}
+                                    <BoolToggle value={stage[key]} onchange={(v: boolean) => updateStageValue(abilityIdx, stageIdx, key, String(v))} />
                                   {:else}
                                     <input
                                       type="text"
@@ -652,6 +805,54 @@
                                 </div>
                               {/each}
                             </div>
+                            <!-- Add new field to stage -->
+                            <div class="flex items-center gap-1.5 mt-2 pt-2 border-t border-zinc-800">
+                              <input
+                                type="text"
+                                placeholder={lang === "ru" ? "ключ..." : "key..."}
+                                class="flex-1 text-[10px] font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1"
+                                value={newStageKeys[`${abilityIdx}.${stageIdx}`]?.key ?? ""}
+                                oninput={(e) => {
+                                  const k = `${abilityIdx}.${stageIdx}`;
+                                  newStageKeys[k] = { key: (e.target as HTMLInputElement).value, value: newStageKeys[k]?.value ?? "" };
+                                  newStageKeys = { ...newStageKeys };
+                                }}
+                              />
+                              <input
+                                type="text"
+                                placeholder={lang === "ru" ? "значение..." : "value..."}
+                                class="flex-1 text-[10px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1"
+                                value={newStageKeys[`${abilityIdx}.${stageIdx}`]?.value ?? ""}
+                                oninput={(e) => {
+                                  const k = `${abilityIdx}.${stageIdx}`;
+                                  newStageKeys[k] = { key: newStageKeys[k]?.key ?? "", value: (e.target as HTMLInputElement).value };
+                                  newStageKeys = { ...newStageKeys };
+                                }}
+                                onkeydown={(e) => {
+                                  if (e.key === "Enter") {
+                                    const k = `${abilityIdx}.${stageIdx}`;
+                                    const nk = newStageKeys[k];
+                                    if (nk && nk.key.trim()) {
+                                      addStageKey(abilityIdx, stageIdx, nk.key.trim(), nk.value);
+                                      newStageKeys[k] = { key: "", value: "" };
+                                      newStageKeys = { ...newStageKeys };
+                                    }
+                                  }
+                                }}
+                              />
+                              <button
+                                onclick={() => {
+                                  const k = `${abilityIdx}.${stageIdx}`;
+                                  const nk = newStageKeys[k];
+                                  if (nk && nk.key.trim()) {
+                                    addStageKey(abilityIdx, stageIdx, nk.key.trim(), nk.value);
+                                    newStageKeys[k] = { key: "", value: "" };
+                                    newStageKeys = { ...newStageKeys };
+                                  }
+                                }}
+                                class="text-[10px] text-emerald-400 hover:text-emerald-300 px-2 py-1 border border-emerald-500/30 rounded hover:bg-emerald-500/10"
+                              ><Plus size={10} /></button>
+                            </div>
                           </div>
                         {/each}
                         <button
@@ -662,24 +863,167 @@
                           {t("bosses.addStage", lang)}
                         </button>
                       {:else}
+                        <!-- Non-staged ability: editable properties -->
                         <div class="grid grid-cols-2 md:grid-cols-3 gap-2">
                           {#each Object.entries(ability).filter(([k]) => k !== "code" && k !== "stages") as [key, value]}
                             <div class="flex flex-col gap-0.5">
-                              <span class="text-[10px] text-zinc-500 font-mono">{key}</span>
-                              <input
-                                type="text"
-                                class="text-xs"
-                                value={typeof value === "object" ? JSON.stringify(value) : value}
-                                disabled
-                              />
+                              <div class="flex items-center gap-1">
+                                <span class="text-[10px] text-zinc-500 font-mono flex-1 truncate">{key}</span>
+                                <button
+                                  onclick={() => removeAbilityProperty(abilityIdx, key)}
+                                  class="text-zinc-600 hover:text-red-400 shrink-0"
+                                  title={lang === "ru" ? "Удалить поле" : "Remove field"}
+                                ><X size={9} /></button>
+                              </div>
+                              {#if typeof value === "object"}
+                                <textarea
+                                  class="text-[10px] font-mono min-h-[40px] resize-y"
+                                  value={JSON.stringify(value, null, 1)}
+                                  onchange={(e) => {
+                                    try {
+                                      const parsed = JSON.parse((e.target as HTMLTextAreaElement).value);
+                                      ability[key] = parsed;
+                                      if (currentBoss) {
+                                        unsavedChanges.add(currentBoss.path);
+                                        unsavedChanges = new Set(unsavedChanges);
+                                        bosses = [...bosses];
+                                      }
+                                    } catch {}
+                                  }}
+                                ></textarea>
+                              {:else if typeof value === "boolean"}
+                                <BoolToggle value={value} onchange={(v: boolean) => updateAbilityProperty(abilityIdx, key, String(v))} />
+                              {:else}
+                                <input
+                                  type="text"
+                                  class="text-xs"
+                                  value={value}
+                                  onchange={(e) => updateAbilityProperty(abilityIdx, key, (e.target as HTMLInputElement).value)}
+                                />
+                              {/if}
                             </div>
                           {/each}
+                        </div>
+                        <!-- Add new property -->
+                        <div class="flex items-center gap-1.5 mt-2 pt-2 border-t border-zinc-800">
+                          <input
+                            type="text"
+                            placeholder={lang === "ru" ? "ключ..." : "key..."}
+                            class="flex-1 text-[10px] font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1"
+                            value={newAbilityProps[abilityIdx]?.key ?? ""}
+                            oninput={(e) => {
+                              newAbilityProps[abilityIdx] = { key: (e.target as HTMLInputElement).value, value: newAbilityProps[abilityIdx]?.value ?? "" };
+                              newAbilityProps = { ...newAbilityProps };
+                            }}
+                          />
+                          <input
+                            type="text"
+                            placeholder={lang === "ru" ? "значение..." : "value..."}
+                            class="flex-1 text-[10px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1"
+                            value={newAbilityProps[abilityIdx]?.value ?? ""}
+                            oninput={(e) => {
+                              newAbilityProps[abilityIdx] = { key: newAbilityProps[abilityIdx]?.key ?? "", value: (e.target as HTMLInputElement).value };
+                              newAbilityProps = { ...newAbilityProps };
+                            }}
+                            onkeydown={(e) => {
+                              if (e.key === "Enter") {
+                                const np = newAbilityProps[abilityIdx];
+                                if (np && np.key.trim()) {
+                                  addAbilityProperty(abilityIdx, np.key.trim(), np.value);
+                                  newAbilityProps[abilityIdx] = { key: "", value: "" };
+                                  newAbilityProps = { ...newAbilityProps };
+                                }
+                              }
+                            }}
+                          />
+                          <button
+                            onclick={() => {
+                              const np = newAbilityProps[abilityIdx];
+                              if (np && np.key.trim()) {
+                                addAbilityProperty(abilityIdx, np.key.trim(), np.value);
+                                newAbilityProps[abilityIdx] = { key: "", value: "" };
+                                newAbilityProps = { ...newAbilityProps };
+                              }
+                            }}
+                            class="text-[10px] text-emerald-400 hover:text-emerald-300 px-2 py-1 border border-emerald-500/30 rounded hover:bg-emerald-500/10"
+                          ><Plus size={10} /></button>
                         </div>
                       {/if}
                     </div>
                   {/if}
                 </div>
               {/each}
+            </div>
+
+            <!-- Emotion States -->
+            <div class="space-y-2 mt-6 pt-4 border-t border-zinc-800">
+              <div class="flex items-center justify-between mb-3">
+                <h4 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><Zap size={14} class="text-amber-400" /> {lang === "ru" ? "Эмоциональные состояния" : "Emotion States"} <span class="text-zinc-500 font-normal">({emotionStatesBehavior?.states?.length || 0})</span></h4>
+                {#if emotionStatesBehavior}
+                  <button onclick={addEmotionState} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} /> {lang === "ru" ? "Добавить" : "Add State"}</button>
+                {:else}
+                  <button onclick={addEmotionStatesBehavior} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} /> {lang === "ru" ? "Добавить секцию" : "Add Section"}</button>
+                {/if}
+              </div>
+              {#if emotionStatesBehavior}
+                <div class="space-y-2">
+                  {#each emotionStatesBehavior.states || [] as state, idx}
+                    <div class="border border-zinc-800 rounded-lg p-3 bg-zinc-950/50">
+                      <div class="flex items-center gap-2 mb-2">
+                        <span class="font-mono text-xs text-amber-400 font-semibold flex-1">{state.code}</span>
+                        {#if state.whenHealthRelBelow !== undefined}
+                          <span class="text-[10px] bg-amber-500/10 text-amber-400 px-1.5 py-0.5 rounded border border-amber-500/20 font-mono">HP &lt; {(state.whenHealthRelBelow * 100).toFixed(0)}%</span>
+                        {/if}
+                        <button onclick={() => removeEmotionState(idx)} class="p-1 text-zinc-500 hover:text-red-400 hover:bg-red-500/10 rounded"><X size={12} /></button>
+                      </div>
+                      <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[10px] text-zinc-500 uppercase font-semibold">Code</span>
+                          <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "ID состояния" : "State ID"}</span>
+                          <input type="text" value={state.code} onchange={(e) => updateEmotionState(idx, "code", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono" />
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[10px] text-zinc-500 uppercase font-semibold">Duration</span>
+                          <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Длительность (сек)" : "Duration (seconds)"}</span>
+                          <input type="number" value={state.duration ?? 30} onchange={(e) => updateEmotionState(idx, "duration", (e.target as HTMLInputElement).value)} class="w-full text-xs" />
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[10px] text-zinc-500 uppercase font-semibold">Chance</span>
+                          <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Шанс (0-1)" : "Chance (0-1)"}</span>
+                          <input type="number" step="0.1" value={state.chance ?? 1} onchange={(e) => updateEmotionState(idx, "chance", (e.target as HTMLInputElement).value)} class="w-full text-xs" />
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[10px] text-zinc-500 uppercase font-semibold">Slot</span>
+                          <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Слот состояния" : "State slot"}</span>
+                          <input type="number" value={state.slot ?? 0} onchange={(e) => updateEmotionState(idx, "slot", (e.target as HTMLInputElement).value)} class="w-full text-xs" />
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[10px] text-zinc-500 uppercase font-semibold">Priority</span>
+                          <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Приоритет" : "Priority"}</span>
+                          <input type="number" step="0.1" value={state.priority ?? 0.5} onchange={(e) => updateEmotionState(idx, "priority", (e.target as HTMLInputElement).value)} class="w-full text-xs" />
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[10px] text-zinc-500 uppercase font-semibold">Accum Type</span>
+                          <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Тип накопления" : "Accumulation type"}</span>
+                          <select value={state.accumType || "noaccum"} onchange={(e) => updateEmotionState(idx, "accumType", (e.target as HTMLSelectElement).value)} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300">
+                            {#each accumTypes as at}<option value={at}>{at}</option>{/each}
+                          </select>
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[10px] text-zinc-500 uppercase font-semibold">HP Threshold</span>
+                          <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Активация при HP < %" : "Activate when HP < %"}</span>
+                          <input type="number" step="0.05" min="0" max="1" value={state.whenHealthRelBelow ?? ""} onchange={(e) => { const v = (e.target as HTMLInputElement).value; if (v) state.whenHealthRelBelow = parseFloat(v); else delete state.whenHealthRelBelow; unsavedChanges.add(currentBoss!.path); unsavedChanges = new Set(unsavedChanges); bosses = [...bosses]; }} class="w-full text-xs" placeholder="—" />
+                        </div>
+                      </div>
+                    </div>
+                  {/each}
+                  {#if (emotionStatesBehavior.states || []).length === 0}
+                    <div class="text-xs text-zinc-600 italic py-2 text-center">{lang === "ru" ? "Нет состояний" : "No states defined"}</div>
+                  {/if}
+                </div>
+              {:else}
+                <div class="text-xs text-zinc-600 italic py-2 text-center">{lang === "ru" ? "Секция эмоциональных состояний не создана. Нажмите «Добавить секцию»." : "Emotion states section not created. Click \"Add Section\"."}</div>
+              {/if}
             </div>
           </div>
         {:else}

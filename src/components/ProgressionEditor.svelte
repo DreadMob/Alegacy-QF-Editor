@@ -2,6 +2,8 @@
   import { RefreshCw, Save, Plus, X, AlertCircle, Trash2, TrendingUp } from "@lucide/svelte";
   import { saveJsonFile, api } from "../lib/fileService";
   import { t, type Lang } from "../lib/i18n";
+  import LangKeySelect from "./LangKeySelect.svelte";
+  import BoolToggle from "./BoolToggle.svelte";
 
   interface Props { modPath: string; lang: Lang; }
   let { modPath, lang }: Props = $props();
@@ -11,6 +13,7 @@
   let error = $state("");
   let unsaved = $state(false);
   let saveStatus = $state("");
+  let localizationData = $state<Record<string, Record<string, string>>>({});
 
   let ranks = $state<{ path: string; data: any }[]>([]);
   let progressions = $state<{ path: string; data: any }[]>([]);
@@ -22,18 +25,29 @@
     if (!modPath) return;
     loading = true; error = "";
     try {
-      const [r, p, m, t, c] = await Promise.all([
+      const [r, p, m, t, c, loc] = await Promise.all([
         api.loadRanks(modPath),
         api.loadProgression(modPath),
         api.loadModifiers(modPath),
         api.loadTitles(modPath),
         api.loadChallenges(modPath),
+        api.loadLocalization(modPath),
       ]);
       ranks = r.map((x: any) => ({ path: x.path, data: x.data }));
       progressions = p.map((x: any) => ({ path: x.path, data: x.data }));
       modifiers = m.map((x: any) => ({ path: x.path, data: x.data }));
       titles = t.map((x: any) => ({ path: x.path, data: x.data }));
       challenges = c.map((x: any) => ({ path: x.path, data: x.data }));
+      const locMap: Record<string, Record<string, string>> = {};
+      for (const l of loc) {
+        if (!locMap[l.locale]) locMap[l.locale] = {};
+        if (l.data && typeof l.data === "object") {
+          for (const [k, v] of Object.entries(l.data)) {
+            if (typeof v === "string") locMap[l.locale][k] = v;
+          }
+        }
+      }
+      localizationData = locMap;
     } catch (e: any) { error = e?.message || e; }
     loading = false;
   }
@@ -160,7 +174,7 @@
           <div><span class="text-[10px] text-zinc-500 uppercase block mb-1">Reputation Key</span><input type="text" value={ranks[0].data.reputationKey || ""} onchange={(e) => { ranks[0].data.reputationKey = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
           {#each ranks[0].data.ranks || [] as rank, idx}
             <div class="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded-md px-3 py-2">
-              <input type="text" value={rank.nameKey || ""} onchange={(e) => { rank.nameKey = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs font-mono" placeholder="name key" />
+              <div class="flex-1"><LangKeySelect value={rank.nameKey || ""} {lang} {localizationData} onchange={(v) => { rank.nameKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} /></div>
               <input type="number" value={rank.requiredReputation || 0} onchange={(e) => { rank.requiredReputation = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-24 text-xs" placeholder="required rep" />
               <button onclick={() => removeRank(idx)} class="text-zinc-600 hover:text-red-400"><X size={12} /></button>
             </div>
@@ -217,7 +231,7 @@
               </div>
               <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Key</span><input type="text" value={mod.key} onchange={(e) => { mod.key = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
-                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Name Key</span><input type="text" value={mod.nameKey || ""} onchange={(e) => { mod.nameKey = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
+                <div class="flex flex-col gap-0.5"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Name Key</span><span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации названия" : "Localization key for name"}</span><LangKeySelect value={mod.nameKey || ""} {lang} {localizationData} onchange={(v) => { mod.nameKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} /></div>
                 <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Weight</span><input type="number" value={mod.weight || 1} onchange={(e) => { mod.weight = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs" /></div>
               </div>
               <div>
@@ -238,7 +252,7 @@
                   {#each Object.entries(mod.flags || {}) as [key, val]}
                     <div class="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded px-2 py-1">
                       <span class="text-[10px] text-zinc-400">{key}:</span>
-                      <select value={val ? "true" : "false"} onchange={(e) => { mod.flags[key] = (e.target as HTMLSelectElement).value === "true"; markChanged(); modifiers = [...modifiers]; }} class="text-[10px] bg-transparent border-none p-0"><option value="true">true</option><option value="false">false</option></select>
+                      <BoolToggle value={val as boolean} onchange={(v) => { mod.flags[key] = v; markChanged(); modifiers = [...modifiers]; }} />
                       <button onclick={() => removeModFlag(idx, key)} class="text-zinc-600 hover:text-red-400"><X size={10} /></button>
                     </div>
                   {/each}
@@ -262,7 +276,7 @@
                 <button onclick={() => removeTitle(key)} class="text-zinc-500 hover:text-red-400"><Trash2 size={13} /></button>
               </div>
               <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Title Key</span><input type="text" value={title.titleKey || ""} onchange={(e) => { title.titleKey = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
+                <div class="flex flex-col gap-0.5"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Title Key</span><span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации титула" : "Localization key for title"}</span><LangKeySelect value={title.titleKey || ""} {lang} {localizationData} onchange={(v) => { title.titleKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} /></div>
                 <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Category</span><input type="text" value={title.category || ""} onchange={(e) => { title.category = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs" /></div>
                 <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Icon</span><input type="text" value={title.icon || ""} onchange={(e) => { title.icon = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs" /></div>
                 <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Sort Order</span><input type="number" value={title.sortOrder || 0} onchange={(e) => { title.sortOrder = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" /></div>
@@ -288,8 +302,8 @@
               </div>
               <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Key</span><input type="text" value={ch.key} onchange={(e) => { ch.key = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
-                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Name Key</span><input type="text" value={ch.nameKey || ""} onchange={(e) => { ch.nameKey = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
-                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Desc Key</span><input type="text" value={ch.descriptionKey || ""} onchange={(e) => { ch.descriptionKey = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
+                <div class="flex flex-col gap-0.5"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Name Key</span><span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации названия" : "Localization key for name"}</span><LangKeySelect value={ch.nameKey || ""} {lang} {localizationData} onchange={(v) => { ch.nameKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} /></div>
+                <div class="flex flex-col gap-0.5"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Desc Key</span><span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации описания" : "Localization key for description"}</span><LangKeySelect value={ch.descriptionKey || ""} {lang} {localizationData} onchange={(v) => { ch.descriptionKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} /></div>
                 <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Reward Shards</span><input type="number" value={ch.rewardShards || 0} onchange={(e) => { ch.rewardShards = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" /></div>
               </div>
             </div>
