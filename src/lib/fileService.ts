@@ -48,6 +48,45 @@ export const api = {
   loadMiscConfigs: (modPath: string) =>
     invoke<{ reroll: [string, any] | null; promo: [string, any] | null; questlands: [string, any][]; quizzes: [string, any][] }>("load_misc_configs", { modPath }),
 
+  loadAchievements: (modPath: string) =>
+    invoke<{ path: string; data: any }[]>("load_achievements", { modPath }),
+
+  loadShops: (modPath: string) =>
+    invoke<{ path: string; data: any }[]>("load_shops", { modPath }),
+
+  loadPrivateShops: (modPath: string) =>
+    invoke<{ path: string; data: any }[]>("load_private_shops", { modPath }),
+
+  loadWorldEvents: (modPath: string) =>
+    invoke<{ path: string; data: any }[]>("load_world_events", { modPath }),
+
+  loadProgression: (modPath: string) =>
+    invoke<{ path: string; data: any }[]>("load_progression", { modPath }),
+
+  loadRanks: (modPath: string) =>
+    invoke<{ path: string; data: any }[]>("load_ranks", { modPath }),
+
+  loadModifiers: (modPath: string) =>
+    invoke<{ path: string; data: any }[]>("load_modifiers", { modPath }),
+
+  loadTitles: (modPath: string) =>
+    invoke<{ path: string; data: any }[]>("load_titles", { modPath }),
+
+  loadChallenges: (modPath: string) =>
+    invoke<{ path: string; data: any }[]>("load_challenges", { modPath }),
+
+  loadGuiConfigs: (modPath: string) =>
+    invoke<{ path: string; data: any }[]>("load_gui_configs", { modPath }),
+
+  loadMobDisplayNames: (modPath: string) =>
+    invoke<{ path: string; data: any } | null>("load_mob_display_names", { modPath }),
+
+  loadCustomIcons: (modPath: string) =>
+    invoke<{ path: string; data: any } | null>("load_custom_icons", { modPath }),
+
+  loadInfogui: (modPath: string) =>
+    invoke<{ path: string; data: any } | null>("load_infogui", { modPath }),
+
   loadAnalytics: (modPath: string) =>
     invoke<{
       item_count: number; boss_count: number; quest_count: number; boss_hunt_count: number;

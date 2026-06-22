@@ -23,6 +23,11 @@ const translations: Record<string, Record<Lang, string>> = {
   "nav.trials": { ru: "Испытания", en: "Hollow Trials" },
   "nav.reputation": { ru: "Репутация", en: "Reputation" },
   "nav.localization": { ru: "Локализация", en: "Localization" },
+  "nav.achievements": { ru: "Достижения", en: "Achievements" },
+  "nav.shops": { ru: "Магазины", en: "Shops" },
+  "nav.worldEvents": { ru: "События мира", en: "World Events" },
+  "nav.progression": { ru: "Прогрессия", en: "Progression" },
+  "nav.display": { ru: "Отображение", en: "Display" },
 
   // Quest packs
   "packs.label": { ru: "КВЕСТПАКИ", en: "QUEST PACKS" },

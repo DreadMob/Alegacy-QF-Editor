@@ -18,6 +18,11 @@
   import RaidStagesEditor from "./components/RaidStagesEditor.svelte";
   import RaidPuzzlesEditor from "./components/RaidPuzzlesEditor.svelte";
   import RaidValidateEditor from "./components/RaidValidateEditor.svelte";
+  import AchievementsEditor from "./components/AchievementsEditor.svelte";
+  import ShopsEditor from "./components/ShopsEditor.svelte";
+  import WorldEventsEditor from "./components/WorldEventsEditor.svelte";
+  import ProgressionEditor from "./components/ProgressionEditor.svelte";
+  import DisplayEditor from "./components/DisplayEditor.svelte";
   import CreatePackDialog from "./components/CreatePackDialog.svelte";
   import ConfirmDialog from "./components/ConfirmDialog.svelte";
   import CommandPalette from "./components/CommandPalette.svelte";
@@ -27,7 +32,7 @@
   import { getLang, setLang, t, type Lang } from "./lib/i18n";
   import { canUndo, canRedo, undo, redo, subscribe as subscribeHistory } from "./lib/history";
 
-  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "quality" | "npcs" | "trials" | "reputation" | "localization" | "journal" | "configs" | "patchnotes" | "raids" | "raid-stages" | "raid-puzzles" | "raid-validate";
+  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "quality" | "npcs" | "trials" | "reputation" | "localization" | "journal" | "configs" | "patchnotes" | "raids" | "raid-stages" | "raid-puzzles" | "raid-validate" | "achievements" | "shops" | "world-events" | "progression" | "display";
   type AppModule = "quest" | "raid";
 
   let currentView = $state<View>("welcome");
@@ -403,6 +408,16 @@
       <RaidPuzzlesEditor modPath={raidModPath} {lang} />
     {:else if currentView === "raid-validate"}
       <RaidValidateEditor modPath={raidModPath} {lang} />
+    {:else if currentView === "achievements"}
+      <AchievementsEditor modPath={activeModPath} {lang} />
+    {:else if currentView === "shops"}
+      <ShopsEditor modPath={activeModPath} {lang} />
+    {:else if currentView === "world-events"}
+      <WorldEventsEditor modPath={activeModPath} {lang} />
+    {:else if currentView === "progression"}
+      <ProgressionEditor modPath={activeModPath} {lang} />
+    {:else if currentView === "display"}
+      <DisplayEditor modPath={activeModPath} {lang} />
     {/if}
   </div>
 </main>

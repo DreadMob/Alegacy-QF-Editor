@@ -1,0 +1,234 @@
+use crate::loader;
+use serde_json::Value;
+use std::path::Path;
+
+#[derive(serde::Serialize)]
+pub struct ConfigFile {
+    pub path: String,
+    pub data: Value,
+}
+
+#[tauri::command]
+pub fn load_achievements(mod_path: String) -> Vec<ConfigFile> {
+    let mut results = Vec::new();
+    for asset_dir in loader::get_asset_dirs(Path::new(&mod_path)) {
+        let path = asset_dir.join("config").join("achievements");
+        if !path.is_dir() { continue; }
+        for file in loader::find_json_files(&path) {
+            if let Ok(data) = loader::read_json(&file) {
+                results.push(ConfigFile {
+                    path: file.to_string_lossy().to_string(),
+                    data,
+                });
+            }
+        }
+    }
+    results
+}
+
+#[tauri::command]
+pub fn load_shops(mod_path: String) -> Vec<ConfigFile> {
+    let mut results = Vec::new();
+    for asset_dir in loader::get_asset_dirs(Path::new(&mod_path)) {
+        let path = asset_dir.join("config").join("shops");
+        if !path.is_dir() { continue; }
+        for file in loader::find_json_files(&path) {
+            if let Ok(data) = loader::read_json(&file) {
+                results.push(ConfigFile {
+                    path: file.to_string_lossy().to_string(),
+                    data,
+                });
+            }
+        }
+    }
+    results
+}
+
+#[tauri::command]
+pub fn load_private_shops(mod_path: String) -> Vec<ConfigFile> {
+    let mut results = Vec::new();
+    for asset_dir in loader::get_asset_dirs(Path::new(&mod_path)) {
+        let path = asset_dir.join("config").join("privateshop");
+        if !path.is_dir() { continue; }
+        for file in loader::find_json_files(&path) {
+            if let Ok(data) = loader::read_json(&file) {
+                results.push(ConfigFile {
+                    path: file.to_string_lossy().to_string(),
+                    data,
+                });
+            }
+        }
+    }
+    results
+}
+
+#[tauri::command]
+pub fn load_world_events(mod_path: String) -> Vec<ConfigFile> {
+    let mut results = Vec::new();
+    let path = Path::new(&mod_path).join("config").join("worldevents");
+    if path.is_dir() {
+        for file in loader::find_json_files(&path) {
+            if let Ok(data) = loader::read_json(&file) {
+                results.push(ConfigFile {
+                    path: file.to_string_lossy().to_string(),
+                    data,
+                });
+            }
+        }
+    }
+    results
+}
+
+#[tauri::command]
+pub fn load_progression(mod_path: String) -> Vec<ConfigFile> {
+    let mut results = Vec::new();
+    for asset_dir in loader::get_asset_dirs(Path::new(&mod_path)) {
+        let path = asset_dir.join("config").join("progression");
+        if !path.is_dir() { continue; }
+        for file in loader::find_json_files(&path) {
+            if let Ok(data) = loader::read_json(&file) {
+                results.push(ConfigFile {
+                    path: file.to_string_lossy().to_string(),
+                    data,
+                });
+            }
+        }
+    }
+    results
+}
+
+#[tauri::command]
+pub fn load_ranks(mod_path: String) -> Vec<ConfigFile> {
+    let mut results = Vec::new();
+    for asset_dir in loader::get_asset_dirs(Path::new(&mod_path)) {
+        let path = asset_dir.join("config").join("ranks");
+        if !path.is_dir() { continue; }
+        for file in loader::find_json_files(&path) {
+            if let Ok(data) = loader::read_json(&file) {
+                results.push(ConfigFile {
+                    path: file.to_string_lossy().to_string(),
+                    data,
+                });
+            }
+        }
+    }
+    results
+}
+
+#[tauri::command]
+pub fn load_modifiers(mod_path: String) -> Vec<ConfigFile> {
+    let mut results = Vec::new();
+    for asset_dir in loader::get_asset_dirs(Path::new(&mod_path)) {
+        let path = asset_dir.join("config").join("modifiers");
+        if !path.is_dir() { continue; }
+        for file in loader::find_json_files(&path) {
+            if let Ok(data) = loader::read_json(&file) {
+                results.push(ConfigFile {
+                    path: file.to_string_lossy().to_string(),
+                    data,
+                });
+            }
+        }
+    }
+    results
+}
+
+#[tauri::command]
+pub fn load_titles(mod_path: String) -> Vec<ConfigFile> {
+    let mut results = Vec::new();
+    for asset_dir in loader::get_asset_dirs(Path::new(&mod_path)) {
+        let path = asset_dir.join("config").join("titles");
+        if !path.is_dir() { continue; }
+        for file in loader::find_json_files(&path) {
+            if let Ok(data) = loader::read_json(&file) {
+                results.push(ConfigFile {
+                    path: file.to_string_lossy().to_string(),
+                    data,
+                });
+            }
+        }
+    }
+    results
+}
+
+#[tauri::command]
+pub fn load_challenges(mod_path: String) -> Vec<ConfigFile> {
+    let mut results = Vec::new();
+    for asset_dir in loader::get_asset_dirs(Path::new(&mod_path)) {
+        let path = asset_dir.join("config").join("challenges");
+        if !path.is_dir() { continue; }
+        for file in loader::find_json_files(&path) {
+            if let Ok(data) = loader::read_json(&file) {
+                results.push(ConfigFile {
+                    path: file.to_string_lossy().to_string(),
+                    data,
+                });
+            }
+        }
+    }
+    results
+}
+
+#[tauri::command]
+pub fn load_gui_configs(mod_path: String) -> Vec<ConfigFile> {
+    let mut results = Vec::new();
+    for asset_dir in loader::get_asset_dirs(Path::new(&mod_path)) {
+        let path = asset_dir.join("config").join("gui");
+        if !path.is_dir() { continue; }
+        for file in loader::find_json_files(&path) {
+            if let Ok(data) = loader::read_json(&file) {
+                results.push(ConfigFile {
+                    path: file.to_string_lossy().to_string(),
+                    data,
+                });
+            }
+        }
+    }
+    results
+}
+
+#[tauri::command]
+pub fn load_mob_display_names(mod_path: String) -> Option<ConfigFile> {
+    for asset_dir in loader::get_asset_dirs(Path::new(&mod_path)) {
+        let path = asset_dir.join("config").join("mobdisplaynames.json");
+        if path.is_file() {
+            if let Ok(data) = loader::read_json(&path) {
+                return Some(ConfigFile {
+                    path: path.to_string_lossy().to_string(),
+                    data,
+                });
+            }
+        }
+    }
+    None
+}
+
+#[tauri::command]
+pub fn load_custom_icons(mod_path: String) -> Option<ConfigFile> {
+    for asset_dir in loader::get_asset_dirs(Path::new(&mod_path)) {
+        let path = asset_dir.join("config").join("customicons.json");
+        if path.is_file() {
+            if let Ok(data) = loader::read_json(&path) {
+                return Some(ConfigFile {
+                    path: path.to_string_lossy().to_string(),
+                    data,
+                });
+            }
+        }
+    }
+    None
+}
+
+#[tauri::command]
+pub fn load_infogui(mod_path: String) -> Option<ConfigFile> {
+    let path = Path::new(&mod_path).join("config").join("infogui.json");
+    if path.is_file() {
+        if let Ok(data) = loader::read_json(&path) {
+            return Some(ConfigFile {
+                path: path.to_string_lossy().to_string(),
+                data,
+            });
+        }
+    }
+    None
+}

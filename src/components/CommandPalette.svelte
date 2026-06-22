@@ -3,7 +3,7 @@
   import { api } from "../lib/fileService";
   import { type Lang } from "../lib/i18n";
 
-  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "quality" | "npcs" | "trials" | "reputation" | "localization" | "configs" | "patchnotes";
+  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "quality" | "npcs" | "trials" | "reputation" | "localization" | "configs" | "patchnotes" | "achievements" | "shops" | "world-events" | "progression" | "display";
 
   interface Props {
     open: boolean;
