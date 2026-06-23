@@ -40,6 +40,7 @@ pub fn run() {
             load_module_switches,
             load_core_config,
             load_runes,
+            load_seasonpass,
             // Analytics
             load_analytics,
             // File operations
@@ -66,6 +67,7 @@ pub fn run() {
             create_npc_files,
             create_boss_hunt_file,
             create_runes_file,
+            create_seasonpass_file,
             create_questland_file,
             get_default_item_config_path,
             save_patchnote_file,

@@ -2,7 +2,7 @@
   import { Home, Sword, Skull, ScrollText, Package, FolderOpen, Target, Users, Languages, Settings, GitBranch, Plus, Shield, Puzzle, Zap, Map, Trophy, Store, Globe, Monitor, Hexagon } from "@lucide/svelte";
   import { t, type Lang } from "../lib/i18n";
 
-  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "npcs" | "localization" | "configs" | "patchnotes" | "raids" | "raid-stages" | "raid-puzzles" | "raid-validate" | "achievements" | "shops" | "world-events" | "display" | "settings" | "chaos-arena" | "runes";
+  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "npcs" | "localization" | "configs" | "patchnotes" | "raids" | "raid-stages" | "raid-puzzles" | "raid-validate" | "achievements" | "shops" | "world-events" | "display" | "settings" | "chaos-arena" | "runes" | "seasonpass";
   type AppModule = "quest" | "raid";
 
   interface Props {
@@ -175,6 +175,11 @@
       <button onclick={() => onNavigate("runes")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'runes' ? 'bg-purple-500/10 text-purple-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
         <Hexagon size={15} class={currentView === "runes" ? "text-purple-400" : "text-zinc-500"} />
         {lang === "ru" ? "Руны" : "Runes"}
+      </button>
+
+      <button onclick={() => onNavigate("seasonpass")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'seasonpass' ? 'bg-amber-500/10 text-amber-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
+        <Trophy size={15} class={currentView === "seasonpass" ? "text-amber-400" : "text-zinc-500"} />
+        {lang === "ru" ? "Season Pass" : "Season Pass"}
       </button>
 
       <!-- Content -->

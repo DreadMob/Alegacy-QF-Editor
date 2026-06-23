@@ -100,6 +100,14 @@ pub fn create_runes_file(mod_path: String, data: Value) -> Result<String, String
 }
 
 #[tauri::command]
+pub fn create_seasonpass_file(mod_path: String, data: Value) -> Result<String, String> {
+    let asset = choose_asset_dir(Path::new(&mod_path))?;
+    let path = asset.join("config").join("seasonpass.json");
+    write_json_new(&path, &data)?;
+    Ok(path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
 pub fn create_questland_file(mod_path: String, suggested_index: usize, data: Value) -> Result<String, String> {
     let asset = choose_asset_dir(Path::new(&mod_path))?;
     let file_name = if suggested_index > 0 {

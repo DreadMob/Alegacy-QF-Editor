@@ -337,3 +337,20 @@ pub fn load_runes(mod_path: String) -> Vec<ConfigFile> {
     }
     results
 }
+
+#[tauri::command]
+pub fn load_seasonpass(mod_path: String) -> Vec<ConfigFile> {
+    let mut results = Vec::new();
+    for asset_dir in loader::get_asset_dirs(Path::new(&mod_path)) {
+        let path = asset_dir.join("config").join("seasonpass.json");
+        if path.is_file() {
+            if let Ok(data) = loader::read_json(&path) {
+                results.push(ConfigFile {
+                    path: path.to_string_lossy().to_string(),
+                    data,
+                });
+            }
+        }
+    }
+    results
+}

@@ -119,6 +119,8 @@
   function updateMeta(field: string, value: string) {
     if (!currentQuest) return;
     if (field === "cooldown") { const n = parseInt(value); currentQuest.data.cooldown = isNaN(n) ? -1 : n; }
+    else if (field === "maxCharges") { const n = parseInt(value); currentQuest.data.maxCharges = isNaN(n) || n < 1 ? 1 : n; }
+    else if (field === "chargeCooldown") { const n = parseInt(value); currentQuest.data.chargeCooldown = isNaN(n) ? 0 : n; }
     else if (field === "perPlayer") currentQuest.data.perPlayer = value === "true";
     else if (field === "predecessor") currentQuest.data.predecessor = value || undefined;
     else if (field === "id") currentQuest.data.id = value;
@@ -485,11 +487,14 @@
               <input type="text" value={currentQuest.data.id} onchange={(e) => updateMeta("id", (e.target as HTMLInputElement).value)} class="text-lg font-semibold text-zinc-100 font-mono bg-transparent border-b border-transparent hover:border-zinc-700 focus:border-blue-500 outline-none flex-1" />
               {#if hasStages}<span class="text-[10px] bg-purple-500/10 text-purple-400 px-2 py-0.5 rounded border border-purple-500/20">{currentQuest.data.stages?.length} stages</span>{/if}
               {#if currentQuest.data.perPlayer}<span class="text-[10px] bg-blue-500/10 text-blue-400 px-2 py-0.5 rounded border border-blue-500/20">per-player</span>{/if}
+              {#if (currentQuest.data.maxCharges ?? 1) > 1}<span class="text-[10px] bg-amber-500/10 text-amber-400 px-2 py-0.5 rounded border border-amber-500/20">{currentQuest.data.maxCharges} charges</span>{/if}
             </div>
 
             <!-- Meta -->
             <div class="grid grid-cols-4 gap-3">
               <div><span class="text-[10px] text-zinc-500 uppercase">Cooldown</span><input type="number" value={currentQuest.data.cooldown ?? -1} onchange={(e) => updateMeta("cooldown", (e.target as HTMLInputElement).value)} class="w-full text-xs mt-0.5" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Max Charges</span><input type="number" min="1" value={currentQuest.data.maxCharges ?? 1} onchange={(e) => updateMeta("maxCharges", (e.target as HTMLInputElement).value)} class="w-full text-xs mt-0.5" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Charge Cooldown</span><input type="number" value={currentQuest.data.chargeCooldown ?? 0} onchange={(e) => updateMeta("chargeCooldown", (e.target as HTMLInputElement).value)} class="w-full text-xs mt-0.5" /></div>
               <div><span class="text-[10px] text-zinc-500 uppercase">Per Player</span><select value={currentQuest.data.perPlayer ? "true" : "false"} onchange={(e) => updateMeta("perPlayer", (e.target as HTMLSelectElement).value)} class="w-full text-xs mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
               <div><span class="text-[10px] text-zinc-500 uppercase">Predecessor</span>
                 <AutocompleteInput

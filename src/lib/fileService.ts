@@ -79,6 +79,9 @@ export const api = {
   loadRunes: (modPath: string) =>
     invoke<{ path: string; data: any }[]>("load_runes", { modPath }),
 
+  loadSeasonPass: (modPath: string) =>
+    invoke<{ path: string; data: any }[]>("load_seasonpass", { modPath }),
+
   loadGuiConfigs: (modPath: string) =>
     invoke<{ path: string; data: any }[]>("load_gui_configs", { modPath }),
 
@@ -147,8 +150,8 @@ export const api = {
     npc.hitboxSize = { x: 0.6, y: 1.75 };
     npc.client = {
       renderer: "Shape",
-      shape: { base: "albase:entity/humanoid/trader" },
-      texture: { base: "albase:entity/humanoid/traderclothes/set1" },
+      shape: { base: "game:entity/humanoid/trader" },
+      texture: { base: "game:entity/humanoid/traderclothes/set1" },
       behaviors: [
         { code: "nametag", showtagonlywhentargeted: true },
         { code: "repulseagents" },
@@ -226,6 +229,9 @@ export const api = {
 
   createRunesFile: (modPath: string, data: any) =>
     invoke<string>("create_runes_file", { modPath, data }),
+
+  createSeasonPassFile: (modPath: string, data: any) =>
+    invoke<string>("create_seasonpass_file", { modPath, data }),
 
   createQuestlandFile: (modPath: string, suggestedIndex: number, data: any) =>
     invoke<string>("create_questland_file", { modPath, suggestedIndex, data }),

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { RefreshCw, Save, Plus, X, AlertCircle, Map, Trash2, FolderOpen, Search, Sliders, TrendingUp } from "@lucide/svelte";
+  import { RefreshCw, Save, Plus, X, AlertCircle, Map, Trash2, FolderOpen, Search, TrendingUp } from "@lucide/svelte";
   import { saveJsonFile, api, openFolderDialog } from "../lib/fileService";
   import { t, type Lang } from "../lib/i18n";
   import { onEditorSave } from "../lib/useSaveShortcut";
@@ -10,14 +10,13 @@
   interface Props { modPath: string; lang: Lang; }
   let { modPath, lang }: Props = $props();
 
-  let tab = $state<"questland" | "modifiers" | "progression">("questland");
+  let tab = $state<"questland" | "progression">("questland");
   let loading = $state(false);
   let error = $state("");
   let unsaved = $state(false);
   let saveStatus = $state("");
   let questlandConfigs = $state<{ path: string; data: any }[]>([]);
   let selectedQuestland = $state<number>(0);
-  let modifierFiles = $state<{ path: string; data: any }[]>([]);
   let progressionFiles = $state<{ path: string; data: any }[]>([]);
   let localizationData = $state<Record<string, Record<string, string>>>({});
 
@@ -27,13 +26,11 @@
       const { api } = await import("../lib/fileService");
       const result = await api.loadMiscConfigs(modPath);
       questlandConfigs = result.questlands.map(([path, data]: [string, any]) => ({ path, data }));
-      // Load modifiers + progression + localization
-      const [mods, pros, loc] = await Promise.all([
-        api.loadModifiers(modPath).catch(() => []),
+      // Load progression + localization
+      const [pros, loc] = await Promise.all([
         api.loadProgression(modPath).catch(() => []),
         api.loadLocalization(modPath).catch(() => []),
       ]);
-      modifierFiles = mods.map((r: any) => ({ path: r.path, data: r.data }));
       progressionFiles = pros.map((r: any) => ({ path: r.path, data: r.data }));
       const locMap: Record<string, Record<string, string>> = {};
       for (const l of loc) {
@@ -55,7 +52,6 @@
     saveStatus = "...";
     try {
       for (const ql of questlandConfigs) await saveJsonFile(ql.path, ql.data, false);
-      for (const mf of modifierFiles) await saveJsonFile(mf.path, mf.data, false);
       for (const pf of progressionFiles) await saveJsonFile(pf.path, pf.data, false);
       unsaved = false; saveStatus = lang === "ru" ? "Сохранено" : "Saved";
       setTimeout(() => saveStatus = "", 3000);
@@ -126,35 +122,6 @@
     markChanged();
   }
 
-  // Modifiers
-  function addModifier() {
-    if (modifierFiles.length === 0) modifierFiles.push({ path: "", data: { modifiers: [] } });
-    modifierFiles[0].data.modifiers.push({ key: "new-modifier", nameKey: "", weight: 1, multipliers: {} });
-    markChanged(); modifierFiles = [...modifierFiles];
-  }
-  function removeModifier(idx: number) { if (modifierFiles.length === 0) return; modifierFiles[0].data.modifiers.splice(idx, 1); markChanged(); modifierFiles = [...modifierFiles]; }
-  function addModMult(mIdx: number) {
-    const key = prompt("Multiplier key?");
-    if (!key) return;
-    modifierFiles[0].data.modifiers[mIdx].multipliers[key] = 1.0;
-    markChanged(); modifierFiles = [...modifierFiles];
-  }
-  function removeModMult(mIdx: number, key: string) {
-    delete modifierFiles[0].data.modifiers[mIdx].multipliers[key];
-    markChanged(); modifierFiles = [...modifierFiles];
-  }
-  function addModFlag(mIdx: number) {
-    const key = prompt("Flag key?");
-    if (!key) return;
-    if (!modifierFiles[0].data.modifiers[mIdx].flags) modifierFiles[0].data.modifiers[mIdx].flags = {};
-    modifierFiles[0].data.modifiers[mIdx].flags[key] = true;
-    markChanged(); modifierFiles = [...modifierFiles];
-  }
-  function removeModFlag(mIdx: number, key: string) {
-    if (modifierFiles[0].data.modifiers[mIdx].flags) delete modifierFiles[0].data.modifiers[mIdx].flags[key];
-    markChanged(); modifierFiles = [...modifierFiles];
-  }
-
   // Progression
   function addProgressionDef() {
     if (progressionFiles.length === 0) progressionFiles.push({ path: "", data: { definitions: [] } });
@@ -182,7 +149,6 @@
     <h2 class="text-sm font-semibold text-zinc-100">{lang === "ru" ? "Конфиги" : "Configs"}</h2>
     <div class="flex items-center gap-0.5 bg-zinc-900 border border-zinc-800 rounded-md p-0.5 ml-3">
       <button onclick={() => tab = "questland"} class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'questland' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Map size={12} />QuestLand</button>
-      <button onclick={() => tab = "modifiers"} class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'modifiers' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Sliders size={12} />{lang === "ru" ? "Модификаторы" : "Modifiers"}</button>
       <button onclick={() => tab = "progression"} class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'progression' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><TrendingUp size={12} />{lang === "ru" ? "Прогрессия" : "Progress"}</button>
     </div>
     <div class="ml-auto flex items-center gap-2">
@@ -289,56 +255,6 @@
           <p class="text-sm text-zinc-500">{lang === "ru" ? "Нет конфигов QuestLand. Создайте первый регион." : "No QuestLand configs. Create your first region."}</p>
         {/if}
       </div>
-
-    <!-- MODIFIERS -->
-    {:else if tab === "modifiers"}
-      {#if modifierFiles.length > 0}
-        <div class="max-w-4xl space-y-3">
-          <div class="flex items-center justify-between">
-            <h3 class="text-base font-semibold text-zinc-100 flex items-center gap-2"><Sliders size={18} class="text-purple-400" />{lang === "ru" ? "Модификаторы" : "Modifiers"}</h3>
-            <button onclick={addModifier} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {lang === "ru" ? "Добавить" : "Add"}</button>
-          </div>
-          {#each modifierFiles[0].data.modifiers || [] as mod, idx}
-            <div class="border border-zinc-800 rounded-lg p-4 space-y-3">
-              <div class="flex items-center justify-between">
-                <span class="font-mono text-sm text-purple-400 font-semibold">{mod.key}</span>
-                <button onclick={() => removeModifier(idx)} class="text-zinc-500 hover:text-red-400"><Trash2 size={13} /></button>
-              </div>
-              <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Key</span><input type="text" value={mod.key} onchange={(e) => { mod.key = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
-                <div class="flex flex-col gap-0.5"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Name Key</span><LangKeySelect value={mod.nameKey || ""} {lang} {localizationData} onchange={(v) => { mod.nameKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} /></div>
-                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Weight</span><input type="number" value={mod.weight || 1} onchange={(e) => { mod.weight = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs" /></div>
-              </div>
-              <div>
-                <div class="flex items-center justify-between mb-1"><span class="text-[10px] text-zinc-500 uppercase">Multipliers</span><button onclick={() => addModMult(idx)} class="text-[10px] text-emerald-400 hover:text-emerald-300">+ add</button></div>
-                <div class="flex flex-wrap gap-1.5">
-                  {#each Object.entries(mod.multipliers || {}) as [key, val]}
-                    <div class="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded px-2 py-1">
-                      <span class="text-[10px] text-zinc-400">{key}:</span>
-                      <input type="number" step="0.1" value={val as number} onchange={(e) => { mod.multipliers[key] = parseFloat((e.target as HTMLInputElement).value) || 0; markChanged(); modifierFiles = [...modifierFiles]; }} class="w-12 text-xs text-center bg-transparent border-none p-0" />
-                      <button onclick={() => removeModMult(idx, key)} class="text-zinc-600 hover:text-red-400"><X size={10} /></button>
-                    </div>
-                  {/each}
-                </div>
-              </div>
-              <div>
-                <div class="flex items-center justify-between mb-1"><span class="text-[10px] text-zinc-500 uppercase">Flags</span><button onclick={() => addModFlag(idx)} class="text-[10px] text-emerald-400 hover:text-emerald-300">+ add</button></div>
-                <div class="flex flex-wrap gap-1.5">
-                  {#each Object.entries(mod.flags || {}) as [key, val]}
-                    <div class="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded px-2 py-1">
-                      <span class="text-[10px] text-zinc-400">{key}:</span>
-                      <BoolToggle value={val as boolean} onchange={(v) => { mod.flags[key] = v; markChanged(); modifierFiles = [...modifierFiles]; }} />
-                      <button onclick={() => removeModFlag(idx, key)} class="text-zinc-600 hover:text-red-400"><X size={10} /></button>
-                    </div>
-                  {/each}
-                </div>
-              </div>
-            </div>
-          {/each}
-        </div>
-      {:else}
-        <div class="text-sm text-zinc-500 italic">{lang === "ru" ? "Файлы модификаторов не найдены" : "No modifier files found"}</div>
-      {/if}
 
     <!-- PROGRESSION -->
     {:else if tab === "progression"}

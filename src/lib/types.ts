@@ -494,7 +494,6 @@ export const ENTITY_CLASS_CODES = Object.keys(ENTITY_CLASSES);
 
 export const ENTITY_SHAPES: Record<string, { ru: string; en: string }> = {
   // Humanoids
-  "albase:entity/humanoid/trader": { ru: "Трейдер (albase)", en: "Trader (albase)" },
   "game:entity/humanoid/seraph-faceless": { ru: "Серафим безликий", en: "Seraph faceless" },
   "game:entity/humanoid/seraph-hairless": { ru: "Серафим (без волос)", en: "Seraph hairless" },
   "game:entity/humanoid/seraph": { ru: "Серафим", en: "Seraph" },
@@ -537,21 +536,11 @@ export const ENTITY_SHAPES: Record<string, { ru: string; en: string }> = {
   "survival:entity/lore/erel/erel-surface": { ru: "Эрел (обычный)", en: "Erel (surface)" },
   "survival:entity/lore/erel/erel-deep": { ru: "Эрел (глубинный)", en: "Erel (deep)" },
   "survival:entity/lore/supermech/supermech": { ru: "Супермех", en: "Supermech" },
-  // Albase custom
-  "albase:entity/lore/eidolon/guardian": { ru: "Эйдолон-страж (albase)", en: "Eidolon guardian (albase)" },
-  "albase:entity/lore/locust/locust-bronze": { ru: "Саранча бронзовая (albase)", en: "Locust bronze (albase)" },
-  "albase:entity/lore/locust/locust-corrupt-sawblade": { ru: "Саранча пильная (albase)", en: "Locust corrupt sawblade (albase)" },
 };
 
 export const ENTITY_SHAPE_CODES = Object.keys(ENTITY_SHAPES);
 
 export const ENTITY_TEXTURES: Record<string, { ru: string; en: string }> = {
-  "albase:entity/humanoid/traderclothes/set1": { ru: "Одежда трейдера 1 (albase)", en: "Trader clothes 1 (albase)" },
-  "albase:entity/humanoid/traderclothes/set2": { ru: "Одежда трейдера 2 (albase)", en: "Trader clothes 2 (albase)" },
-  "albase:entity/humanoid/traderclothes/set3": { ru: "Одежда трейдера 3 (albase)", en: "Trader clothes 3 (albase)" },
-  "albase:entity/humanoid/traderclothes/set4": { ru: "Одежда трейдера 4 (albase)", en: "Trader clothes 4 (albase)" },
-  "albase:entity/humanoid/traderclothes/set5": { ru: "Одежда трейдера 5 (albase)", en: "Trader clothes 5 (albase)" },
-  "albase:entity/humanoid/trader": { ru: "Базовая текстура трейдера (albase)", en: "Base trader texture (albase)" },
   "game:entity/humanoid/trader": { ru: "Ванильный трейдер", en: "Vanilla trader" },
   "game:entity/humanoid/traderclothes/set1": { ru: "Ванильная одежда 1", en: "Vanilla clothes 1" },
   "game:entity/humanoid/traderclothes/set2": { ru: "Ванильная одежда 2", en: "Vanilla clothes 2" },

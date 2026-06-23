@@ -7,6 +7,7 @@
   import QuestEditor from "./components/QuestEditor.svelte";
   import BossHuntEditor from "./components/BossHuntEditor.svelte";
   import RunesEditor from "./components/RunesEditor.svelte";
+  import SeasonPassEditor from "./components/SeasonPassEditor.svelte";
   import NpcEditor from "./components/NpcEditor.svelte";
   import LocalizationEditor from "./components/LocalizationEditor.svelte";
   import MiscConfigsEditor from "./components/MiscConfigsEditor.svelte";
@@ -30,7 +31,7 @@
   import { getLang, setLang, t, type Lang } from "./lib/i18n";
   import { canUndo, canRedo, undo, redo, subscribe as subscribeHistory } from "./lib/history";
 
-  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "npcs" | "localization" | "configs" | "patchnotes" | "raids" | "raid-stages" | "raid-puzzles" | "raid-validate" | "achievements" | "shops" | "world-events" | "display" | "settings" | "chaos-arena" | "runes";
+  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "npcs" | "localization" | "configs" | "patchnotes" | "raids" | "raid-stages" | "raid-puzzles" | "raid-validate" | "achievements" | "shops" | "world-events" | "display" | "settings" | "chaos-arena" | "runes" | "seasonpass";
   type AppModule = "quest" | "raid";
 
   let currentView = $state<View>("welcome");
@@ -388,6 +389,8 @@
       <BossHuntEditor {modPath} {lang} />
     {:else if currentView === "runes"}
       <RunesEditor {modPath} {lang} />
+    {:else if currentView === "seasonpass"}
+      <SeasonPassEditor {modPath} {lang} />
     {:else if currentView === "npcs"}
       <NpcEditor {modPath} {lang} />
     {:else if currentView === "localization"}
