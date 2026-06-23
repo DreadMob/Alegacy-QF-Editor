@@ -2,6 +2,7 @@
   import { RefreshCw, Save, Plus, X, AlertCircle, Trash2, Trophy, ChevronDown, ChevronRight } from "@lucide/svelte";
   import { saveJsonFile, api } from "../lib/fileService";
   import { t, type Lang } from "../lib/i18n";
+  import { onEditorSave } from "../lib/useSaveShortcut";
   import BoolToggle from "./BoolToggle.svelte";
   import LangKeySelect from "./LangKeySelect.svelte";
   import SealIconPreview from "./SealIconPreview.svelte";
@@ -52,21 +53,27 @@
   let error = $state("");
   let unsaved = $state(false);
   let saveStatus = $state("");
-  let tab = $state<"achievements" | "collections">("achievements");
+  let tab = $state<"achievements" | "collections" | "titles">("achievements");
   let selectedFile = $state(0);
   let expandedAch = $state<Set<number>>(new Set());
   let expandedCol = $state<Set<number>>(new Set());
+
+  let titleFiles = $state<{ path: string; data: any }[]>([]);
+  let selectedTitleFile = $state(0);
 
   async function load() {
     if (!modPath) return;
     loading = true; error = "";
     try {
-      const [result, loc] = await Promise.all([
+      const [result, loc, titles] = await Promise.all([
         api.loadAchievements(modPath),
         api.loadLocalization(modPath),
+        api.loadTitles(modPath),
       ]);
       files = result.map((r: any) => ({ path: r.path, data: r.data }));
+      titleFiles = titles.map((r: any) => ({ path: r.path, data: r.data }));
       if (files.length > 0 && selectedFile >= files.length) selectedFile = 0;
+      if (titleFiles.length > 0 && selectedTitleFile >= titleFiles.length) selectedTitleFile = 0;
       // Build localization map: Record<locale, Record<key, value>>
       const locMap: Record<string, Record<string, string>> = {};
       for (const l of loc) {
@@ -85,10 +92,38 @@
 
   function markChanged() { unsaved = true; }
 
+  function stripHtml(s: string): string {
+    return s.replace(/<[^>]*>/g, "").trim();
+  }
+
+  function resolveLangKey(key: string): string {
+    if (!key) return "";
+    const bareKey = key.includes(":") ? key.substring(key.indexOf(":") + 1) : key;
+    const locale = lang === "ru" ? "ru" : "en";
+    const locMap = localizationData[locale];
+    if (locMap) {
+      if (locMap[key]) return stripHtml(locMap[key]);
+      if (locMap[bareKey]) return stripHtml(locMap[bareKey]);
+    }
+    for (const loc of Object.values(localizationData)) {
+      if (loc[key]) return stripHtml(loc[key]);
+      if (loc[bareKey]) return stripHtml(loc[bareKey]);
+    }
+    return "";
+  }
+
+  function getAchievementTitle(achId: string): string {
+    const f = currentFile();
+    if (!f) return "";
+    const ach = (f.data.achievements || []).find((a: any) => a.id === achId);
+    return ach?.title || "";
+  }
+
   async function save() {
     saveStatus = "...";
     try {
       for (const f of files) await saveJsonFile(f.path, f.data, false);
+      for (const tf of titleFiles) await saveJsonFile(tf.path, tf.data, false);
       unsaved = false; saveStatus = lang === "ru" ? "Сохранено" : "Saved";
       setTimeout(() => saveStatus = "", 3000);
     } catch (e: any) { saveStatus = `Error: ${e?.message || e}`; }
@@ -147,7 +182,8 @@
       sortOrder: 1,
       rarity: 0,
       triggerEvent: "quest",
-      triggerCode: ""
+      triggerCode: "",
+      titleReward: ""
     });
     markChanged(); files = [...files];
   }
@@ -202,7 +238,51 @@
     markChanged(); files = [...files];
   }
 
+  // ─── Titles helpers ──────────────────────────────────────────────────────
+  let allTitleIds = $derived.by(() => {
+    const ids: string[] = [];
+    for (const tf of titleFiles) {
+      if (tf.data && typeof tf.data === "object") {
+        for (const key of Object.keys(tf.data)) ids.push(key);
+      }
+    }
+    return ids;
+  });
+
+  function currentTitleFile() { return titleFiles[selectedTitleFile]; }
+
+  function addTitle() {
+    const tf = currentTitleFile();
+    if (!tf) return;
+    const domain = tf.path.split(/[\\/]/).find((p: string) => p === "albase" || p === "alstory") || "albase";
+    const id = `${domain}:title-new-${Date.now() % 10000}`;
+    tf.data[id] = {
+      titleKey: id,
+      category: "achievements",
+      icon: "★",
+      sortOrder: 100,
+      unlockSource: "seal",
+      colorHex: "#f59e0b"
+    };
+    markChanged(); titleFiles = [...titleFiles];
+  }
+
+  function removeTitle(id: string) {
+    const tf = currentTitleFile();
+    if (!tf) return;
+    delete tf.data[id];
+    markChanged(); titleFiles = [...titleFiles];
+  }
+
+  function updateTitleField(id: string, field: string, value: any) {
+    const tf = currentTitleFile();
+    if (!tf || !tf.data[id]) return;
+    tf.data[id][field] = value;
+    markChanged(); titleFiles = [...titleFiles];
+  }
+
   $effect(() => { if (modPath) load(); });
+  $effect(() => onEditorSave(save));
 </script>
 
 <div class="h-full flex flex-col">
@@ -229,6 +309,7 @@
       <div class="flex items-center gap-0.5 bg-zinc-900 border-b border-zinc-800 px-6 py-1">
         <button onclick={() => tab = "achievements"} class="px-3 py-1 rounded text-xs font-medium transition-colors {tab === 'achievements' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{lang === "ru" ? "Достижения" : "Achievements"} ({(f.data.achievements || []).length})</button>
         <button onclick={() => tab = "collections"} class="px-3 py-1 rounded text-xs font-medium transition-colors {tab === 'collections' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{lang === "ru" ? "Коллекции" : "Collections"} ({(f.data.collections || []).length})</button>
+        <button onclick={() => tab = "titles"} class="px-3 py-1 rounded text-xs font-medium transition-colors {tab === 'titles' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{lang === "ru" ? "Титулы" : "Titles"} ({titleFiles.reduce((s: number, tf: any) => s + (tf.data ? Object.keys(tf.data).length : 0), 0)})</button>
       </div>
 
       <div class="flex-1 overflow-y-auto p-6">
@@ -243,7 +324,8 @@
                 <div class="flex items-center gap-2 px-4 py-2.5 bg-zinc-900/50 hover:bg-zinc-900 cursor-pointer transition-colors" onclick={() => toggleAch(idx)}>
                   {#if expandedAch.has(idx)}<ChevronDown size={13} class="text-zinc-500" />{:else}<ChevronRight size={13} class="text-zinc-500" />{/if}
                   <span class="text-lg">{ach.icon || "⭐"}</span>
-                  <span class="font-mono text-sm text-amber-400 font-semibold flex-1 truncate">{ach.id}</span>
+                  <span class="text-sm text-zinc-100 font-semibold flex-1 truncate">{resolveLangKey(ach.title) || ach.id}</span>
+                  <span class="text-[10px] font-mono text-zinc-500 truncate max-w-[200px]">{ach.id}</span>
                   {#if ach.rarity}
                     <span class="text-[10px] px-1.5 py-0.5 rounded {ach.rarity === 3 ? 'bg-orange-500/10 text-orange-400' : ach.rarity === 2 ? 'bg-purple-500/10 text-purple-400' : 'bg-blue-500/10 text-blue-400'}">{["", "R", "E", "L"][ach.rarity]}</span>
                   {/if}
@@ -317,13 +399,21 @@
                           <input type="number" value={ach.threshold} onchange={(e) => { ach.threshold = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" />
                         </div>
                       {/if}
+                      <div class="flex flex-col gap-0.5">
+                        <span class="text-[10px] text-zinc-500 uppercase font-semibold">Title Reward</span>
+                        <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Титул за выполнение" : "Title granted on completion"}</span>
+                        <select value={ach.titleReward || ""} onchange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) ach.titleReward = v; else delete ach.titleReward; markChanged(); }} class="w-full text-xs font-mono bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300">
+                          <option value="">— {lang === "ru" ? "нет" : "none"} —</option>
+                          {#each allTitleIds as tid}<option value={tid}>{tid}</option>{/each}
+                        </select>
+                      </div>
                     </div>
                   </div>
                 {/if}
               </div>
             {/each}
           </div>
-        {:else}
+        {:else if tab === "collections"}
           <div class="max-w-4xl space-y-3">
             <div class="flex items-center justify-between">
               <h3 class="text-base font-semibold text-zinc-100">{lang === "ru" ? "Коллекции" : "Collections"}</h3>
@@ -337,7 +427,8 @@
                 <div class="flex items-center gap-2 px-4 py-2.5 bg-zinc-900/50 hover:bg-zinc-900 cursor-pointer transition-colors" onclick={() => toggleCol(cIdx)}>
                   {#if expandedCol.has(cIdx)}<ChevronDown size={13} class="text-zinc-500" />{:else}<ChevronRight size={13} class="text-zinc-500" />{/if}
                   <span class="text-lg">{col.icon || "📜"}</span>
-                  <span class="font-mono text-sm text-purple-400 font-semibold flex-1 truncate">{col.id}</span>
+                  <span class="text-sm text-zinc-100 font-semibold flex-1 truncate">{resolveLangKey(col.title) || col.id}</span>
+                  <span class="text-[10px] font-mono text-zinc-500 truncate max-w-[200px]">{col.id}</span>
                   {#if col.isSeal}
                     <SealIconPreview sealIcon={col.sealIcon} size={28} />
                     <span class="text-[10px] bg-amber-500/10 text-amber-400 px-1.5 py-0.5 rounded border border-amber-500/20">Seal</span>
@@ -402,7 +493,10 @@
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[10px] text-zinc-500 uppercase font-semibold">Title Reward</span>
                         <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации награды-титула" : "Title reward lang key"}</span>
-                        <input type="text" value={col.titleReward || ""} onchange={(e) => { col.titleReward = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" />
+                        <select value={col.titleReward || ""} onchange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) col.titleReward = v; else delete col.titleReward; markChanged(); }} class="w-full text-xs font-mono bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300">
+                          <option value="">— {lang === "ru" ? "нет" : "none"} —</option>
+                          {#each allTitleIds as tid}<option value={tid}>{tid}</option>{/each}
+                        </select>
                       </div>
                       <div class="flex items-end pb-1">
                         <BoolToggle value={col.isSeal || false} onchange={(v) => { col.isSeal = v; markChanged(); files = [...files]; }} label="Is Seal" description={lang === "ru" ? "Является печатью" : "Is a seal collection"} />
@@ -417,9 +511,9 @@
                         {#each col.achievements || [] as achId, aIdx}
                           <div class="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5">
                             <select value={achId} onchange={(e) => { col.achievements[aIdx] = (e.target as HTMLSelectElement).value; markChanged(); }} class="flex-1 text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-zinc-300">
-                              <option value={achId}>{achId}</option>
+                              <option value={achId}>{resolveLangKey(getAchievementTitle(achId)) || achId}</option>
                               {#each allAchievementIds as id}
-                                {#if id !== achId}<option value={id}>{id}</option>{/if}
+                                {#if id !== achId}<option value={id}>{resolveLangKey(getAchievementTitle(id)) || id}</option>{/if}
                               {/each}
                             </select>
                             <button onclick={() => removeCollectionAchievement(cIdx, aIdx)} class="text-zinc-600 hover:text-red-400"><X size={11} /></button>
@@ -434,6 +528,84 @@
                 {/if}
               </div>
             {/each}
+          </div>
+        {:else if tab === "titles"}
+          <div class="max-w-4xl space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-base font-semibold text-zinc-100">{lang === "ru" ? "Титулы" : "Titles"}</h3>
+              <button onclick={addTitle} class="flex items-center gap-1 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {lang === "ru" ? "Добавить титул" : "Add Title"}</button>
+            </div>
+            {#if titleFiles.length > 1}
+              <div class="flex gap-1 mb-2">
+                {#each titleFiles as tf, ti}
+                  <button onclick={() => selectedTitleFile = ti} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {selectedTitleFile === ti ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{tf.path.split(/[\\/]/).pop()}</button>
+                {/each}
+              </div>
+            {/if}
+            {#if currentTitleFile() && currentTitleFile().data}
+              {@const ctf = currentTitleFile()}
+              {#each Object.keys(ctf.data) as titleId}
+                {@const title = ctf.data[titleId]}
+                <div class="border border-zinc-800 rounded-lg p-4 space-y-3 bg-zinc-950/50">
+                  <div class="flex items-center gap-2">
+                    <span class="text-lg">{title.icon || "★"}</span>
+                    <span class="text-sm text-zinc-100 font-semibold flex-1 truncate">{resolveLangKey(title.titleKey || titleId) || titleId}</span>
+                    <span class="text-[10px] font-mono text-zinc-500 truncate max-w-[200px]">{titleId}</span>
+                    {#if title.colorHex}<span class="w-4 h-4 rounded-full border border-zinc-700" style="background:{title.colorHex}"></span>{/if}
+                    <button onclick={() => removeTitle(titleId)} class="p-1 text-zinc-500 hover:text-red-400 hover:bg-red-500/10 rounded"><Trash2 size={12} /></button>
+                  </div>
+                  <div class="grid grid-cols-2 lg:grid-cols-3 gap-3">
+                    <div class="flex flex-col gap-0.5">
+                      <span class="text-[10px] text-zinc-500 uppercase font-semibold">ID</span>
+                      <input type="text" value={titleId} onchange={(e) => { const newId = (e.target as HTMLInputElement).value; if (newId && newId !== titleId) { ctf.data[newId] = ctf.data[titleId]; delete ctf.data[titleId]; markChanged(); titleFiles = [...titleFiles]; } }} class="w-full text-xs font-mono" />
+                    </div>
+                    <div class="flex flex-col gap-0.5">
+                      <span class="text-[10px] text-zinc-500 uppercase font-semibold">Title Key</span>
+                      <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации" : "Localization key"}</span>
+                      <LangKeySelect value={title.titleKey || titleId} {lang} {localizationData} onchange={(v) => updateTitleField(titleId, "titleKey", v)} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, title.titleKey || k).then(() => load()); }} />
+                    </div>
+                    <div class="flex flex-col gap-0.5">
+                      <span class="text-[10px] text-zinc-500 uppercase font-semibold">Description Key</span>
+                      <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации описания" : "Description key"}</span>
+                      <LangKeySelect value={title.descriptionKey || ""} {lang} {localizationData} onchange={(v) => updateTitleField(titleId, "descriptionKey", v)} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
+                    </div>
+                    <div class="flex flex-col gap-0.5">
+                      <span class="text-[10px] text-zinc-500 uppercase font-semibold">Category</span>
+                      <select value={title.category || "general"} onchange={(e) => updateTitleField(titleId, "category", (e.target as HTMLSelectElement).value)} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300">
+                        <option value="general">general</option>
+                        <option value="achievements">achievements</option>
+                        <option value="trials">trials</option>
+                        <option value="events">events</option>
+                      </select>
+                    </div>
+                    <div class="flex flex-col gap-0.5">
+                      <span class="text-[10px] text-zinc-500 uppercase font-semibold">Icon</span>
+                      <input type="text" value={title.icon || ""} onchange={(e) => updateTitleField(titleId, "icon", (e.target as HTMLInputElement).value)} class="w-full text-xs" />
+                    </div>
+                    <div class="flex flex-col gap-0.5">
+                      <span class="text-[10px] text-zinc-500 uppercase font-semibold">Sort Order</span>
+                      <input type="number" value={title.sortOrder || 100} onchange={(e) => updateTitleField(titleId, "sortOrder", parseInt((e.target as HTMLInputElement).value) || 100)} class="w-full text-xs" />
+                    </div>
+                    <div class="flex flex-col gap-0.5">
+                      <span class="text-[10px] text-zinc-500 uppercase font-semibold">Unlock Source</span>
+                      <input type="text" value={title.unlockSource || ""} onchange={(e) => updateTitleField(titleId, "unlockSource", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono" placeholder="seal / achievement:id" />
+                    </div>
+                    <div class="flex flex-col gap-0.5">
+                      <span class="text-[10px] text-zinc-500 uppercase font-semibold">Color (hex)</span>
+                      <div class="flex gap-2">
+                        <input type="text" value={title.colorHex || ""} onchange={(e) => updateTitleField(titleId, "colorHex", (e.target as HTMLInputElement).value)} class="flex-1 text-xs font-mono" placeholder="#f59e0b" />
+                        {#if title.colorHex}<span class="w-6 h-6 rounded border border-zinc-700 shrink-0" style="background:{title.colorHex}"></span>{/if}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              {/each}
+              {#if Object.keys(ctf.data).length === 0}
+                <div class="text-sm text-zinc-600 italic py-4 text-center">{lang === "ru" ? "Нет титулов — нажмите «Добавить титул»" : "No titles — click \"Add Title\""}</div>
+              {/if}
+            {:else}
+              <div class="text-sm text-zinc-600 italic py-4 text-center">{lang === "ru" ? "Файлы титулов не найдены" : "No title files found"}</div>
+            {/if}
           </div>
         {/if}
       </div>

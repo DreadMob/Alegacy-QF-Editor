@@ -1,19 +1,16 @@
 <script lang="ts">
   import "./app.css";
-  import { HardDrive, FolderOpen, Globe, Sun, Moon, Search, Undo2, Redo2, Save } from "@lucide/svelte";
+  import { HardDrive, Globe, Sun, Moon, Search, Undo2, Redo2, Save, Settings } from "@lucide/svelte";
   import Sidebar from "./components/Sidebar.svelte";
   import ItemEditor from "./components/ItemEditor.svelte";
   import BossEditor from "./components/BossEditor.svelte";
   import QuestEditor from "./components/QuestEditor.svelte";
   import BossHuntEditor from "./components/BossHuntEditor.svelte";
-  import QualityEditor from "./components/QualityEditor.svelte";
+  import RunesEditor from "./components/RunesEditor.svelte";
   import NpcEditor from "./components/NpcEditor.svelte";
-  import HollowTrialsEditor from "./components/HollowTrialsEditor.svelte";
-  import ReputationEditor from "./components/ReputationEditor.svelte";
   import LocalizationEditor from "./components/LocalizationEditor.svelte";
   import MiscConfigsEditor from "./components/MiscConfigsEditor.svelte";
   import PatchnotesEditor from "./components/PatchnotesEditor.svelte";
-  import JournalEditor from "./components/JournalEditor.svelte";
   import RaidEditor from "./components/RaidEditor.svelte";
   import RaidStagesEditor from "./components/RaidStagesEditor.svelte";
   import RaidPuzzlesEditor from "./components/RaidPuzzlesEditor.svelte";
@@ -21,8 +18,9 @@
   import AchievementsEditor from "./components/AchievementsEditor.svelte";
   import ShopsEditor from "./components/ShopsEditor.svelte";
   import WorldEventsEditor from "./components/WorldEventsEditor.svelte";
-  import ProgressionEditor from "./components/ProgressionEditor.svelte";
   import DisplayEditor from "./components/DisplayEditor.svelte";
+  import SettingsEditor from "./components/SettingsEditor.svelte";
+  import ChaosArenaEditor from "./components/ChaosArenaEditor.svelte";
   import CreatePackDialog from "./components/CreatePackDialog.svelte";
   import ConfirmDialog from "./components/ConfirmDialog.svelte";
   import CommandPalette from "./components/CommandPalette.svelte";
@@ -32,7 +30,7 @@
   import { getLang, setLang, t, type Lang } from "./lib/i18n";
   import { canUndo, canRedo, undo, redo, subscribe as subscribeHistory } from "./lib/history";
 
-  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "quality" | "npcs" | "trials" | "reputation" | "localization" | "journal" | "configs" | "patchnotes" | "raids" | "raid-stages" | "raid-puzzles" | "raid-validate" | "achievements" | "shops" | "world-events" | "progression" | "display";
+  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "npcs" | "localization" | "configs" | "patchnotes" | "raids" | "raid-stages" | "raid-puzzles" | "raid-validate" | "achievements" | "shops" | "world-events" | "display" | "settings" | "chaos-arena" | "runes";
   type AppModule = "quest" | "raid";
 
   let currentView = $state<View>("welcome");
@@ -261,13 +259,17 @@
     localStorage.setItem("alegacy-active-pack", pack);
   }
 
-  async function handleCreatePack(name: string, domain: string) {
+  async function handleCreatePack(name: string, domain: string, withTemplate: boolean = false, npcCode: string = "", npcName: string = "", questId: string = "", questTitle: string = "") {
     if (!questsRoot) {
       folderError = lang === "ru" ? "Сначала выберите папку" : "Select a folder first";
       return;
     }
     try {
-      await api.createQuestPack(questsRoot, name, domain);
+      if (withTemplate) {
+        await api.createTemplateQuestPack(questsRoot, name, domain, npcCode, npcName, questId, questTitle);
+      } else {
+        await api.createQuestPack(questsRoot, name, domain);
+      }
       // Refresh packs list
       const packs = await api.loadQuestPacks(questsRoot);
       const nextPaths: Record<string, string> = {};
@@ -362,9 +364,9 @@
         <Globe size={13} />
         {lang.toUpperCase()}
       </button>
-      <button onclick={selectFolder} class="flex items-center gap-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 hover:text-zinc-100 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
-        <FolderOpen size={14} />
-        {modPath ? t("app.changeFolder", lang) : t("app.selectFolder", lang)}
+      <button onclick={() => onNavigate("settings")} class="flex items-center gap-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 hover:text-zinc-100 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
+        <Settings size={14} />
+        {lang === "ru" ? "Настройки" : "Settings"}
       </button>
     </div>
   </header>
@@ -384,20 +386,18 @@
       <QuestEditor {modPath} {lang} initialFilter={searchFilter} />
     {:else if currentView === "bosshunt"}
       <BossHuntEditor {modPath} {lang} />
-    {:else if currentView === "quality"}
-      <QualityEditor {modPath} {lang} />
+    {:else if currentView === "runes"}
+      <RunesEditor {modPath} {lang} />
     {:else if currentView === "npcs"}
       <NpcEditor {modPath} {lang} />
-    {:else if currentView === "trials"}
-      <HollowTrialsEditor {modPath} {lang} />
-    {:else if currentView === "reputation"}
-      <ReputationEditor {modPath} {lang} />
     {:else if currentView === "localization"}
       <LocalizationEditor modPath={activeModPath} {lang} />
-    {:else if currentView === "journal"}
-      <JournalEditor {modPath} {lang} />
     {:else if currentView === "configs"}
       <MiscConfigsEditor {modPath} {lang} />
+    {:else if currentView === "settings"}
+      <SettingsEditor {lang} onSelectFolder={selectFolder} />
+    {:else if currentView === "chaos-arena"}
+      <ChaosArenaEditor {lang} />
     {:else if currentView === "patchnotes"}
       <PatchnotesEditor modPath={activeModPath} {lang} />
     {:else if currentView === "raids"}
@@ -414,8 +414,6 @@
       <ShopsEditor modPath={activeModPath} {lang} />
     {:else if currentView === "world-events"}
       <WorldEventsEditor modPath={activeModPath} {lang} />
-    {:else if currentView === "progression"}
-      <ProgressionEditor modPath={activeModPath} {lang} />
     {:else if currentView === "display"}
       <DisplayEditor modPath={activeModPath} {lang} />
     {/if}

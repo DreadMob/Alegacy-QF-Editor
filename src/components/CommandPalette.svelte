@@ -3,7 +3,7 @@
   import { api } from "../lib/fileService";
   import { type Lang } from "../lib/i18n";
 
-  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "quality" | "npcs" | "trials" | "reputation" | "localization" | "configs" | "patchnotes" | "achievements" | "shops" | "world-events" | "progression" | "display";
+  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "npcs" | "localization" | "configs" | "patchnotes" | "achievements" | "shops" | "world-events" | "display" | "settings" | "chaos-arena";
 
   interface Props {
     open: boolean;
@@ -46,13 +46,12 @@
     const entities: SearchResult[] = [];
 
     try {
-      const [items, bosses, quests, bossHunts, npcs, trials] = await Promise.all([
+      const [items, bosses, quests, bossHunts, npcs] = await Promise.all([
         api.loadItems(modPath).catch(() => []),
         api.loadBosses(modPath).catch(() => []),
         api.loadQuests(modPath).catch(() => []),
         api.loadBossHunts(modPath).catch(() => []),
         api.loadNpcs(modPath).catch(() => []),
-        api.loadHollowTrials(modPath).catch(() => []),
       ]);
 
       for (const i of items) {
@@ -74,10 +73,6 @@
       for (const n of npcs) {
         const code = n.code || "";
         entities.push({ id: code, label: code, type: "npc", view: "npcs" });
-      }
-      for (const t of trials) {
-        const key = t.data?.trialKey || "";
-        entities.push({ id: key, label: key, type: "trial", view: "trials" });
       }
     } catch {}
 

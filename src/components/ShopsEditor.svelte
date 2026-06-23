@@ -1,8 +1,11 @@
 <script lang="ts">
-  import { RefreshCw, Save, Plus, X, AlertCircle, Trash2, Store, ChevronDown, ChevronRight, Package, Boxes } from "@lucide/svelte";
+  import { RefreshCw, Save, Plus, X, AlertCircle, Trash2, Store, ChevronDown, ChevronRight, Package, Boxes, Shuffle, Ticket, HelpCircle, Gift } from "@lucide/svelte";
   import { saveJsonFile, api } from "../lib/fileService";
   import { t, type Lang } from "../lib/i18n";
+  import { onEditorSave } from "../lib/useSaveShortcut";
   import LangKeySelect from "./LangKeySelect.svelte";
+  import ItemPicker from "./ItemPicker.svelte";
+  import BoolToggle from "./BoolToggle.svelte";
 
   interface Props { modPath: string; lang: Lang; }
   let { modPath, lang }: Props = $props();
@@ -14,10 +17,17 @@
   let error = $state("");
   let unsaved = $state(false);
   let saveStatus = $state("");
-  let tab = $state<"shops" | "private">("shops");
+  let tab = $state<"shops" | "private" | "reroll" | "promo" | "quiz">("shops");
   let selectedShop = $state(0);
   let expandedShops = $state<Set<number>>(new Set([0]));
   let expandedItems = $state<Set<string>>(new Set());
+  let selectedPromo = $state<number>(-1);
+
+  let rerollConfig = $state<any>(null);
+  let rerollPath = $state("");
+  let promoConfig = $state<any>(null);
+  let promoPath = $state("");
+  let quizConfigs = $state<{ path: string; data: any }[]>([]);
 
   function toggleShop(idx: number) {
     const s = new Set(expandedShops);
@@ -46,9 +56,14 @@
     if (!modPath) return;
     loading = true; error = "";
     try {
-      const [s, p, loc] = await Promise.all([api.loadShops(modPath), api.loadPrivateShops(modPath), api.loadLocalization(modPath)]);
+      const [s, p, loc, misc] = await Promise.all([api.loadShops(modPath), api.loadPrivateShops(modPath), api.loadLocalization(modPath), api.loadMiscConfigs(modPath).catch(() => null)]);
       shopFiles = s.map((r: any) => ({ path: r.path, data: r.data }));
       privateFiles = p.map((r: any) => ({ path: r.path, data: r.data }));
+      if (misc) {
+        if (misc.reroll) { rerollConfig = misc.reroll[1]; rerollPath = misc.reroll[0]; }
+        if (misc.promo) { promoConfig = misc.promo[1]; promoPath = misc.promo[0]; }
+        quizConfigs = misc.quizzes.map(([path, data]: [string, any]) => ({ path, data }));
+      }
       const locMap: Record<string, Record<string, string>> = {};
       for (const l of loc) {
         if (!locMap[l.locale]) locMap[l.locale] = {};
@@ -70,14 +85,17 @@
     try {
       for (const f of shopFiles) await saveJsonFile(f.path, f.data, false);
       for (const f of privateFiles) await saveJsonFile(f.path, f.data, false);
+      if (rerollConfig && rerollPath) await saveJsonFile(rerollPath, rerollConfig, false);
+      if (promoConfig && promoPath) await saveJsonFile(promoPath, promoConfig, false);
+      for (const q of quizConfigs) await saveJsonFile(q.path, q.data, false);
       unsaved = false; saveStatus = lang === "ru" ? "Сохранено" : "Saved";
       setTimeout(() => saveStatus = "", 3000);
     } catch (e: any) { saveStatus = `Error: ${e?.message || e}`; }
   }
 
   function currentShops() {
-    if (tab === "shops") return shopFiles;
-    return privateFiles;
+    if (tab === "private") return privateFiles;
+    return shopFiles;
   }
 
   function currentFile() { return currentShops()[selectedShop]; }
@@ -146,17 +164,33 @@
     markChanged(); shopFiles = [...shopFiles]; privateFiles = [...privateFiles];
   }
 
+  // Reroll helpers
+  function addRerollGroup() { if (!rerollConfig) return; rerollConfig.rerollGroups.push({ id: "new-group", name: "New", itemsRequired: 2, rewardItems: [] }); markChanged(); rerollConfig = { ...rerollConfig }; }
+  function removeRerollGroup(idx: number) { if (!rerollConfig) return; rerollConfig.rerollGroups.splice(idx, 1); markChanged(); rerollConfig = { ...rerollConfig }; }
+  function addRerollReward(groupIdx: number) { rerollConfig.rerollGroups[groupIdx].rewardItems.push("game:item-code"); markChanged(); rerollConfig = { ...rerollConfig }; }
+  function removeRerollReward(groupIdx: number, rewardIdx: number) { rerollConfig.rerollGroups[groupIdx].rewardItems.splice(rewardIdx, 1); markChanged(); rerollConfig = { ...rerollConfig }; }
+
+  // Promo helpers
+  function addPromoCode() { if (!promoConfig) return; promoConfig.codes.push({ code: "NEW_CODE", type: "personal", rewards: [], message: "", enabled: true }); markChanged(); promoConfig = { ...promoConfig }; selectedPromo = promoConfig.codes.length - 1; }
+  function removePromoCode(idx: number) { if (!promoConfig) return; promoConfig.codes.splice(idx, 1); markChanged(); promoConfig = { ...promoConfig }; if (selectedPromo >= promoConfig.codes.length) selectedPromo = promoConfig.codes.length - 1; }
+  function addPromoReward(codeIdx: number) { promoConfig.codes[codeIdx].rewards.push({ type: "item", itemCode: "game:item", amount: 1 }); markChanged(); promoConfig = { ...promoConfig }; }
+  function removePromoReward(codeIdx: number, rewardIdx: number) { promoConfig.codes[codeIdx].rewards.splice(rewardIdx, 1); markChanged(); promoConfig = { ...promoConfig }; }
+
   $effect(() => { if (modPath) load(); });
+  $effect(() => onEditorSave(save));
 </script>
 
 <div class="h-full flex flex-col">
   <div class="flex items-center gap-3 px-6 py-3 border-b border-zinc-800 bg-zinc-950">
-    <h2 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><Store size={16} class="text-emerald-400" />{lang === "ru" ? "Магазины" : "Shops"}</h2>
+    <h2 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><Store size={16} class="text-emerald-400" />{lang === "ru" ? "Магазины и Системы" : "Shops & Systems"}</h2>
     <div class="flex items-center gap-0.5 bg-zinc-900 border border-zinc-800 rounded-md p-0.5 ml-3">
       <button onclick={() => { tab = "shops"; selectedShop = 0; }} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'shops' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{lang === "ru" ? "Магазины" : "Shops"}</button>
       <button onclick={() => { tab = "private"; selectedShop = 0; }} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'private' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{lang === "ru" ? "Приватные" : "Private"}</button>
+      <button onclick={() => { tab = "reroll"; }} class="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'reroll' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Shuffle size={12} />Reroll</button>
+      <button onclick={() => { tab = "promo"; }} class="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'promo' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Ticket size={12} />Promo</button>
+      <button onclick={() => { tab = "quiz"; }} class="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'quiz' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><HelpCircle size={12} />Quiz</button>
     </div>
-    {#if currentShops().length > 1}
+    {#if (tab === "shops" || tab === "private") && currentShops().length > 1}
       <div class="flex gap-1 ml-2">
         {#each currentShops() as f, i}
           <button onclick={() => selectedShop = i} class="px-2 py-1 rounded text-xs font-medium transition-colors {selectedShop === i ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{f.path.split(/[\\/]/).pop()}</button>
@@ -254,7 +288,7 @@
                                 <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
                                   <div class="flex flex-col gap-0.5">
                                     <span class="text-[9px] text-zinc-500 uppercase font-semibold">Item Code</span>
-                                    <input type="text" value={item.itemCode} onchange={(e) => { item.itemCode = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" />
+                                    <ItemPicker value={item.itemCode} {modPath} {lang} onchange={(v) => { item.itemCode = v; markChanged(); }} className="w-full text-xs font-mono" />
                                   </div>
                                   <div class="flex flex-col gap-0.5">
                                     <span class="text-[9px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Название" : "Name"}</span>
@@ -367,7 +401,7 @@
                   </div>
                   <div class="flex flex-col gap-0.5">
                     <span class="text-[10px] text-zinc-500 uppercase font-semibold">Currency</span>
-                    <input type="text" value={pf.data.currencyItemCode || ""} onchange={(e) => { pf.data.currencyItemCode = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" />
+                    <ItemPicker value={pf.data.currencyItemCode || ""} {modPath} {lang} onchange={(v) => { pf.data.currencyItemCode = v; markChanged(); }} className="w-full text-xs font-mono" />
                   </div>
                   <div class="flex flex-col gap-0.5">
                     <span class="text-[10px] text-zinc-500 uppercase font-semibold">Survey Attribute</span>
@@ -454,6 +488,162 @@
         </div>
       </div>
     {/if}
+  {:else if tab === "reroll" && rerollConfig}
+    <div class="flex-1 overflow-y-auto p-6">
+      <div class="max-w-3xl space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-semibold text-zinc-100 flex items-center gap-2"><Shuffle size={18} class="text-amber-400" />Reroll Groups ({rerollConfig.rerollGroups.length})</h3>
+          <button onclick={addRerollGroup} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> Add</button>
+        </div>
+        {#each rerollConfig.rerollGroups as group, gIdx}
+          <div class="border border-zinc-800 rounded-lg p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-sm text-zinc-200">{group.id}</span>
+              <button onclick={() => removeRerollGroup(gIdx)} class="text-zinc-500 hover:text-red-400"><Trash2 size={13} /></button>
+            </div>
+            <div class="grid grid-cols-3 gap-3">
+              <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">ID</span><input type="text" value={group.id} onchange={(e) => { group.id = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Name</span><input type="text" value={group.name} onchange={(e) => { group.name = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Items Required</span><input type="number" value={group.itemsRequired} onchange={(e) => { group.itemsRequired = parseInt((e.target as HTMLInputElement).value) || 2; markChanged(); }} class="w-full text-xs" /></div>
+            </div>
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="text-[10px] text-zinc-500 uppercase">Reward Items ({(group.rewardItems||[]).length})</span>
+                <button onclick={() => addRerollReward(gIdx)} class="text-[10px] text-emerald-400 hover:text-emerald-300">+ add</button>
+              </div>
+              <div class="space-y-1">
+                {#each group.rewardItems || [] as item, rIdx}
+                  <div class="flex items-center gap-2">
+                    <ItemPicker value={item} {modPath} {lang} onchange={(v) => { group.rewardItems[rIdx] = v; markChanged(); }} className="flex-1 text-xs font-mono" />
+                    <button onclick={() => removeRerollReward(gIdx, rIdx)} class="text-zinc-600 hover:text-red-400"><X size={12} /></button>
+                  </div>
+                {/each}
+              </div>
+            </div>
+          </div>
+        {/each}
+      </div>
+    </div>
+  {:else if tab === "promo" && promoConfig}
+    <div class="flex-1 overflow-y-auto p-6">
+      <div class="max-w-4xl">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-base font-semibold text-zinc-100 flex items-center gap-2"><Ticket size={18} class="text-purple-400" />Promo Codes ({promoConfig.codes.length})</h3>
+          <button onclick={addPromoCode} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> Add</button>
+        </div>
+        <div class="flex gap-4">
+          <div class="w-56 space-y-1 shrink-0">
+            {#each promoConfig.codes as code, idx}
+              <button onclick={() => selectedPromo = idx} class="w-full text-left px-3 py-2 rounded-md text-xs transition-colors {selectedPromo === idx ? 'bg-purple-500/10 text-purple-400 border border-purple-500/30' : 'text-zinc-400 hover:bg-zinc-900 border border-transparent'} {!code.enabled ? 'opacity-40' : ''}">
+                <div class="font-mono font-semibold truncate">{code.code}</div>
+                <div class="text-[10px] text-zinc-600 mt-0.5">{code.type} · {(code.rewards||[]).length} rewards</div>
+              </button>
+            {/each}
+          </div>
+          {#if selectedPromo >= 0 && selectedPromo < promoConfig.codes.length}
+            {@const code = promoConfig.codes[selectedPromo]}
+            <div class="flex-1 border border-zinc-800 rounded-lg p-4 space-y-4">
+              <div class="flex items-center justify-between">
+                <span class="font-mono text-lg text-purple-400 font-bold">{code.code}</span>
+                <button onclick={() => removePromoCode(selectedPromo)} class="text-zinc-500 hover:text-red-400 text-xs flex items-center gap-1"><Trash2 size={12} /> Delete</button>
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Code</span><input type="text" value={code.code} onchange={(e) => { code.code = (e.target as HTMLInputElement).value; markChanged(); promoConfig = {...promoConfig}; }} class="w-full text-xs font-mono" /></div>
+                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Type</span><select value={code.type} onchange={(e) => { code.type = (e.target as HTMLSelectElement).value; markChanged(); }} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="personal">personal</option><option value="single">single</option><option value="multi">multi</option><option value="unlimited">unlimited</option></select></div>
+                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Message</span><input type="text" value={code.message || ""} onchange={(e) => { code.message = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs" placeholder="Message shown to player" /></div>
+                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Enabled</span><select value={code.enabled ? "true" : "false"} onchange={(e) => { code.enabled = (e.target as HTMLSelectElement).value === "true"; markChanged(); promoConfig = {...promoConfig}; }} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">Yes</option><option value="false">No</option></select></div>
+              </div>
+              <div>
+                <div class="flex items-center justify-between mb-2">
+                  <span class="text-sm font-semibold text-zinc-200 flex items-center gap-2"><Gift size={14} class="text-emerald-400" /> Rewards ({(code.rewards||[]).length})</span>
+                  <button onclick={() => addPromoReward(selectedPromo)} class="text-[10px] text-emerald-400 hover:text-emerald-300 flex items-center gap-1"><Plus size={11} /> Add reward</button>
+                </div>
+                <div class="space-y-2">
+                  {#each code.rewards || [] as reward, rIdx}
+                    <div class="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded-md px-3 py-2">
+                      <select value={reward.type || "item"} onchange={(e) => { reward.type = (e.target as HTMLSelectElement).value; markChanged(); }} class="text-xs bg-zinc-800 border border-zinc-700 rounded px-1.5 py-0.5 text-zinc-300 w-24">
+                        <option value="item">Item</option>
+                        <option value="actionItem">Action Item</option>
+                        <option value="quest">Quest</option>
+                        <option value="reputation">Reputation</option>
+                      </select>
+                      {#if reward.type === "actionItem"}
+                        <input type="text" value={reward.itemId || ""} onchange={(e) => { reward.itemId = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs font-mono" placeholder="action item id" />
+                        <input type="number" value={reward.amount || 1} onchange={(e) => { reward.amount = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-14 text-xs text-center" />
+                      {:else if reward.type === "quest"}
+                        <input type="text" value={reward.questId || ""} onchange={(e) => { reward.questId = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs font-mono" placeholder="quest id" />
+                      {:else if reward.type === "reputation"}
+                        <input type="text" value={reward.reputationId || ""} onchange={(e) => { reward.reputationId = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs font-mono" placeholder="reputation id" />
+                        <input type="number" value={reward.reputationAmount || 0} onchange={(e) => { reward.reputationAmount = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-14 text-xs text-center" />
+                      {:else}
+                        <ItemPicker value={reward.itemCode || reward.itemId || ""} {modPath} {lang} onchange={(v) => { reward.itemCode = v; markChanged(); }} className="flex-1 text-xs font-mono" />
+                        <span class="text-[10px] text-zinc-600">x</span>
+                        <input type="number" value={reward.amount || 1} onchange={(e) => { reward.amount = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-14 text-xs text-center" />
+                      {/if}
+                      <button onclick={() => removePromoReward(selectedPromo, rIdx)} class="text-zinc-600 hover:text-red-400"><X size={12} /></button>
+                    </div>
+                  {/each}
+                  {#if (code.rewards||[]).length === 0}
+                    <div class="text-xs text-zinc-600 italic py-2">{lang === "ru" ? "Нет наград. Нажмите + чтобы добавить." : "No rewards. Click + to add."}</div>
+                  {/if}
+                </div>
+              </div>
+            </div>
+          {:else}
+            <div class="flex-1 flex items-center justify-center text-zinc-600 text-sm">{lang === "ru" ? "Выберите промокод слева" : "Select a promo code"}</div>
+          {/if}
+        </div>
+      </div>
+    </div>
+  {:else if tab === "quiz" && quizConfigs.length > 0}
+    <div class="flex-1 overflow-y-auto p-6">
+      <div class="max-w-3xl space-y-4">
+        <h3 class="text-base font-semibold text-zinc-100 flex items-center gap-2"><HelpCircle size={18} class="text-blue-400" />Quizzes ({quizConfigs.length})</h3>
+        {#each quizConfigs as quiz, qIdx}
+          <div class="border border-zinc-800 rounded-lg p-4 space-y-4">
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-sm text-blue-400 font-semibold">{quiz.data.id}</span>
+              <span class="text-[10px] text-zinc-600">{quiz.path.split(/[\\/]/).pop()}</span>
+            </div>
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">ID</span><input type="text" value={quiz.data.id} onchange={(e) => { quiz.data.id = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Questions</span><input type="number" value={quiz.data.questionCount} onchange={(e) => { quiz.data.questionCount = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Needed Correct</span><input type="number" value={quiz.data.neededCorrect} onchange={(e) => { quiz.data.neededCorrect = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Score Attribute</span><input type="text" value={quiz.data.scoreAttributeKey || ""} onchange={(e) => { quiz.data.scoreAttributeKey = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" placeholder="domain:key" /></div>
+            </div>
+            <div>
+              <span class="text-[10px] text-zinc-500 uppercase block mb-1.5">{lang === "ru" ? "Правильные ответы (по вопросам)" : "Correct Answers (per question)"}</span>
+              <div class="flex flex-wrap gap-1.5">
+                {#each quiz.data.correctOptions || [] as opt, oIdx}
+                  <div class="flex items-center gap-1 bg-blue-500/10 border border-blue-500/30 rounded px-2 py-1">
+                    <span class="text-[10px] text-zinc-500">Q{oIdx + 1}:</span>
+                    <input type="number" value={opt} onchange={(e) => { quiz.data.correctOptions[oIdx] = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-8 text-xs text-center bg-transparent border-none p-0 text-blue-400 font-semibold focus:ring-0" />
+                    <button onclick={() => { quiz.data.correctOptions.splice(oIdx, 1); markChanged(); quizConfigs = [...quizConfigs]; }} class="text-zinc-600 hover:text-red-400"><X size={10} /></button>
+                  </div>
+                {/each}
+                <button onclick={() => { if (!quiz.data.correctOptions) quiz.data.correctOptions = []; quiz.data.correctOptions.push(1); markChanged(); quizConfigs = [...quizConfigs]; }} class="text-[10px] text-emerald-400 border border-dashed border-emerald-500/30 rounded px-2 py-1 hover:bg-emerald-500/10">+ Q{(quiz.data.correctOptions||[]).length + 1}</button>
+              </div>
+            </div>
+            <div>
+              <span class="text-[10px] text-zinc-500 uppercase block mb-1.5">{lang === "ru" ? "Пороги результатов (очки)" : "Result Thresholds (score)"}</span>
+              <div class="flex flex-wrap gap-1.5">
+                {#each quiz.data.resultBodyScoreThresholds || [] as thr, tIdx}
+                  <div class="flex items-center gap-1 bg-amber-500/10 border border-amber-500/30 rounded px-2 py-1">
+                    <span class="text-[10px] text-zinc-500">{lang === "ru" ? "Ур" : "Lv"}{tIdx + 1}:</span>
+                    <input type="number" value={thr} onchange={(e) => { quiz.data.resultBodyScoreThresholds[tIdx] = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-10 text-xs text-center bg-transparent border-none p-0 text-amber-400 font-semibold focus:ring-0" />
+                    <button onclick={() => { quiz.data.resultBodyScoreThresholds.splice(tIdx, 1); markChanged(); quizConfigs = [...quizConfigs]; }} class="text-zinc-600 hover:text-red-400"><X size={10} /></button>
+                  </div>
+                {/each}
+                <button onclick={() => { if (!quiz.data.resultBodyScoreThresholds) quiz.data.resultBodyScoreThresholds = []; const last = quiz.data.resultBodyScoreThresholds[quiz.data.resultBodyScoreThresholds.length - 1] || 0; quiz.data.resultBodyScoreThresholds.push(last + 3); markChanged(); quizConfigs = [...quizConfigs]; }} class="text-[10px] text-emerald-400 border border-dashed border-emerald-500/30 rounded px-2 py-1 hover:bg-emerald-500/10">+ threshold</button>
+              </div>
+              <div class="text-[10px] text-zinc-600 mt-1">{lang === "ru" ? "Игрок получает уровень результата если набрал >= порога очков" : "Player gets result level if score >= threshold"}</div>
+            </div>
+          </div>
+        {/each}
+      </div>
+    </div>
+  {:else if tab === "reroll" || tab === "promo" || tab === "quiz"}
+    <div class="flex-1 flex items-center justify-center text-sm text-zinc-500 italic">{lang === "ru" ? "Конфиг не найден" : "Config not found"}</div>
   {:else}
     <div class="flex-1 flex items-center justify-center text-sm text-zinc-500 italic">{lang === "ru" ? "Файлы магазинов не найдены" : "No shop files found"}</div>
   {/if}

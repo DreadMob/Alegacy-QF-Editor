@@ -2,6 +2,7 @@
   import { RefreshCw, Save, Plus, X, AlertCircle, Flame, Trash2, Shield } from "@lucide/svelte";
   import { saveJsonFile } from "../lib/fileService";
   import { t, type Lang } from "../lib/i18n";
+  import { onEditorSave } from "../lib/useSaveShortcut";
 
   interface Props { modPath: string; lang: Lang; }
   let { modPath, lang }: Props = $props();
@@ -62,6 +63,7 @@
   }
 
   $effect(() => { if (modPath) load(); });
+  $effect(() => onEditorSave(save));
 </script>
 
 <div class="h-full flex flex-col">

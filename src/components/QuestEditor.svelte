@@ -3,9 +3,11 @@
   import { loadQuestConfigs, saveJsonFile, api } from "../lib/fileService";
   import { createQuestTemplate, type QuestTemplateType } from "../lib/templates";
   import { t, type Lang } from "../lib/i18n";
+  import { onEditorSave } from "../lib/useSaveShortcut";
   import { QUEST_OBJECTIVES, QUEST_OBJECTIVE_CODES, QUEST_ACTIONS, QUEST_ACTION_CODES } from "../lib/types";
   import LangKeyInput from "./LangKeyInput.svelte";
   import AutocompleteInput from "./AutocompleteInput.svelte";
+  import ItemPicker from "./ItemPicker.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import QuestGraph from "./QuestGraph.svelte";
 
@@ -99,7 +101,20 @@
       if (quests.length === 0) error = t("quests.notFound", lang);
     } catch (e: any) { error = `${e?.message || e}`; }
     loading = false;
+    // Restore last selected quest
+    const savedId = localStorage.getItem("alegacy-quest-selected");
+    if (savedId) {
+      const idx = quests.findIndex(q => q.data.id === savedId);
+      if (idx >= 0) selectedQuest = idx;
+    }
   }
+
+  // Persist selected quest
+  $effect(() => {
+    if (selectedQuest >= 0 && quests[selectedQuest]) {
+      localStorage.setItem("alegacy-quest-selected", quests[selectedQuest].data.id);
+    }
+  });
 
   function updateMeta(field: string, value: string) {
     if (!currentQuest) return;
@@ -222,6 +237,21 @@
     } catch (e: any) { console.error("Failed to create lang key:", e); }
   }
 
+  // Get translated quest title for sidebar display
+  function getQuestTitle(questId: string): string {
+    const bareKey = questId.includes(":") ? questId.split(":").slice(1).join(":") : questId;
+    const fullPrefix = questId.includes(":") ? questId : "";
+    const keysToTry = [
+      bareKey + "-title", bareKey + "-name", bareKey,
+      fullPrefix + "-title", fullPrefix + "-name", fullPrefix,
+    ].filter(Boolean);
+    for (const k of keysToTry) {
+      const translated = localizationData[lang]?.[k] || localizationData["ru"]?.[k] || localizationData["en"]?.[k];
+      if (translated) return translated;
+    }
+    return "";
+  }
+
   // Create new quest
   async function createQuest() {
     createError = "";
@@ -258,13 +288,14 @@
   }
 
   $effect(() => { if (modPath) loadQuests(); });
+  $effect(() => onEditorSave(saveCurrentQuest));
 </script>
 
 {#snippet actionNode(action: {id: string; args: string[]}, onRemove: () => void, color: string)}
   <div class="bg-zinc-950 border border-zinc-800 rounded-md p-2.5">
     <div class="flex items-center gap-2 mb-1.5">
       <span class="font-mono text-xs font-semibold" style="color: {color}">{action.id}</span>
-      <span class="text-[10px] text-zinc-500 truncate flex-1">{QUEST_ACTIONS[action.id] || ""}</span>
+      <span class="text-[10px] text-zinc-500 truncate flex-1">{QUEST_ACTIONS[action.id]?.[lang] || QUEST_ACTIONS[action.id]?.["en"] || ""}</span>
       <button onclick={onRemove} class="p-0.5 text-zinc-600 hover:text-red-400 rounded"><X size={11} /></button>
     </div>
     <div class="flex flex-wrap gap-1 items-center">
@@ -281,7 +312,7 @@
     <div class="flex items-center gap-2 mb-1.5">
       <span class="text-sm">{getObjIcon(obj.id)}</span>
       <span class="font-mono text-xs text-blue-400 font-semibold">{obj.id}</span>
-      <span class="text-[10px] text-zinc-500 truncate flex-1">{QUEST_OBJECTIVES[obj.id] || ""}</span>
+      <span class="text-[10px] text-zinc-500 truncate flex-1">{QUEST_OBJECTIVES[obj.id]?.[lang] || QUEST_OBJECTIVES[obj.id]?.["en"] || ""}</span>
       <button onclick={onRemove} class="p-0.5 text-zinc-600 hover:text-red-400 rounded"><X size={11} /></button>
     </div>
     {#if obj.objectiveId !== undefined}
@@ -323,7 +354,7 @@
     {#if selectFn}
       <select onclick={(e) => e.stopPropagation()} onchange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) { selectFn(v); (e.target as HTMLSelectElement).value = ""; } }} class="ml-auto bg-zinc-800 border border-zinc-700 text-zinc-300 text-[11px] rounded px-2 py-1">
         <option value="">+ Add...</option>
-        {#each QUEST_OBJECTIVE_CODES as code}<option value={code}>{getObjIcon(code)} {code}</option>{/each}
+        {#each QUEST_OBJECTIVE_CODES as code}<option value={code}>{getObjIcon(code)} {QUEST_OBJECTIVES[code]?.[lang] || QUEST_OBJECTIVES[code]?.["en"] || code}</option>{/each}
       </select>
     {/if}
   </div>
@@ -339,7 +370,7 @@
     <span class="text-zinc-500 text-xs">({count})</span>
     <select onclick={(e) => e.stopPropagation()} onchange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) { addFn(v); (e.target as HTMLSelectElement).value = ""; } }} class="ml-auto bg-zinc-800 border border-zinc-700 text-zinc-300 text-[11px] rounded px-2 py-1">
       <option value="">+ Add...</option>
-      {#each QUEST_ACTION_CODES as code}<option value={code}>{code}</option>{/each}
+      {#each QUEST_ACTION_CODES as code}<option value={code}>{QUEST_ACTIONS[code]?.[lang] || QUEST_ACTIONS[code]?.["en"] || code}</option>{/each}
     </select>
   </div>
 {/snippet}
@@ -366,11 +397,11 @@
   <div class="px-6 py-3 border-b border-zinc-800 bg-zinc-900/50">
     <div class="flex items-end gap-3">
       <div class="flex flex-col gap-1">
-        <label class="text-xs text-zinc-400">{t("form.questId", lang)}</label>
+        <span class="text-xs text-zinc-400">{t("form.questId", lang)}</span>
         <input type="text" bind:value={newQuestId} placeholder="my-quest-id" class="bg-zinc-950 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-200 w-48 focus:border-emerald-500/50 focus:outline-none" />
       </div>
       <div class="flex flex-col gap-1">
-        <label class="text-xs text-zinc-400">{t("form.category", lang)}</label>
+        <span class="text-xs text-zinc-400">{t("form.category", lang)}</span>
         <div class="flex gap-1">
           <select bind:value={newQuestCategory} class="bg-zinc-950 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-200 focus:border-emerald-500/50 focus:outline-none">
             <option value="">{t("form.selectOrNew", lang)}</option>
@@ -380,7 +411,7 @@
         </div>
       </div>
       <div class="flex flex-col gap-1">
-        <label class="text-xs text-zinc-400">{t("form.template", lang)}</label>
+        <span class="text-xs text-zinc-400">{t("form.template", lang)}</span>
         <select bind:value={newQuestTemplate} class="bg-zinc-950 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-200 focus:border-emerald-500/50 focus:outline-none">
           <option value="blank">{lang === "ru" ? "Пустой" : "Blank"}</option>
           <option value="kill">{lang === "ru" ? "Убить мобов" : "Kill mobs"}</option>
@@ -415,11 +446,28 @@
               <div class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider px-2 mb-1">{cat}</div>
               {#each filteredQuests.filter(q => q.category === cat) as quest}
                 {@const idx = quests.indexOf(quest)}
-                <button onclick={() => { selectedQuest = idx; selectedStage = 0; }} class="w-full text-left px-3 py-1.5 rounded text-[11px] font-mono transition-colors {selectedQuest === idx ? 'bg-blue-500/10 text-blue-400 border border-blue-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'} {unsavedChanges.has(quest.path) ? '!border-emerald-500/40' : ''}">
-                  <div class="flex items-center gap-1.5">
-                    {#if quest.data.stages?.length}<Layers size={10} class="text-purple-400 shrink-0" />{/if}
-                    <span class="truncate">{quest.data.id.split(":").pop()}</span>
-                  </div>
+                <button onclick={() => { selectedQuest = idx; selectedStage = 0; }} class="w-full text-left px-3 py-1.5 rounded text-[11px] transition-colors {selectedQuest === idx ? 'bg-blue-500/10 text-blue-400 border border-blue-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'} {unsavedChanges.has(quest.path) ? '!border-emerald-500/40' : ''}">
+                  {#if quest.data.stages?.length && getQuestTitle(quest.data.id)}
+                    <div class="flex items-center gap-1.5">
+                      <Layers size={10} class="text-purple-400 shrink-0" />
+                      <div class="flex-1 min-w-0">
+                        <div class="truncate text-zinc-200">{getQuestTitle(quest.data.id)}</div>
+                        <div class="truncate font-mono text-[9px] text-zinc-600">{quest.data.id.split(":").pop()}</div>
+                      </div>
+                    </div>
+                  {:else if getQuestTitle(quest.data.id)}
+                    <div class="flex items-center gap-1.5">
+                      <div class="flex-1 min-w-0">
+                        <div class="truncate text-zinc-200">{getQuestTitle(quest.data.id)}</div>
+                        <div class="truncate font-mono text-[9px] text-zinc-600">{quest.data.id.split(":").pop()}</div>
+                      </div>
+                    </div>
+                  {:else}
+                    <div class="flex items-center gap-1.5">
+                      {#if quest.data.stages?.length}<Layers size={10} class="text-purple-400 shrink-0" />{/if}
+                      <span class="truncate font-mono">{quest.data.id.split(":").pop()}</span>
+                    </div>
+                  {/if}
                 </button>
               {/each}
             </div>
@@ -501,7 +549,7 @@
                     <!-- Stage Kill Objectives -->
                     {#if currentStage.killObjectives?.length || true}
                       <div class="space-y-1.5">
-                        <div class="flex items-center gap-2"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Kill Objectives</span><button onclick={() => addKillObj(currentStage)} class="text-[10px] text-zinc-600 hover:text-emerald-400">+add</button></div>
+                        <div class="flex items-center gap-2"><span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("quests.killObj", lang)}</span><button onclick={() => addKillObj(currentStage)} class="text-[10px] text-zinc-600 hover:text-emerald-400">+add</button></div>
                         {#each currentStage.killObjectives || [] as obj, idx}
                           {@render killGatherNode(obj, "kill", () => { currentStage.killObjectives?.splice(idx, 1); markChanged(); })}
                         {/each}
@@ -510,7 +558,7 @@
 
                     <!-- Stage Gather Objectives -->
                     <div class="space-y-1.5">
-                      <div class="flex items-center gap-2"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Gather Objectives</span><button onclick={() => addGatherObj(currentStage)} class="text-[10px] text-zinc-600 hover:text-emerald-400">+add</button></div>
+                      <div class="flex items-center gap-2"><span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("quests.gatherObj", lang)}</span><button onclick={() => addGatherObj(currentStage)} class="text-[10px] text-zinc-600 hover:text-emerald-400">+add</button></div>
                       {#each currentStage.gatherObjectives || [] as obj, idx}
                         {@render killGatherNode(obj, "gather", () => { currentStage.gatherObjectives?.splice(idx, 1); markChanged(); })}
                       {/each}
@@ -519,8 +567,8 @@
                     <!-- Stage Action Objectives -->
                     <div class="space-y-1.5">
                       <div class="flex items-center gap-2">
-                        <span class="text-[10px] text-zinc-500 uppercase font-semibold">Action Objectives</span>
-                        <select onchange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) { addActionObj(v, currentStage); (e.target as HTMLSelectElement).value = ""; } }} class="text-[10px] bg-zinc-800 border border-zinc-700 text-zinc-400 rounded px-1.5 py-0.5"><option value="">+add</option>{#each QUEST_OBJECTIVE_CODES as c}<option value={c}>{c}</option>{/each}</select>
+                        <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("quests.actionObj", lang)}</span>
+                        <select onchange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) { addActionObj(v, currentStage); (e.target as HTMLSelectElement).value = ""; } }} class="text-[10px] bg-zinc-800 border border-zinc-700 text-zinc-400 rounded px-1.5 py-0.5"><option value="">+add</option>{#each QUEST_OBJECTIVE_CODES as c}<option value={c}>{QUEST_OBJECTIVES[c]?.[lang] || QUEST_OBJECTIVES[c]?.["en"] || c}</option>{/each}</select>
                       </div>
                       {#each currentStage.actionObjectives || [] as obj, idx}
                         {@render objectiveNode(obj, () => { currentStage.actionObjectives?.splice(idx, 1); markChanged(); })}
@@ -530,8 +578,8 @@
                     <!-- Stage Complete Actions -->
                     <div class="space-y-1.5">
                       <div class="flex items-center gap-2">
-                        <span class="text-[10px] text-zinc-500 uppercase font-semibold">On Stage Complete</span>
-                        <select onchange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) { addStageAction(v); (e.target as HTMLSelectElement).value = ""; } }} class="text-[10px] bg-zinc-800 border border-zinc-700 text-zinc-400 rounded px-1.5 py-0.5"><option value="">+add</option>{#each QUEST_ACTION_CODES as c}<option value={c}>{c}</option>{/each}</select>
+                        <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("quests.onStageComplete", lang)}</span>
+                        <select onchange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) { addStageAction(v); (e.target as HTMLSelectElement).value = ""; } }} class="text-[10px] bg-zinc-800 border border-zinc-700 text-zinc-400 rounded px-1.5 py-0.5"><option value="">+add</option>{#each QUEST_ACTION_CODES as c}<option value={c}>{QUEST_ACTIONS[c]?.[lang] || QUEST_ACTIONS[c]?.["en"] || c}</option>{/each}</select>
                       </div>
                       {#each currentStage.onStageCompleteActions || [] as action, idx}
                         {@render actionNode(action, () => { currentStage.onStageCompleteActions?.splice(idx, 1); markChanged(); }, "#a78bfa")}
@@ -543,21 +591,21 @@
             {:else}
               <!-- NON-STAGED: Kill/Gather/Action Objectives -->
               <div class="rounded-lg overflow-hidden border border-zinc-800">
-                {@render sectionHeader("killObj", Target, `Kill Objectives`, currentQuest.data.killObjectives?.length ?? 0, () => addKillObj())}
+                {@render sectionHeader("killObj", Target, t("quests.killObj", lang), currentQuest.data.killObjectives?.length ?? 0, () => addKillObj())}
                 {#if expandedSections.has("killObj") && currentQuest.data.killObjectives?.length}
                   <div class="p-3 space-y-1.5 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.killObjectives as obj, idx}{@render killGatherNode(obj, "kill", () => { currentQuest.data.killObjectives?.splice(idx, 1); markChanged(); })}{/each}</div>
                 {/if}
               </div>
 
               <div class="rounded-lg overflow-hidden border border-zinc-800">
-                {@render sectionHeader("gatherObj", Gift, `Gather Objectives`, currentQuest.data.gatherObjectives?.length ?? 0, () => addGatherObj())}
+                {@render sectionHeader("gatherObj", Gift, t("quests.gatherObj", lang), currentQuest.data.gatherObjectives?.length ?? 0, () => addGatherObj())}
                 {#if expandedSections.has("gatherObj") && currentQuest.data.gatherObjectives?.length}
                   <div class="p-3 space-y-1.5 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.gatherObjectives as obj, idx}{@render killGatherNode(obj, "gather", () => { currentQuest.data.gatherObjectives?.splice(idx, 1); markChanged(); })}{/each}</div>
                 {/if}
               </div>
 
               <div class="rounded-lg overflow-hidden border border-zinc-800">
-                {@render sectionHeader("actionObj", Target, `Action Objectives`, currentQuest.data.actionObjectives?.length ?? 0, undefined, (type) => addActionObj(type))}
+                {@render sectionHeader("actionObj", Target, t("quests.actionObj", lang), currentQuest.data.actionObjectives?.length ?? 0, undefined, (type) => addActionObj(type))}
                 {#if expandedSections.has("actionObj") && currentQuest.data.actionObjectives?.length}
                   <div class="p-3 space-y-2 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.actionObjectives as obj, idx}{@render objectiveNode(obj, () => { currentQuest.data.actionObjectives?.splice(idx, 1); markChanged(); })}{/each}</div>
                 {/if}
@@ -566,12 +614,12 @@
 
             <!-- Rewards (always shown) -->
             <div class="rounded-lg overflow-hidden border border-zinc-800">
-              {@render sectionHeader("itemRewards", Gift, `Item Rewards`, currentQuest.data.itemRewards?.length ?? 0, addItemReward)}
+              {@render sectionHeader("itemRewards", Gift, t("quests.itemRewards", lang), currentQuest.data.itemRewards?.length ?? 0, addItemReward)}
               {#if expandedSections.has("itemRewards") && currentQuest.data.itemRewards?.length}
                 <div class="p-3 space-y-1.5 border-x border-b border-zinc-800 rounded-b-lg">
                   {#each currentQuest.data.itemRewards as reward, idx}
                     <div class="flex items-center gap-2 bg-zinc-950 border border-zinc-800 rounded-md p-2">
-                      <input type="text" value={reward.itemCode} onchange={(e) => { reward.itemCode = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs font-mono" />
+                      <ItemPicker value={reward.itemCode} {modPath} {lang} onchange={(v) => { reward.itemCode = v; markChanged(); }} className="flex-1 text-xs font-mono" />
                       <span class="text-[10px] text-zinc-500">×</span>
                       <input type="number" value={reward.amount} onchange={(e) => { const n = parseInt((e.target as HTMLInputElement).value); if (!isNaN(n)) reward.amount = n; markChanged(); }} class="w-12 text-xs text-center" />
                       <button onclick={() => { currentQuest.data.itemRewards?.splice(idx, 1); markChanged(); }} class="p-1 text-zinc-500 hover:text-red-400 rounded"><X size={11} /></button>
@@ -583,13 +631,13 @@
 
             <!-- Random Item Rewards -->
             <div class="rounded-lg overflow-hidden border border-zinc-800">
-              {@render sectionHeader("randomRewards", Zap, `Random Rewards`, currentQuest.data.randomItemRewards?.items?.length ?? 0, addRandomRewardItem)}
+              {@render sectionHeader("randomRewards", Zap, t("quests.randomRewards", lang), currentQuest.data.randomItemRewards?.items?.length ?? 0, addRandomRewardItem)}
               {#if expandedSections.has("randomRewards") && currentQuest.data.randomItemRewards}
                 <div class="p-3 space-y-2 border-x border-b border-zinc-800 rounded-b-lg">
                   <div class="flex items-center gap-2 mb-2"><span class="text-[10px] text-zinc-500">Select:</span><input type="number" value={currentQuest.data.randomItemRewards.selectAmount} onchange={(e) => { const n = parseInt((e.target as HTMLInputElement).value); if (!isNaN(n) && currentQuest.data.randomItemRewards) currentQuest.data.randomItemRewards.selectAmount = n; markChanged(); }} class="w-12 text-xs text-center" /></div>
                   {#each currentQuest.data.randomItemRewards.items as item, idx}
                     <div class="flex items-center gap-2 bg-zinc-950 border border-zinc-800 rounded-md p-2">
-                      <input type="text" value={item.itemCode} onchange={(e) => { item.itemCode = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs font-mono" />
+                      <ItemPicker value={item.itemCode} {modPath} {lang} onchange={(v) => { item.itemCode = v; markChanged(); }} className="flex-1 text-xs font-mono" />
                       <input type="number" value={item.minAmount} onchange={(e) => { const n = parseInt((e.target as HTMLInputElement).value); if (!isNaN(n)) item.minAmount = n; markChanged(); }} class="w-10 text-xs text-center" title="min" />
                       <span class="text-[10px] text-zinc-600">-</span>
                       <input type="number" value={item.maxAmount} onchange={(e) => { const n = parseInt((e.target as HTMLInputElement).value); if (!isNaN(n)) item.maxAmount = n; markChanged(); }} class="w-10 text-xs text-center" title="max" />
@@ -602,7 +650,7 @@
 
             <!-- Action Rewards -->
             <div class="rounded-lg overflow-hidden border border-zinc-800">
-              {@render actionSectionHeader("actionRewards", Gift, `Action Rewards`, currentQuest.data.actionRewards?.length ?? 0, (type) => addAction(type, "actionRewards"), "#34d399")}
+              {@render actionSectionHeader("actionRewards", Gift, t("quests.actionRewards", lang), currentQuest.data.actionRewards?.length ?? 0, (type) => addAction(type, "actionRewards"), "#34d399")}
               {#if expandedSections.has("actionRewards") && currentQuest.data.actionRewards?.length}
                 <div class="p-3 space-y-2 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.actionRewards as action, idx}{@render actionNode(action, () => { currentQuest.data.actionRewards?.splice(idx, 1); markChanged(); }, "#34d399")}{/each}</div>
               {/if}
@@ -610,7 +658,7 @@
 
             <!-- On Accepted -->
             <div class="rounded-lg overflow-hidden border border-zinc-800">
-              {@render actionSectionHeader("onAccepted", Play, `On Accepted`, currentQuest.data.onAcceptedActions?.length ?? 0, (type) => addAction(type, "onAcceptedActions"), "#f59e0b")}
+              {@render actionSectionHeader("onAccepted", Play, t("quests.onAccepted", lang), currentQuest.data.onAcceptedActions?.length ?? 0, (type) => addAction(type, "onAcceptedActions"), "#f59e0b")}
               {#if expandedSections.has("onAccepted") && currentQuest.data.onAcceptedActions?.length}
                 <div class="p-3 space-y-2 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.onAcceptedActions as action, idx}{@render actionNode(action, () => { currentQuest.data.onAcceptedActions?.splice(idx, 1); markChanged(); }, "#f59e0b")}{/each}</div>
               {/if}

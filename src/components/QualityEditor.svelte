@@ -2,6 +2,8 @@
   import { RefreshCw, Save, Plus, X, AlertCircle, Gem, Trash2 } from "@lucide/svelte";
   import { saveJsonFile } from "../lib/fileService";
   import { t, type Lang } from "../lib/i18n";
+  import { onEditorSave } from "../lib/useSaveShortcut";
+  import InfoTooltip from "./InfoTooltip.svelte";
 
   interface Props { modPath: string; lang: Lang; }
   let { modPath, lang }: Props = $props();
@@ -79,6 +81,7 @@
   }
 
   $effect(() => { if (modPath) load(); });
+  $effect(() => onEditorSave(save));
 </script>
 
 <div class="h-full flex flex-col">
@@ -125,18 +128,18 @@
               <div><span class="text-[10px] text-zinc-500 uppercase">ID</span><input type="text" value={current.id} onchange={(e) => updateField("id", (e.target as HTMLInputElement).value)} class="w-full text-sm font-mono mt-0.5" /></div>
               <div><span class="text-[10px] text-zinc-500 uppercase">Name</span><input type="text" value={current.name} onchange={(e) => updateField("name", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
               <div><span class="text-[10px] text-zinc-500 uppercase">Color</span><div class="flex gap-2 mt-0.5"><input type="color" value={current.color} oninput={(e) => updateField("color", (e.target as HTMLInputElement).value)} class="w-10 h-8 rounded border border-zinc-700 cursor-pointer bg-transparent p-0.5" /><input type="text" value={current.color} onchange={(e) => updateField("color", (e.target as HTMLInputElement).value)} class="flex-1 text-sm font-mono" /></div></div>
-              <div><span class="text-[10px] text-zinc-500 uppercase">Chance</span><input type="number" step="0.01" value={current.chance} onchange={(e) => updateField("chance", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase flex items-center gap-1">Chance <InfoTooltip text={lang === "ru" ? "Шанс выпадения этого качества (0.1 = 10%). Сумма всех шансов должна быть ≤ 1.0" : "Drop chance for this quality (0.1 = 10%). Sum of all chances should be ≤ 1.0"} size={10} /></span><input type="number" step="0.01" value={current.chance} onchange={(e) => updateField("chance", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
               <div><span class="text-[10px] text-zinc-500 uppercase">Min Bonus %</span><input type="number" value={current.minBonusPercent} onchange={(e) => updateField("minBonusPercent", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
               <div><span class="text-[10px] text-zinc-500 uppercase">Max Bonus %</span><input type="number" value={current.maxBonusPercent} onchange={(e) => updateField("maxBonusPercent", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
-              <div><span class="text-[10px] text-zinc-500 uppercase">Bonus Mode</span><select value={current.bonusMode} onchange={(e) => updateField("bonusMode", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="all">all</option><option value="random">random</option><option value="single">single</option></select></div>
-              <div><span class="text-[10px] text-zinc-500 uppercase">Per Attribute</span><select value={current.perAttribute ? "true" : "false"} onchange={(e) => updateField("perAttribute", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
-              <div><span class="text-[10px] text-zinc-500 uppercase">Exclusive</span><select value={current.exclusive ? "true" : "false"} onchange={(e) => updateField("exclusive", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase flex items-center gap-1">Bonus Mode <InfoTooltip text={lang === "ru" ? "Какие атрибуты затрагивать: all — все, buffs — только положительные, debuffs — только отрицательные (уменьшаются)" : "Which attributes to affect: all = everything, buffs = positive only, debuffs = negative only (reduced)"} size={10} /></span><select value={current.bonusMode} onchange={(e) => updateField("bonusMode", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="all">all</option><option value="buffs">buffs</option><option value="debuffs">debuffs</option></select></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase flex items-center gap-1">Per Attribute <InfoTooltip text={lang === "ru" ? "Если true — каждый атрибут получает свой случайный процент бонуса. Если false — один процент для всех атрибутов." : "If true — each attribute gets its own random bonus %. If false — one % rolled for all attributes."} size={10} /></span><select value={current.perAttribute ? "true" : "false"} onchange={(e) => updateField("perAttribute", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase flex items-center gap-1">Exclusive <InfoTooltip text={lang === "ru" ? "Если true — только один тип качества может быть на предмете. Если false — качества могут складываться (не рекомендуется)." : "If true — only one quality can be applied to an item. If false — multiple qualities can stack (not recommended)."} size={10} /></span><select value={current.exclusive ? "true" : "false"} onchange={(e) => updateField("exclusive", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
             </div>
 
             <!-- Applicable Items -->
             <div class="border border-zinc-800 rounded-lg p-4">
               <div class="flex items-center justify-between mb-3">
-                <h4 class="text-sm font-semibold text-zinc-100">Applicable Items <span class="text-zinc-500 font-normal">({current.applicableItems.length})</span></h4>
+                <h4 class="text-sm font-semibold text-zinc-100 flex items-center gap-1.5">Applicable Items <InfoTooltip text={lang === "ru" ? "Список ID предметов (action items), к которым применяется это качество" : "List of item IDs (action items) this quality can be applied to"} size={12} /> <span class="text-zinc-500 font-normal">({current.applicableItems.length})</span></h4>
                 <button onclick={addItem} class="flex items-center gap-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 px-2 py-1 rounded text-xs"><Plus size={11} /></button>
               </div>
               <div class="space-y-1.5 max-h-60 overflow-y-auto">

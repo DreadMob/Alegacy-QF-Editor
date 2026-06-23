@@ -2,6 +2,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { Shield, Plus, Trash2, Copy, Save, ChevronDown, ChevronUp, GripVertical, ArrowLeft, AlertTriangle } from "@lucide/svelte";
   import type { Lang } from "../lib/i18n";
+  import ItemPicker from "./ItemPicker.svelte";
 
   interface Props { modPath: string; lang: Lang; }
   let { modPath, lang }: Props = $props();
@@ -459,7 +460,7 @@
               </div>
               {#each (selectedRaid.data.loot?.guaranteed || []) as item, i}
                 <div class="flex gap-2 items-center mb-1">
-                  <input type="text" bind:value={item.itemCode} placeholder="game:item-code" class="flex-1 bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-200 font-mono focus:border-purple-500/50 focus:outline-none" />
+                  <ItemPicker value={item.itemCode} {modPath} {lang} onchange={(v) => { item.itemCode = v; selectedRaid.data = {...selectedRaid.data}; }} className="flex-1 bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-200 font-mono focus:border-purple-500/50 focus:outline-none" />
                   <input type="number" bind:value={item.quantity} min="1" class="w-16 bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-200 focus:border-purple-500/50 focus:outline-none" />
                   <button onclick={() => { selectedRaid.data.loot.guaranteed.splice(i, 1); selectedRaid.data = {...selectedRaid.data}; }} class="text-zinc-600 hover:text-red-400"><Trash2 size={12} /></button>
                 </div>
@@ -473,7 +474,7 @@
               </div>
               {#each (selectedRaid.data.loot?.randomPool || []) as item, i}
                 <div class="flex gap-2 items-center mb-1">
-                  <input type="text" bind:value={item.itemCode} placeholder="game:item-code" class="flex-1 bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-200 font-mono focus:border-purple-500/50 focus:outline-none" />
+                  <ItemPicker value={item.itemCode} {modPath} {lang} onchange={(v) => { item.itemCode = v; selectedRaid.data = {...selectedRaid.data}; }} className="flex-1 bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-200 font-mono focus:border-purple-500/50 focus:outline-none" />
                   <input type="number" bind:value={item.weight} min="1" placeholder="wt" class="w-14 bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-200 focus:border-purple-500/50 focus:outline-none" title="Weight" />
                   <input type="number" bind:value={item.quantity} min="1" placeholder="qty" class="w-14 bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-200 focus:border-purple-500/50 focus:outline-none" title="Quantity" />
                   <button onclick={() => { selectedRaid.data.loot.randomPool.splice(i, 1); selectedRaid.data = {...selectedRaid.data}; }} class="text-zinc-600 hover:text-red-400"><Trash2 size={12} /></button>

@@ -2,6 +2,7 @@
   import { api } from "../lib/fileService";
   import { type Lang } from "../lib/i18n";
   import { RefreshCw, ZoomIn, ZoomOut, Maximize2, Layout } from "@lucide/svelte";
+  import { QUEST_OBJECTIVES, QUEST_ACTIONS } from "../lib/types";
 
   interface Props { modPath: string; lang: Lang; onSelectQuest?: (id: string) => void; }
   let { modPath, lang, onSelectQuest }: Props = $props();
@@ -275,6 +276,7 @@
   </div>
 
   <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <!-- svelte-ignore a11y_click_events_have_key_events -->
   <div bind:this={containerEl} class="flex-1 overflow-hidden relative select-none"
     style="cursor:{dragNode?'grabbing':isPanning?'grabbing':'default'}"
     onmousedown={onMouseDown} onmousemove={onMouseMove} onmouseup={onMouseUp}
@@ -353,7 +355,7 @@
               <!-- Objectives -->
               {#if selectedQuestData.killObjectives?.length || selectedQuestData.actionObjectives?.length || selectedQuestData.gatherObjectives?.length}
                 <div>
-                  <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-1.5">Objectives</div>
+                  <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-1.5">{lang === "ru" ? "Цели" : "Objectives"}</div>
                   {#each selectedQuestData.killObjectives || [] as obj}
                     <div class="flex items-center gap-2 py-1 text-zinc-300"><span class="text-red-400">⚔</span><span class="font-mono">{obj.validCodes?.join(", ")}</span><span class="text-zinc-600">×{obj.demand}</span></div>
                   {/each}
@@ -361,19 +363,19 @@
                     <div class="flex items-center gap-2 py-1 text-zinc-300"><span class="text-amber-400">📦</span><span class="font-mono">{obj.validCodes?.join(", ")}</span><span class="text-zinc-600">×{obj.demand}</span></div>
                   {/each}
                   {#each selectedQuestData.actionObjectives || [] as obj}
-                    <div class="flex items-center gap-2 py-1 text-zinc-300"><span class="text-blue-400">⚡</span><span class="font-mono">{obj.id}</span></div>
+                    <div class="flex items-center gap-2 py-1 text-zinc-300"><span class="text-blue-400">⚡</span><span class="font-mono text-[10px]">{obj.id}</span><span class="text-zinc-500 text-[10px] truncate flex-1">{QUEST_OBJECTIVES[obj.id]?.[lang] || QUEST_OBJECTIVES[obj.id]?.["en"] || ""}</span></div>
                   {/each}
                 </div>
               {/if}
               <!-- Stages -->
               {#if selectedQuestData.stages?.length}
                 <div>
-                  <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-1.5">Stages ({selectedQuestData.stages.length})</div>
+                  <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-1.5">{lang === "ru" ? `Стадии (${selectedQuestData.stages.length})` : `Stages (${selectedQuestData.stages.length})`}</div>
                   {#each selectedQuestData.stages as stage, idx}
                     <div class="border-l-2 border-purple-500/40 pl-2 py-1 mb-1">
-                      <div class="text-[10px] text-purple-400">Stage {idx + 1}</div>
+                      <div class="text-[10px] text-purple-400">{lang === "ru" ? `Стадия ${idx + 1}` : `Stage ${idx + 1}`}</div>
                       {#each stage.killObjectives || [] as obj}<div class="text-zinc-400 text-[10px]">⚔ {obj.validCodes?.join(",")} ×{obj.demand}</div>{/each}
-                      {#each stage.actionObjectives || [] as obj}<div class="text-zinc-400 text-[10px]">⚡ {obj.id}</div>{/each}
+                      {#each stage.actionObjectives || [] as obj}<div class="text-zinc-400 text-[10px]">⚡ {obj.id} <span class="text-zinc-600">{QUEST_OBJECTIVES[obj.id]?.[lang] || QUEST_OBJECTIVES[obj.id]?.["en"] || ""}</span></div>{/each}
                       {#each stage.gatherObjectives || [] as obj}<div class="text-zinc-400 text-[10px]">📦 {obj.validCodes?.join(",")} ×{obj.demand}</div>{/each}
                     </div>
                   {/each}
@@ -382,34 +384,34 @@
               <!-- Rewards -->
               {#if selectedQuestData.itemRewards?.length || selectedQuestData.actionRewards?.length || selectedQuestData.randomItemRewards}
                 <div>
-                  <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-1.5">Rewards</div>
+                  <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-1.5">{lang === "ru" ? "Награды" : "Rewards"}</div>
                   {#each selectedQuestData.itemRewards || [] as rwd}
                     <div class="flex items-center gap-2 py-0.5 text-zinc-300"><span class="text-emerald-400">🎁</span><span class="font-mono">{rwd.itemCode}</span><span class="text-zinc-600">×{rwd.amount}</span></div>
                   {/each}
                   {#each selectedQuestData.actionRewards || [] as rwd}
-                    <div class="flex items-center gap-2 py-0.5 text-zinc-300"><span class="text-amber-400">⚙</span><span class="font-mono">{rwd.id}</span><span class="text-zinc-600 truncate">{rwd.args?.join(" ")}</span></div>
+                    <div class="flex items-center gap-2 py-0.5 text-zinc-300"><span class="text-amber-400">⚙</span><span class="font-mono text-[10px]">{rwd.id}</span><span class="text-zinc-500 text-[10px] truncate flex-1">{QUEST_ACTIONS[rwd.id]?.[lang] || QUEST_ACTIONS[rwd.id]?.["en"] || ""}</span><span class="text-zinc-600 text-[10px] truncate">{rwd.args?.join(" ")}</span></div>
                   {/each}
                   {#if selectedQuestData.randomItemRewards?.items}
-                    <div class="text-zinc-500 text-[10px] mt-1">🎲 {selectedQuestData.randomItemRewards.items.length} random (pick {selectedQuestData.randomItemRewards.selectAmount})</div>
+                    <div class="text-zinc-500 text-[10px] mt-1">🎲 {selectedQuestData.randomItemRewards.items.length} {lang === "ru" ? "случайных" : "random"} ({lang === "ru" ? "выбрать" : "pick"} {selectedQuestData.randomItemRewards.selectAmount})</div>
                   {/if}
                 </div>
               {/if}
               <!-- Actions -->
               {#if selectedQuestData.onAcceptedActions?.length}
                 <div>
-                  <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-1.5">On Accepted</div>
+                  <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-1.5">{lang === "ru" ? "При принятии" : "On Accepted"}</div>
                   {#each selectedQuestData.onAcceptedActions as act}
-                    <div class="text-zinc-400 text-[10px] font-mono">▶ {act.id} {act.args?.join(" ") || ""}</div>
+                    <div class="text-zinc-400 text-[10px] font-mono">▶ {act.id} <span class="text-zinc-600 not-italic">{QUEST_ACTIONS[act.id]?.[lang] || QUEST_ACTIONS[act.id]?.["en"] || ""}</span> {act.args?.join(" ") || ""}</div>
                   {/each}
                 </div>
               {/if}
               <!-- Meta -->
               <div class="border-t border-zinc-800/50 pt-2 space-y-1">
-                {#if selectedQuestData.cooldown}<div class="text-[10px] text-zinc-500">Cooldown: {selectedQuestData.cooldown}s</div>{/if}
-                {#if selectedQuestData.perPlayer !== undefined}<div class="text-[10px] text-zinc-500">Per player: {selectedQuestData.perPlayer}</div>{/if}
+                {#if selectedQuestData.cooldown}<div class="text-[10px] text-zinc-500">{lang === "ru" ? "Кулдаун" : "Cooldown"}: {selectedQuestData.cooldown}s</div>{/if}
+                {#if selectedQuestData.perPlayer !== undefined}<div class="text-[10px] text-zinc-500">{lang === "ru" ? "На игрока" : "Per player"}: {selectedQuestData.perPlayer}</div>{/if}
               </div>
             {:else}
-              <div class="text-zinc-600 italic">No data</div>
+              <div class="text-zinc-600 italic">{lang === "ru" ? "Нет данных" : "No data"}</div>
             {/if}
           </div>
           <!-- Footer -->

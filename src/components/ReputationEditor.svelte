@@ -2,6 +2,8 @@
   import { RefreshCw, Save, Plus, X, AlertCircle, Star, Trash2, TrendingUp } from "@lucide/svelte";
   import { saveJsonFile } from "../lib/fileService";
   import { t, type Lang } from "../lib/i18n";
+  import { onEditorSave } from "../lib/useSaveShortcut";
+  import LangKeyInput from "./LangKeyInput.svelte";
 
   interface Props { modPath: string; lang: Lang; }
   let { modPath, lang }: Props = $props();
@@ -17,11 +19,12 @@
   let selectedNpc = $state<string>("");
   let unsaved = $state(false);
   let saveStatus = $state("");
+  let localizationData = $state<Record<string, Record<string, string>>>({});
 
   let npcIds = $derived.by(() => config ? Object.keys(config.npcs) : []);
   let currentNpc = $derived.by(() => config && selectedNpc ? config.npcs[selectedNpc] : null);
 
-  async function load() { if (!modPath) return; loading = true; error = ""; try { const { api } = await import("../lib/fileService"); const result = await api.loadReputation(modPath); if (result) { const [path, data] = result; config = data; configPath = path; const keys = Object.keys(config.npcs); if (keys.length > 0) selectedNpc = keys[0]; } else { error = lang === "ru" ? "reputation.json не найден" : "reputation.json not found"; } } catch (e: any) { error = e?.message || e; } loading = false; }
+  async function load() { if (!modPath) return; loading = true; error = ""; try { const { api } = await import("../lib/fileService"); const result = await api.loadReputation(modPath); if (result) { const [path, data] = result; config = data; configPath = path; const keys = Object.keys(config.npcs); if (keys.length > 0) selectedNpc = keys[0]; } else { error = lang === "ru" ? "reputation.json не найден" : "reputation.json not found"; } try { const loc = await api.loadLocalization(modPath); const merged: Record<string, Record<string, string>> = {}; for (const f of loc) { const locale = f.locale; if (!merged[locale]) merged[locale] = {}; if (f.data && typeof f.data === "object") for (const [k, v] of Object.entries(f.data)) merged[locale][k] = String(v); } localizationData = merged; } catch {} } catch (e: any) { error = e?.message || e; } loading = false; }
 
   function markChanged() { unsaved = true; config = { ...config! }; }
 
@@ -55,7 +58,17 @@
     catch (e: any) { saveStatus = `Error: ${e?.message || e}`; }
   }
 
+  async function handleCreateLangKey(key: string) {
+    if (!modPath || !key) return;
+    try {
+      const { api } = await import("../lib/fileService");
+      await api.addLocalizationKey(modPath, key, "");
+      await load();
+    } catch (e: any) { error = e?.message || String(e); }
+  }
+
   $effect(() => { if (modPath) load(); });
+  $effect(() => onEditorSave(save));
 </script>
 
 <div class="h-full flex flex-col">
@@ -85,7 +98,18 @@
         {#if currentNpc}
           <div class="max-w-3xl space-y-5">
             <div class="flex items-center gap-3"><Star size={20} class="text-amber-400" /><h3 class="text-lg font-semibold text-zinc-100 font-mono">{selectedNpc}</h3></div>
-            <div><span class="text-[10px] text-zinc-500 uppercase">Title Lang Key</span><input type="text" value={currentNpc.titleLangKey} onchange={(e) => { currentNpc.titleLangKey = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-sm font-mono mt-0.5" /></div>
+            <div><span class="text-[10px] text-zinc-500 uppercase">Title Lang Key</span>
+              <div class="mt-0.5">
+                <LangKeyInput
+                  value={currentNpc.titleLangKey}
+                  {lang}
+                  {localizationData}
+                  placeholder="npc-reputation-title"
+                  onchange={(v) => { currentNpc.titleLangKey = v; markChanged(); }}
+                  oncreatekey={handleCreateLangKey}
+                />
+              </div>
+            </div>
 
             <!-- Reputation progress visualization -->
             <div class="bg-zinc-900 rounded-lg p-4">
@@ -119,7 +143,16 @@
                         <TrendingUp size={12} class="text-amber-400" />
                         <input type="number" value={rank.min} onchange={(e) => updateRank(idx, "min", (e.target as HTMLInputElement).value)} class="w-16 text-xs text-center" />
                       </div>
-                      <input type="text" value={rank.rankLangKey} onchange={(e) => updateRank(idx, "rankLangKey", (e.target as HTMLInputElement).value)} class="flex-1 text-xs font-mono" />
+                      <div class="flex-1">
+                        <LangKeyInput
+                          value={rank.rankLangKey}
+                          {lang}
+                          {localizationData}
+                          placeholder="rank-lang-key"
+                          onchange={(v) => updateRank(idx, "rankLangKey", v)}
+                          oncreatekey={handleCreateLangKey}
+                        />
+                      </div>
                       <button onclick={() => removeRank(idx)} class="p-1 text-zinc-500 hover:text-red-400 rounded"><X size={12} /></button>
                     </div>
                     {#if rank.rewardAction !== undefined || idx > 0}

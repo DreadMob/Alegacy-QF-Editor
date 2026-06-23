@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
+import { createNpcTemplate, createDialogueTemplate, createQuestTemplate } from "./templates";
 
 // ─── Thin wrapper over Rust backend ─────────────────────────────────────────
 // All business logic lives in Rust. Frontend only calls invoke().
@@ -75,6 +76,9 @@ export const api = {
   loadChallenges: (modPath: string) =>
     invoke<{ path: string; data: any }[]>("load_challenges", { modPath }),
 
+  loadRunes: (modPath: string) =>
+    invoke<{ path: string; data: any }[]>("load_runes", { modPath }),
+
   loadGuiConfigs: (modPath: string) =>
     invoke<{ path: string; data: any }[]>("load_gui_configs", { modPath }),
 
@@ -97,6 +101,15 @@ export const api = {
 
   saveJsonFile: (filePath: string, data: any, createBackup = true) =>
     invoke<void>("save_json_file", { filePath, data, createBackup }),
+
+  loadFrameworkConfigs: (frameworkPath: string) =>
+    invoke<{ path: string; relative_path: string; data: any }[]>("load_framework_configs", { frameworkPath }),
+
+  loadModuleSwitches: (modPath: string) =>
+    invoke<{ path: string; data: any } | null>("load_module_switches", { modPath }),
+
+  loadCoreConfig: (frameworkPath: string) =>
+    invoke<{ path: string; data: any } | null>("load_core_config", { frameworkPath }),
 
   readTextFile: (filePath: string) =>
     invoke<string>("read_text_file", { filePath }),
@@ -124,6 +137,57 @@ export const api = {
 
   createQuestPack: (questsRoot: string, packName: string, domain: string) =>
     invoke<string>("create_quest_pack", { questsRoot, packName, domain }),
+
+  createTemplateQuestPack: async (questsRoot: string, packName: string, domain: string, npcCode: string, npcName: string, questId: string, questTitle: string) => {
+    const packPath = await invoke<string>("create_quest_pack", { questsRoot, packName, domain });
+    const modPath = packPath;
+    const npc = createNpcTemplate(npcCode, "questgiver");
+    npc.class = "EntityAgent";
+    npc.canClimb = true;
+    npc.hitboxSize = { x: 0.6, y: 1.75 };
+    npc.client = {
+      renderer: "Shape",
+      shape: { base: "albase:entity/humanoid/trader" },
+      texture: { base: "albase:entity/humanoid/traderclothes/set1" },
+      behaviors: [
+        { code: "nametag", showtagonlywhentargeted: true },
+        { code: "repulseagents" },
+        { code: "controlledphysics", stepHeight: 1.01 },
+        { code: "interpolateposition" },
+        { code: "conversable", dialogue: `config/dialogue/${npcCode}` },
+      ],
+    };
+    npc.server = {
+      behaviors: [
+        { code: "nametag", showtagonlywhentargeted: true, selectFromRandomName: [npcName] },
+        { code: "controlledphysics", stepHeight: 1.01 },
+        { code: "health", currenthealth: 1000000, maxhealth: 1000000 },
+        { code: "conversable", dialogue: `config/dialogue/${npcCode}` },
+        { code: "questgiver", quests: [`${domain}:${questId}`] },
+      ],
+    };
+    const dlg: any = createDialogueTemplate();
+    dlg.components = [
+      { code: "greeting", owner: "npc", type: "talk", text: [{ value: `${domain}:dialogue-${npcCode}-greeting` }] },
+      { code: "accept", owner: "player", type: "talk", text: [{ value: `${domain}:dialogue-${npcCode}-accept` }] },
+      { code: "complete", owner: "npc", type: "talk", text: [{ value: `${domain}:dialogue-${npcCode}-complete` }] },
+    ];
+    await invoke("create_npc_files", { modPath, code: npcCode, npcData: npc, dialogueData: dlg });
+    const quest = createQuestTemplate(questId, "kill");
+    quest.id = questId;
+    quest.itemRewards = [{ itemCode: "game:item-reward", amount: 1 }];
+    await invoke("create_quest_file", { modPath, category: "main", id: questId, data: quest });
+    const langKeys: Record<string, string> = {
+      [`${domain}:dialogue-${npcCode}-greeting`]: `Hello, traveler! I have a task for you.`,
+      [`${domain}:dialogue-${npcCode}-accept`]: `I'll do it!`,
+      [`${domain}:dialogue-${npcCode}-complete`]: `Well done! Here is your reward.`,
+      [`${domain}:quest-${questId}-title`]: questTitle,
+    };
+    for (const [key, value] of Object.entries(langKeys)) {
+      try { await invoke("add_localization_key", { modPath, key, defaultValue: value }); } catch {}
+    }
+    return packPath;
+  },
 
   createJsonFile: (filePath: string, data: any) =>
     invoke<void>("create_json_file", { filePath, data }),
@@ -160,6 +224,9 @@ export const api = {
   createBossHuntFile: (modPath: string, fileName: string, data: any) =>
     invoke<string>("create_boss_hunt_file", { modPath, fileName, data }),
 
+  createRunesFile: (modPath: string, data: any) =>
+    invoke<string>("create_runes_file", { modPath, data }),
+
   createQuestlandFile: (modPath: string, suggestedIndex: number, data: any) =>
     invoke<string>("create_questland_file", { modPath, suggestedIndex, data }),
 
@@ -171,6 +238,15 @@ export const api = {
 
   importJsonIntoMod: (modPath: string, sourceFilePath: string) =>
     invoke<string>("import_json_into_mod", { modPath, sourceFilePath }),
+
+  createLangFile: (modPath: string, mode: string, fileName: string, locales: string[]) =>
+    invoke<string[]>("create_lang_file", { modPath, mode, fileName, locales }),
+
+  scanShapes: (rootPath: string) =>
+    invoke<{ domain: string; path: string; category: string; name: string }[]>("scan_shapes", { rootPath }),
+
+  findVsGamePath: () =>
+    invoke<string | null>("find_vs_game_path"),
 };
 
 // No more window.electronAPI — all components use api directly

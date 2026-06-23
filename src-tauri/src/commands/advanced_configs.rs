@@ -259,3 +259,81 @@ pub fn load_infogui(mod_path: String) -> Option<ConfigFile> {
     }
     None
 }
+
+#[tauri::command]
+pub fn load_module_switches(mod_path: String) -> Option<ConfigFile> {
+    for asset_dir in loader::get_asset_dirs(Path::new(&mod_path)) {
+        let path = asset_dir.join("module-switches.json");
+        if path.is_file() {
+            if let Ok(data) = loader::read_json(&path) {
+                return Some(ConfigFile {
+                    path: path.to_string_lossy().to_string(),
+                    data,
+                });
+            }
+        }
+    }
+    None
+}
+
+#[derive(serde::Serialize)]
+pub struct FrameworkConfigEntry {
+    pub path: String,
+    pub relative_path: String,
+    pub data: Value,
+}
+
+#[tauri::command]
+pub fn load_framework_configs(framework_path: String) -> Vec<FrameworkConfigEntry> {
+    let mut results = Vec::new();
+    let base = Path::new(&framework_path).join("assets");
+    if !base.is_dir() { return results; }
+
+    for asset_dir in loader::get_asset_dirs(Path::new(&framework_path)) {
+        let config_path = asset_dir.join("config");
+        if !config_path.is_dir() { continue; }
+        for file in loader::find_json_files(&config_path) {
+            if let Ok(data) = loader::read_json(&file) {
+                let rel = file.strip_prefix(&config_path).unwrap_or(&file);
+                let relative_path = rel.to_string_lossy().replace('\\', "/");
+                results.push(FrameworkConfigEntry {
+                    path: file.to_string_lossy().to_string(),
+                    relative_path,
+                    data,
+                });
+            }
+        }
+    }
+    results
+}
+
+#[tauri::command]
+pub fn load_core_config(framework_path: String) -> Option<ConfigFile> {
+    let path = Path::new(&framework_path).join("alegacy-vsquest-config.json");
+    if path.is_file() {
+        if let Ok(data) = loader::read_json(&path) {
+            return Some(ConfigFile {
+                path: path.to_string_lossy().to_string(),
+                data,
+            });
+        }
+    }
+    None
+}
+
+#[tauri::command]
+pub fn load_runes(mod_path: String) -> Vec<ConfigFile> {
+    let mut results = Vec::new();
+    for asset_dir in loader::get_asset_dirs(Path::new(&mod_path)) {
+        let path = asset_dir.join("config").join("runes.json");
+        if path.is_file() {
+            if let Ok(data) = loader::read_json(&path) {
+                results.push(ConfigFile {
+                    path: path.to_string_lossy().to_string(),
+                    data,
+                });
+            }
+        }
+    }
+    results
+}

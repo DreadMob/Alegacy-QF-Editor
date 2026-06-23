@@ -92,20 +92,31 @@ export const ATTRIBUTE_NAMES: Record<string, Record<string, string>> = {
   maxhealthflat: { ru: "HP (плоское)", en: "HP (flat)" },
   walkspeed: { ru: "Скорость", en: "Walk Speed" },
   attackpower: { ru: "Сила атаки", en: "Attack Power" },
+  meleeattackpower: { ru: "Сила ближн.", en: "Melee Attack Power" },
   attackspeed: { ru: "Скорость атаки", en: "Attack Speed" },
   rangeddamagemult: { ru: "Урон дальнего (мн.)", en: "Ranged Dmg (mult)" },
   rangedaccuracy: { ru: "Точность", en: "Accuracy" },
   rangedchargspeed: { ru: "Скор. натяжения", en: "Draw Speed" },
   hungerrate: { ru: "Голод", en: "Hunger Rate" },
   warmth: { ru: "Тепло", en: "Warmth" },
+  protection: { ru: "Защита", en: "Protection" },
+  miningspeedmult: { ru: "Скор. добычи (мн.)", en: "Mining Speed (mult)" },
+  falldamagemult: { ru: "Урон от падения (мн.)", en: "Fall Damage (mult)" },
+  temporaldrainmult: { ru: "Временной износ (мн.)", en: "Temporal Drain (mult)" },
+  jumpheightmul: { ru: "Высота прыжка (мн.)", en: "Jump Height (mult)" },
+  weightlimit: { ru: "Лимит веса", en: "Weight Limit" },
+  stealth: { ru: "Скрытность", en: "Stealth" },
+  healingeffectiveness: { ru: "Эффект лечения", en: "Healing Effectiveness" },
   critchance: { ru: "Шанс крита", en: "Crit Chance" },
   critdamage: { ru: "Урон крита", en: "Crit Damage" },
   knockbackmult: { ru: "Отброс (мн.)", en: "Knockback (mult)" },
   bossdamage: { ru: "Урон боссам", en: "Boss Damage" },
+  pvpdamage: { ru: "Урон игрокам", en: "PvP Damage" },
   fullhpdamage: { ru: "Урон при полном HP", en: "Full HP Damage" },
   healonkill: { ru: "Лечение за убийство", en: "Heal on Kill" },
   viewdistance: { ru: "Дальность обзора", en: "View Distance" },
   maxoxygen: { ru: "Макс. кислород", en: "Max Oxygen" },
+  damagetier: { ru: "Уровень урона", en: "Damage Tier" },
   filterchargehours: { ru: "Заряд фильтра (ч)", en: "Filter Charge (h)" },
   uraniummaskchargehours: { ru: "Заряд маски (ч)", en: "Mask Charge (h)" },
   furcoatchargehours: { ru: "Заряд шубы (ч)", en: "Coat Charge (h)" },
@@ -116,7 +127,27 @@ export const ATTRIBUTE_NAMES: Record<string, Record<string, string>> = {
 export const PERCENT_ATTRIBUTES = new Set([
   "walkspeed", "attackspeed", "rangeddamagemult", "rangedaccuracy", "rangedchargspeed",
   "hungerrate", "critchance", "critdamage", "knockbackmult", "bossdamage",
-  "fullhpdamage", "healonkill",
+  "fullhpdamage", "healonkill", "miningspeedmult", "falldamagemult",
+  "temporaldrainmult", "jumpheightmul", "weightlimit", "viewdistance",
+  "stealth", "healingeffectiveness", "pvpdamage",
+]);
+
+/** Attributes where positive value = debuff, negative = buff (inverted) */
+export const INVERTED_ATTRIBUTES = new Set([
+  "hungerrate", "temporaldrainmult", "falldamagemult",
+]);
+
+/** Special attributes (charges, timers — not buff or debuff) */
+export const SPECIAL_ATTRIBUTES = new Set([
+  "secondchancecharges", "damagetier",
+]);
+
+/** Attributes that use unit suffix (HP, dmg) instead of percentage */
+export const UNIT_HP_ATTRIBUTES = new Set([
+  "attackpower", "meleeattackpower", "maxhealthflat",
+]);
+export const UNIT_DMG_ATTRIBUTES = new Set([
+  "protection",
 ]);
 
 // Known item effect triggers with descriptions
@@ -245,7 +276,47 @@ export function attrFromDisplay(attr: string, display: number): number {
 /** Get suffix for display (% or empty) */
 export function attrSuffix(attr: string): string {
   if (PERCENT_ATTRIBUTES.has(attr)) return "%";
+  if (UNIT_HP_ATTRIBUTES.has(attr)) return " hp";
+  if (UNIT_DMG_ATTRIBUTES.has(attr)) return " dmg";
+  if (attr === "warmth") return "°C";
   return "";
+}
+
+/** Check if attribute is special (charges, timers — not buff or debuff) */
+export function isSpecialAttribute(shortKey: string): boolean {
+  return SPECIAL_ATTRIBUTES.has(shortKey) || shortKey.endsWith("chargehours");
+}
+
+/** Check if a value is beneficial (buff) for this attribute */
+export function isValueBeneficial(shortKey: string, value: number): boolean {
+  if (value === 0) return false;
+  if (INVERTED_ATTRIBUTES.has(shortKey)) return value < 0;
+  return value > 0;
+}
+
+/** Check if a value is a debuff for this attribute */
+export function isValueDebuff(shortKey: string, value: number): boolean {
+  if (value === 0) return false;
+  return !isValueBeneficial(shortKey, value);
+}
+
+/** Format attribute value for display (matching framework tooltip format) */
+export function formatAttributeValue(shortKey: string, value: number): string {
+  const prefix = value >= 0 ? "+" : "";
+  if (isSpecialAttribute(shortKey)) {
+    if (shortKey === "damagetier") return `${Math.floor(value)}`;
+    const unit = shortKey.endsWith("chargehours") ? "ч" : "";
+    return `${value.toFixed(1)}${unit}`;
+  }
+  if (PERCENT_ATTRIBUTES.has(shortKey)) return `${prefix}${(value * 100).toFixed(1)}%`;
+  if (shortKey === "warmth") return `${prefix}${value.toFixed(1)}°C`;
+  if (UNIT_HP_ATTRIBUTES.has(shortKey)) return `${prefix}${value.toFixed(1)} hp`;
+  if (UNIT_DMG_ATTRIBUTES.has(shortKey)) return `${prefix}${value.toFixed(1)} dmg`;
+  if (shortKey === "maxoxygen") {
+    const seconds = value / 800;
+    return `${prefix}${seconds.toFixed(1)}s`;
+  }
+  return `${prefix}${value.toFixed(2)}`;
 }
 
 // Known boss ability codes with descriptions (bilingual)
@@ -314,98 +385,180 @@ export const BOSS_ABILITY_CODES = Object.keys(BOSS_ABILITIES);
 
 
 // All available quest objective types
-export const QUEST_OBJECTIVES: Record<string, string> = {
-  walkdistance: "Walk distance (meters)",
-  randomkill: "Random kill (pre-rolled targets)",
-  checkvariable: "Check player variable",
-  timeofday: "Time of day gate",
-  interactat: "Interact at coordinates",
-  interactcount: "Interact count at coords",
-  plantflowers: "Plant flowers nearby",
-  hasattribute: "Has player attribute",
-  reachwaypoint: "Reach waypoint",
-  hasitem: "Has item in inventory",
-  wearing: "Wearing item",
-  interactwithentity: "Interact with entity",
-  inland: "Inside land claim",
-  landgate: "Land claim gate",
-  killnear: "Kill near coordinate",
-  killactiontarget: "Kill marked target",
-  sequence: "Sequence of objectives",
-  temporalstorm: "Survive temporal storms",
-  killwithweapon: "Kill with weapon type",
-  harvestcrop: "Harvest crops",
-  mineblock: "Mine blocks",
-  placeblock: "Place blocks",
-  fishcatch: "Catch fish",
-  timer: "Timer gate",
-  craftitem: "Craft items",
-  smeltitem: "Smelt items",
+export const QUEST_OBJECTIVES: Record<string, { ru: string; en: string }> = {
+  walkdistance: { ru: "Пройти расстояние (метры)", en: "Walk distance (meters)" },
+  randomkill: { ru: "Случайное убийство (предзаготовленные цели)", en: "Random kill (pre-rolled targets)" },
+  checkvariable: { ru: "Проверить переменную игрока", en: "Check player variable" },
+  timeofday: { ru: "Время суток", en: "Time of day gate" },
+  interactat: { ru: "Взаимодействие на координатах", en: "Interact at coordinates" },
+  interactcount: { ru: "Счётчик взаимодействий", en: "Interact count at coords" },
+  plantflowers: { ru: "Посадить цветы рядом", en: "Plant flowers nearby" },
+  hasattribute: { ru: "Наличие атрибута игрока", en: "Has player attribute" },
+  reachwaypoint: { ru: "Добраться до точки", en: "Reach waypoint" },
+  hasitem: { ru: "Наличие предмета", en: "Has item in inventory" },
+  wearing: { ru: "Одет предмет", en: "Wearing item" },
+  interactwithentity: { ru: "Взаимодействие с сущностью", en: "Interact with entity" },
+  inland: { ru: "Внутри клейма", en: "Inside land claim" },
+  landgate: { ru: "Ворота клейма", en: "Land claim gate" },
+  killnear: { ru: "Убить возле координат", en: "Kill near coordinate" },
+  killactiontarget: { ru: "Убить отмеченную цель", en: "Kill marked target" },
+  sequence: { ru: "Последовательность целей", en: "Sequence of objectives" },
+  temporalstorm: { ru: "Пережить временные бури", en: "Survive temporal storms" },
+  killwithweapon: { ru: "Убить оружием типа", en: "Kill with weapon type" },
+  harvestcrop: { ru: "Собрать урожай", en: "Harvest crops" },
+  mineblock: { ru: "Добывать блоки", en: "Mine blocks" },
+  placeblock: { ru: "Размещать блоки", en: "Place blocks" },
+  fishcatch: { ru: "Поймать рыбу", en: "Catch fish" },
+  timer: { ru: "Таймер", en: "Timer gate" },
+  craftitem: { ru: "Скрафтить предметы", en: "Craft items" },
+  smeltitem: { ru: "Выплавить предметы", en: "Smelt items" },
 };
 
 export const QUEST_OBJECTIVE_CODES = Object.keys(QUEST_OBJECTIVES);
 
 // All available quest action types
-export const QUEST_ACTIONS: Record<string, string> = {
+export const QUEST_ACTIONS: Record<string, { ru: string; en: string }> = {
   // Commands
-  servercommand: "Execute server command",
-  playercommand: "Execute player command",
+  servercommand: { ru: "Серверная команда", en: "Execute server command" },
+  playercommand: { ru: "Команда игрока", en: "Execute player command" },
   // Core quest
-  acceptquest: "Accept quest",
-  completequest: "Complete quest",
-  despawnquestgiver: "Despawn quest giver",
-  openquests: "Open quest selection GUI",
-  trackboss: "Track boss distance",
-  playsound: "Play sound",
-  preloadbossmusic: "Preload boss music",
+  acceptquest: { ru: "Принять квест", en: "Accept quest" },
+  completequest: { ru: "Завершить квест", en: "Complete quest" },
+  despawnquestgiver: { ru: "Деспавн квестгивера", en: "Despawn quest giver" },
+  openquests: { ru: "Открыть GUI выбора квестов", en: "Open quest selection GUI" },
+  trackboss: { ru: "Отслеживать босса", en: "Track boss distance" },
+  playsound: { ru: "Воспроизвести звук", en: "Play sound" },
+  preloadbossmusic: { ru: "Предзагрузить музыку босса", en: "Preload boss music" },
   // Items
-  takeitem: "Take item from player",
-  randomquestitem: "Give random quest item",
-  giveitem: "Give item",
-  questitem: "Give action item",
-  giveactionitem: "Give action item (alias)",
-  consumeactionitem: "Consume action item",
+  takeitem: { ru: "Забрать предмет", en: "Take item from player" },
+  randomquestitem: { ru: "Случайный квестовый предмет", en: "Give random quest item" },
+  giveitem: { ru: "Выдать предмет", en: "Give item" },
+  questitem: { ru: "Выдать action-предмет", en: "Give action item" },
+  giveactionitem: { ru: "Выдать action-предмет (alias)", en: "Give action item (alias)" },
+  consumeactionitem: { ru: "Потребить action-предмет", en: "Consume action item" },
   // Journal
-  addjournalentry: "Add journal entry",
-  addvanillajournalentry: "Add vanilla journal entry",
+  addjournalentry: { ru: "Добавить запись в журнал", en: "Add journal entry" },
+  addvanillajournalentry: { ru: "Ванильная запись в журнал", en: "Add vanilla journal entry" },
   // Player
-  addreputation: "Add reputation",
-  addplayerattribute: "Set player attribute",
-  addplayerint: "Add player int",
-  landclaimallowance: "Set land claim allowance",
-  landclaimmaxareas: "Set max land claim areas",
-  removeplayerattribute: "Remove player attribute",
-  healplayer: "Heal player",
-  allowcharselonce: "Allow char selection once",
-  addtraits: "Add traits",
-  removetraits: "Remove traits",
+  addreputation: { ru: "Добавить репутацию", en: "Add reputation" },
+  addplayerattribute: { ru: "Установить атрибут игрока", en: "Set player attribute" },
+  addplayerint: { ru: "Добавить int игроку", en: "Add player int" },
+  landclaimallowance: { ru: "Лимит клейма", en: "Set land claim allowance" },
+  landclaimmaxareas: { ru: "Макс. областей клейма", en: "Set max land claim areas" },
+  removeplayerattribute: { ru: "Убрать атрибут игрока", en: "Remove player attribute" },
+  healplayer: { ru: "Вылечить игрока", en: "Heal player" },
+  allowcharselonce: { ru: "Разрешить смену персонажа", en: "Allow char selection once" },
+  addtraits: { ru: "Добавить черты", en: "Add traits" },
+  removetraits: { ru: "Убрать черты", en: "Remove traits" },
   // Objective helpers
-  resetwalkdistance: "Reset walk distance",
-  checkobjective: "Force check objectives",
-  markinteraction: "Mark interaction",
-  markentityinteraction: "Mark entity interaction",
-  randomkill: "Setup random kill targets",
-  resettimer: "Reset timer",
-  resetexperimentalobjective: "Reset experimental objective",
+  resetwalkdistance: { ru: "Сбросить пройденное расстояние", en: "Reset walk distance" },
+  checkobjective: { ru: "Форсировать проверку целей", en: "Force check objectives" },
+  markinteraction: { ru: "Отметить взаимодействие", en: "Mark interaction" },
+  markentityinteraction: { ru: "Отметить взаимодействие с сущностью", en: "Mark entity interaction" },
+  randomkill: { ru: "Настроить случайные цели", en: "Setup random kill targets" },
+  resettimer: { ru: "Сбросить таймер", en: "Reset timer" },
+  resetexperimentalobjective: { ru: "Сбросить экспериментальную цель", en: "Reset experimental objective" },
   // Entity spawning
-  spawnentities: "Spawn entities at giver",
-  spawnentitiesatplayer: "Spawn entities at player",
-  spawnany: "Spawn random entity",
-  spawnsmoke: "Spawn smoke effect",
-  recruitentity: "Recruit entity",
+  spawnentities: { ru: "Спавн сущностей у квестгивера", en: "Spawn entities at giver" },
+  spawnentitiesatplayer: { ru: "Спавн сущностей у игрока", en: "Spawn entities at player" },
+  spawnany: { ru: "Случайный спавн сущности", en: "Spawn random entity" },
+  spawnsmoke: { ru: "Спавн эффекта дыма", en: "Spawn smoke effect" },
+  recruitentity: { ru: "Завербовать сущность", en: "Recruit entity" },
   // Entity control
-  cycleentityanimation: "Cycle entity animation",
-  damageentity: "Damage entity",
+  cycleentityanimation: { ru: "Сменить анимацию сущности", en: "Cycle entity animation" },
+  damageentity: { ru: "Урон сущности", en: "Damage entity" },
   // UI
-  showquiz: "Show quiz",
-  closedialogue: "Close dialogue",
-  revealname: "Reveal NPC name",
-  notify: "Show notification",
-  showquestfinaldialog: "Show quest final dialog",
-  discover: "Show discovery message",
+  showquiz: { ru: "Показать викторину", en: "Show quiz" },
+  closedialogue: { ru: "Закрыть диалог", en: "Close dialogue" },
+  revealname: { ru: "Раскрыть имя NPC", en: "Reveal NPC name" },
+  notify: { ru: "Показать уведомление", en: "Show notification" },
+  showquestfinaldialog: { ru: "Финальный диалог квеста", en: "Show quest final dialog" },
+  discover: { ru: "Сообщение об открытии", en: "Show discovery message" },
+  opentransmog: { ru: "Открыть GUI трансмогрификации", en: "Open transmog GUI" },
   // World
-  cooldownblock: "Cooldown block",
-  setquestgiverattribute: "Set quest giver attribute",
+  cooldownblock: { ru: "Кулдаун блока", en: "Cooldown block" },
+  setquestgiverattribute: { ru: "Установить атрибут квестгивера", en: "Set quest giver attribute" },
 };
 
 export const QUEST_ACTION_CODES = Object.keys(QUEST_ACTIONS);
+
+// ─── Entity Appearance Presets ──────────────────────────────────────────────
+
+export const ENTITY_CLASSES: Record<string, { ru: string; en: string }> = {
+  EntityAgent: { ru: "Агент (обычный NPC)", en: "Agent (regular NPC)" },
+  EntityTrader: { ru: "Торговец", en: "Trader" },
+  EntityPlayerBot: { ru: "Игрок-бот (серафим)", en: "Player-bot (seraph)" },
+};
+
+export const ENTITY_CLASS_CODES = Object.keys(ENTITY_CLASSES);
+
+export const ENTITY_SHAPES: Record<string, { ru: string; en: string }> = {
+  // Humanoids
+  "albase:entity/humanoid/trader": { ru: "Трейдер (albase)", en: "Trader (albase)" },
+  "game:entity/humanoid/seraph-faceless": { ru: "Серафим безликий", en: "Seraph faceless" },
+  "game:entity/humanoid/seraph-hairless": { ru: "Серафим (без волос)", en: "Seraph hairless" },
+  "game:entity/humanoid/seraph": { ru: "Серафим", en: "Seraph" },
+  "game:entity/humanoid/trader": { ru: "Ванильный трейдер", en: "Vanilla trader" },
+  "game:entity/humanoid/trader-female": { ru: "Трейдер-женщина", en: "Trader female" },
+  "game:entity/humanoid/villager-female": { ru: "Жительница", en: "Villager female" },
+  "game:entity/humanoid/villager-male": { ru: "Житель", en: "Villager male" },
+  "game:entity/humanoid/villager-child": { ru: "Житель-ребёнок", en: "Villager child" },
+  "game:entity/humanoid/tobias": { ru: "Тобиас", en: "Tobias" },
+  // Drifters (lore)
+  "survival:entity/lore/drifter/surface": { ru: "Дрифтер (обычный)", en: "Drifter (surface)" },
+  "survival:entity/lore/drifter/spiked1": { ru: "Дрифтер (шипы 1)", en: "Drifter (spiked 1)" },
+  "survival:entity/lore/drifter/spiked2": { ru: "Дрифтер (шипы 2)", en: "Drifter (spiked 2)" },
+  "survival:entity/lore/drifter/deerhorn": { ru: "Дрифтер (оленьи рога)", en: "Drifter (deerhorn)" },
+  "survival:entity/lore/drifter/knife": { ru: "Дрифтер (нож)", en: "Drifter (knife)" },
+  "survival:entity/lore/drifter/double-headed": { ru: "Дрифтер (двуглавый)", en: "Drifter (double-headed)" },
+  // Bowtorns (lore)
+  "survival:entity/lore/bowtorn/surface": { ru: "Боуторн (обычный)", en: "Bowtorn (surface)" },
+  "survival:entity/lore/bowtorn/deep": { ru: "Боуторн (глубинный)", en: "Bowtorn (deep)" },
+  "survival:entity/lore/bowtorn/tainted": { ru: "Боуторн (осквернённый)", en: "Bowtorn (tainted)" },
+  "survival:entity/lore/bowtorn/corrupt": { ru: "Боуторн (разрушительный)", en: "Bowtorn (corrupt)" },
+  "survival:entity/lore/bowtorn/nightmare": { ru: "Боуторн (кошмар)", en: "Bowtorn (nightmare)" },
+  "survival:entity/lore/bowtorn/gearfoot": { ru: "Боуторн (шестероног)", en: "Bowtorn (gearfoot)" },
+  // Shivers (lore)
+  "survival:entity/lore/shiver/surface": { ru: "Шивер (обычный)", en: "Shiver (surface)" },
+  "survival:entity/lore/shiver/deep": { ru: "Шивер (глубинный)", en: "Shiver (deep)" },
+  "survival:entity/lore/shiver/tainted": { ru: "Шивер (осквернённый)", en: "Shiver (tainted)" },
+  "survival:entity/lore/shiver/corrupt": { ru: "Шивер (разрушительный)", en: "Shiver (corrupt)" },
+  "survival:entity/lore/shiver/nightmare": { ru: "Шивер (кошмар)", en: "Shiver (nightmare)" },
+  "survival:entity/lore/shiver/bellhead": { ru: "Шивер (колокололов)", en: "Shiver (bellhead)" },
+  "survival:entity/lore/shiver/deepsplit": { ru: "Шивер (расколотый)", en: "Shiver (deepsplit)" },
+  "survival:entity/lore/shiver/stilt": { ru: "Шивер (ходуль)", en: "Shiver (stilt)" },
+  // Other lore creatures
+  "survival:entity/lore/locust/locust-normal": { ru: "Саранча (обычная)", en: "Locust (normal)" },
+  "survival:entity/lore/locust/locust-corrupt": { ru: "Саранча (разрушительная)", en: "Locust (corrupt)" },
+  "survival:entity/lore/eidolon/eidolon-normal": { ru: "Эйдолон (обычный)", en: "Eidolon (normal)" },
+  "survival:entity/lore/eidolon/eidolon-corrupt": { ru: "Эйдолон (разрушительный)", en: "Eidolon (corrupt)" },
+  "survival:entity/lore/bell/bell-surface": { ru: "Колокол (обычный)", en: "Bell (surface)" },
+  "survival:entity/lore/bell/bell-deep": { ru: "Колокол (глубинный)", en: "Bell (deep)" },
+  "survival:entity/lore/erel/erel-surface": { ru: "Эрел (обычный)", en: "Erel (surface)" },
+  "survival:entity/lore/erel/erel-deep": { ru: "Эрел (глубинный)", en: "Erel (deep)" },
+  "survival:entity/lore/supermech/supermech": { ru: "Супермех", en: "Supermech" },
+  // Albase custom
+  "albase:entity/lore/eidolon/guardian": { ru: "Эйдолон-страж (albase)", en: "Eidolon guardian (albase)" },
+  "albase:entity/lore/locust/locust-bronze": { ru: "Саранча бронзовая (albase)", en: "Locust bronze (albase)" },
+  "albase:entity/lore/locust/locust-corrupt-sawblade": { ru: "Саранча пильная (albase)", en: "Locust corrupt sawblade (albase)" },
+};
+
+export const ENTITY_SHAPE_CODES = Object.keys(ENTITY_SHAPES);
+
+export const ENTITY_TEXTURES: Record<string, { ru: string; en: string }> = {
+  "albase:entity/humanoid/traderclothes/set1": { ru: "Одежда трейдера 1 (albase)", en: "Trader clothes 1 (albase)" },
+  "albase:entity/humanoid/traderclothes/set2": { ru: "Одежда трейдера 2 (albase)", en: "Trader clothes 2 (albase)" },
+  "albase:entity/humanoid/traderclothes/set3": { ru: "Одежда трейдера 3 (albase)", en: "Trader clothes 3 (albase)" },
+  "albase:entity/humanoid/traderclothes/set4": { ru: "Одежда трейдера 4 (albase)", en: "Trader clothes 4 (albase)" },
+  "albase:entity/humanoid/traderclothes/set5": { ru: "Одежда трейдера 5 (albase)", en: "Trader clothes 5 (albase)" },
+  "albase:entity/humanoid/trader": { ru: "Базовая текстура трейдера (albase)", en: "Base trader texture (albase)" },
+  "game:entity/humanoid/trader": { ru: "Ванильный трейдер", en: "Vanilla trader" },
+  "game:entity/humanoid/traderclothes/set1": { ru: "Ванильная одежда 1", en: "Vanilla clothes 1" },
+  "game:entity/humanoid/traderclothes/set2": { ru: "Ванильная одежда 2", en: "Vanilla clothes 2" },
+  "game:entity/humanoid/traderclothes/set3": { ru: "Ванильная одежда 3", en: "Vanilla clothes 3" },
+  "game:entity/humanoid/traderclothes/set4": { ru: "Ванильная одежда 4", en: "Vanilla clothes 4" },
+  "game:entity/humanoid/traderclothes/set5": { ru: "Ванильная одежда 5", en: "Vanilla clothes 5" },
+  "game:entity/humanoid/seraph-naked-hairless": { ru: "Серафим (без волос)", en: "Seraph naked hairless" },
+};
+
+export const ENTITY_TEXTURE_CODES = Object.keys(ENTITY_TEXTURES);

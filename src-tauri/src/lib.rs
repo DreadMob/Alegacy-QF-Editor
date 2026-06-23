@@ -36,6 +36,10 @@ pub fn run() {
             load_mob_display_names,
             load_custom_icons,
             load_infogui,
+            load_framework_configs,
+            load_module_switches,
+            load_core_config,
+            load_runes,
             // Analytics
             load_analytics,
             // File operations
@@ -61,10 +65,15 @@ pub fn run() {
             create_boss_file,
             create_npc_files,
             create_boss_hunt_file,
+            create_runes_file,
             create_questland_file,
             get_default_item_config_path,
             save_patchnote_file,
             import_json_into_mod,
+            create_lang_file,
+            // Shape scanner
+            scan_shapes,
+            find_vs_game_path,
             // Raid system
             load_raids,
             load_raid_packs,

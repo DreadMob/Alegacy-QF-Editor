@@ -1,11 +1,16 @@
 <script lang="ts">
-  import { RefreshCw, Save, Plus, Search, ChevronRight, ChevronDown, X, AlertCircle, Skull, Heart, Zap } from "@lucide/svelte";
+  import { RefreshCw, Save, Plus, Search, ChevronRight, ChevronDown, X, AlertCircle, Skull, Heart, Zap, Bot } from "@lucide/svelte";
   import { loadBossEntities, saveJsonFile, api } from "../lib/fileService";
   import { createBossTemplate, type BossTemplateType } from "../lib/templates";
-  import { BOSS_ABILITIES, BOSS_ABILITY_CODES, type BossEntity, type BossBehavior, type BossStage } from "../lib/types";
+  import { BOSS_ABILITIES, BOSS_ABILITY_CODES, ENTITY_CLASSES, ENTITY_CLASS_CODES, ENTITY_SHAPES, ENTITY_SHAPE_CODES, ENTITY_TEXTURES, ENTITY_TEXTURE_CODES, type BossEntity, type BossBehavior, type BossStage } from "../lib/types";
+  import { getStageFields, getFlatFields, isStagedAbility, getFieldTooltip, type AbilityFieldDef } from "../lib/abilitySchemas";
   import { t, type Lang } from "../lib/i18n";
+  import { onEditorSave } from "../lib/useSaveShortcut";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import BoolToggle from "./BoolToggle.svelte";
+  import InfoTooltip from "./InfoTooltip.svelte";
+  import LangKeyInput from "./LangKeyInput.svelte";
+  import { loadShapes, groupShapesByCategory, getVsGamePath, type ShapeEntry, type ShapeGroup } from "../lib/shapeStore";
 
   interface Props {
     modPath: string;
@@ -27,6 +32,7 @@
   // Apply initial filter from command palette navigation
   $effect(() => { if (initialFilter) bossFilter = initialFilter; });
   let showCreateBoss = $state(false);
+  let showAppearance = $state(false);
   let newBossCode = $state("");
   let newBossHp = $state(1000);
   let newBossHitboxX = $state(1.0);
@@ -36,8 +42,30 @@
   let showDeleteBoss = $state(false);
   let showBatchHp = $state(false);
   let batchHpFactor = $state(1.0);
-  let newStageKeys = $state<Record<string, { key: string; value: string }>>({});
-  let newAbilityProps = $state<Record<number, { key: string; value: string }>>({});
+  let newStageFieldPicker = $state<Record<string, string>>({});
+  let newAbilityFieldPicker = $state<Record<number, string>>({});
+  let dynamicShapes = $state<ShapeEntry[]>([]);
+  let shapeGroups = $state<ShapeGroup[]>([]);
+  let shapeFilter = $state("");
+  let localizationData = $state<Record<string, Record<string, string>>>({});
+
+  let filteredShapeGroups = $derived.by(() => {
+    if (!shapeFilter) return shapeGroups;
+    const f = shapeFilter.toLowerCase();
+    return shapeGroups
+      .map((g) => ({
+        ...g,
+        shapes: g.shapes.filter((s) => s.name.toLowerCase().includes(f) || s.path.toLowerCase().includes(f)),
+      }))
+      .filter((g) => g.shapes.length > 0);
+  });
+
+  async function refreshShapes() {
+    dynamicShapes = await loadShapes();
+    shapeGroups = groupShapesByCategory(dynamicShapes);
+  }
+
+  $effect(() => { refreshShapes(); });
 
   let currentBoss = $derived.by(() => {
     if (selectedBoss >= 0 && selectedBoss < bosses.length) return bosses[selectedBoss];
@@ -83,14 +111,96 @@
     loading = true;
     error = "";
     try {
-      bosses = await loadBossEntities(modPath);
+      const [bossResult, langResult] = await Promise.all([
+        loadBossEntities(modPath),
+        api.loadLocalization(modPath).catch(() => []),
+      ]);
+      bosses = bossResult;
+      const langObj: Record<string, Record<string, string>> = {};
+      for (const lf of langResult) {
+        if (!langObj[lf.locale]) langObj[lf.locale] = {};
+        Object.assign(langObj[lf.locale], lf.data);
+      }
+      localizationData = langObj;
       if (bosses.length > 0) selectedBoss = 0;
       else error = t("bosses.notFound", lang);
     } catch (e: any) {
       error = `${e?.message || e}`;
     }
     loading = false;
+    // Restore last selected boss
+    const savedCode = localStorage.getItem("alegacy-boss-selected");
+    if (savedCode) {
+      const idx = bosses.findIndex(b => b.data.code === savedCode);
+      if (idx >= 0) selectedBoss = idx;
+    }
   }
+
+  function isLangKey(s: string): boolean {
+    if (!s) return false;
+    if (s.includes("<") || s.includes(">")) return false;
+    return /^[a-z0-9_-]+:[a-z0-9_-]+/i.test(s);
+  }
+
+  function getLocalizedText(key: string): string {
+    if (!key) return "";
+    const bareKey = key.includes(":") ? key.substring(key.indexOf(":") + 1) : key;
+    const keysToTry = [key, bareKey];
+    for (const k of keysToTry) {
+      const data = localizationData[lang];
+      if (data && k in data) return data[k];
+      const ru = localizationData["ru"];
+      if (ru && k in ru) return ru[k];
+      const en = localizationData["en"];
+      if (en && k in en) return en[k];
+    }
+    return "";
+  }
+
+  function stripHtml(s: string): string {
+    return s.replace(/<[^>]*>/g, "").trim();
+  }
+
+  function getBossNameTagBehavior(data: BossEntity): any | null {
+    const behaviors = (data.client as any)?.behaviors || [];
+    return behaviors.find((b: any) => b.code === "bossnametag") || null;
+  }
+
+  function getBossNameLangKey(data: BossEntity): string {
+    const nt = getBossNameTagBehavior(data);
+    return nt?.nameLangKey || "";
+  }
+
+  function getBossDisplayName(data: BossEntity): string {
+    const key = getBossNameLangKey(data);
+    if (key) {
+      const translated = getLocalizedText(key);
+      if (translated) return stripHtml(translated);
+      return key;
+    }
+    return data.code;
+  }
+
+  function updateBossNameLangKey(value: string) {
+    if (!currentBoss) return;
+    if (!currentBoss.data.client) (currentBoss.data as any).client = { behaviors: [] };
+    if (!(currentBoss.data.client as any).behaviors) (currentBoss.data.client as any).behaviors = [];
+    let nt = getBossNameTagBehavior(currentBoss.data);
+    if (!nt) {
+      nt = { code: "bossnametag" };
+      (currentBoss.data.client as any).behaviors.push(nt);
+    }
+    if (value) nt.nameLangKey = value;
+    else delete nt.nameLangKey;
+    markBossChanged();
+  }
+
+  // Persist selected boss
+  $effect(() => {
+    if (selectedBoss >= 0 && bosses[selectedBoss]) {
+      localStorage.setItem("alegacy-boss-selected", bosses[selectedBoss].data.code);
+    }
+  });
 
   function toggleAbility(id: string) {
     if (expandedAbilities.has(id)) expandedAbilities.delete(id);
@@ -98,44 +208,32 @@
     expandedAbilities = new Set(expandedAbilities);
   }
 
-  function updateStageValue(abilityIdx: number, stageIdx: number, key: string, value: string) {
+  function updateStageValue(abilityIdx: number, stageIdx: number, key: string, value: any) {
     if (!currentBoss) return;
     const abilities = (currentBoss.data.server?.behaviors ?? []).filter(
       (b) => b.code.startsWith("boss") && b.code !== "emotionstates"
     );
     const ability = abilities[abilityIdx];
     if (!ability?.stages?.[stageIdx]) return;
-    const numVal = parseFloat(value);
-    if (!isNaN(numVal) && value.trim() !== "" && /^-?\d+\.?\d*$/.test(value.trim())) {
-      ability.stages[stageIdx][key] = numVal;
-    } else if (value === "true" || value === "false") {
-      ability.stages[stageIdx][key] = value === "true";
-    } else {
-      ability.stages[stageIdx][key] = value;
-    }
+    ability.stages[stageIdx][key] = value;
     unsavedChanges.add(currentBoss.path);
     unsavedChanges = new Set(unsavedChanges);
     bosses = [...bosses];
   }
 
-  function addStageKey(abilityIdx: number, stageIdx: number, key: string, value: string) {
-    if (!currentBoss || !key.trim()) return;
+  function addStageField(abilityIdx: number, stageIdx: number, field: AbilityFieldDef) {
+    if (!currentBoss) return;
     const abilities = (currentBoss.data.server?.behaviors ?? []).filter(
       (b) => b.code.startsWith("boss") && b.code !== "emotionstates"
     );
     const ability = abilities[abilityIdx];
     if (!ability?.stages?.[stageIdx]) return;
-    const numVal = parseFloat(value);
-    if (!isNaN(numVal) && value.trim() !== "" && /^-?\d+\.?\d*$/.test(value.trim())) {
-      ability.stages[stageIdx][key] = numVal;
-    } else if (value === "true" || value === "false") {
-      ability.stages[stageIdx][key] = value === "true";
-    } else {
-      ability.stages[stageIdx][key] = value;
+    if (!(field.key in ability.stages[stageIdx])) {
+      ability.stages[stageIdx][field.key] = field.default !== undefined ? field.default : (field.type === "number" ? 0 : field.type === "boolean" ? false : "");
+      unsavedChanges.add(currentBoss.path);
+      unsavedChanges = new Set(unsavedChanges);
+      bosses = [...bosses];
     }
-    unsavedChanges.add(currentBoss.path);
-    unsavedChanges = new Set(unsavedChanges);
-    bosses = [...bosses];
   }
 
   function removeStageKey(abilityIdx: number, stageIdx: number, key: string) {
@@ -151,44 +249,32 @@
     bosses = [...bosses];
   }
 
-  function updateAbilityProperty(abilityIdx: number, key: string, value: string) {
+  function updateAbilityProperty(abilityIdx: number, key: string, value: any) {
     if (!currentBoss) return;
     const abilities = (currentBoss.data.server?.behaviors ?? []).filter(
       (b) => b.code.startsWith("boss") && b.code !== "emotionstates"
     );
     const ability = abilities[abilityIdx];
     if (!ability) return;
-    const numVal = parseFloat(value);
-    if (!isNaN(numVal) && value.trim() !== "" && /^-?\d+\.?\d*$/.test(value.trim())) {
-      ability[key] = numVal;
-    } else if (value === "true" || value === "false") {
-      ability[key] = value === "true";
-    } else {
-      ability[key] = value;
-    }
+    ability[key] = value;
     unsavedChanges.add(currentBoss.path);
     unsavedChanges = new Set(unsavedChanges);
     bosses = [...bosses];
   }
 
-  function addAbilityProperty(abilityIdx: number, key: string, value: string) {
-    if (!currentBoss || !key.trim()) return;
+  function addAbilityField(abilityIdx: number, field: AbilityFieldDef) {
+    if (!currentBoss) return;
     const abilities = (currentBoss.data.server?.behaviors ?? []).filter(
       (b) => b.code.startsWith("boss") && b.code !== "emotionstates"
     );
     const ability = abilities[abilityIdx];
     if (!ability) return;
-    const numVal = parseFloat(value);
-    if (!isNaN(numVal) && value.trim() !== "" && /^-?\d+\.?\d*$/.test(value.trim())) {
-      ability[key] = numVal;
-    } else if (value === "true" || value === "false") {
-      ability[key] = value === "true";
-    } else {
-      ability[key] = value;
+    if (!(field.key in ability)) {
+      ability[field.key] = field.default !== undefined ? field.default : (field.type === "number" ? 0 : field.type === "boolean" ? false : "");
+      unsavedChanges.add(currentBoss.path);
+      unsavedChanges = new Set(unsavedChanges);
+      bosses = [...bosses];
     }
-    unsavedChanges.add(currentBoss.path);
-    unsavedChanges = new Set(unsavedChanges);
-    bosses = [...bosses];
   }
 
   function removeAbilityProperty(abilityIdx: number, key: string) {
@@ -250,7 +336,7 @@
   function addAbility(code: string) {
     if (!currentBoss) return;
     if (!currentBoss.data.server) currentBoss.data.server = { behaviors: [] };
-    const hasStages = !['bosscombatmarker', 'bosshastargetsync', 'bossrespawn', 'bosspassiveregen', 'bossenrage', 'bossanticheese', 'bossarena', 'bosstelegraph', 'bossintoxaura', 'bosspotionsuppression', 'bossdamagesourceimmunity', 'bossintermissiondispel', 'bossmodelswap', 'bossgrowthritual'].includes(code);
+    const hasStages = isStagedAbility(code);
     const newBehavior: BossBehavior = { code };
     if (hasStages) {
       newBehavior.stages = [{ whenHealthRelBelow: 0.8, cooldownSeconds: 10 }];
@@ -317,6 +403,51 @@
     const entry = BOSS_ABILITIES[code];
     if (!entry) return code;
     return entry[lang] || entry["en"] || code;
+  }
+
+  function markBossChanged() {
+    if (!currentBoss) return;
+    unsavedChanges.add(currentBoss.path);
+    unsavedChanges = new Set(unsavedChanges);
+    bosses = [...bosses];
+  }
+
+  function updateBossEntityField(field: string, value: any) {
+    if (!currentBoss) return;
+    (currentBoss.data as any)[field] = value;
+    markBossChanged();
+  }
+
+  function updateBossClientField(field: string, value: any) {
+    if (!currentBoss) return;
+    if (!currentBoss.data.client) (currentBoss.data as any).client = { behaviors: [] };
+    (currentBoss.data.client as any)[field] = value;
+    markBossChanged();
+  }
+
+  function updateBossShape(base: string) {
+    if (!currentBoss) return;
+    if (!currentBoss.data.client) (currentBoss.data as any).client = { behaviors: [] };
+    if (!(currentBoss.data.client as any).shape) (currentBoss.data.client as any).shape = {};
+    (currentBoss.data.client as any).shape.base = base;
+    markBossChanged();
+  }
+
+  function updateBossTexture(base: string) {
+    if (!currentBoss) return;
+    if (!currentBoss.data.client) (currentBoss.data as any).client = { behaviors: [] };
+    if (!(currentBoss.data.client as any).texture) (currentBoss.data.client as any).texture = {};
+    (currentBoss.data.client as any).texture.base = base;
+    markBossChanged();
+  }
+
+  function updateBossHitbox(axis: "x" | "y", value: string) {
+    if (!currentBoss) return;
+    const n = parseFloat(value);
+    if (isNaN(n)) return;
+    if (!currentBoss.data.hitboxSize) currentBoss.data.hitboxSize = { x: 0.6, y: 1.75 };
+    currentBoss.data.hitboxSize[axis] = n;
+    markBossChanged();
   }
 
   function applyBatchHp() {
@@ -413,6 +544,7 @@
   $effect(() => {
     if (modPath) loadBosses();
   });
+  $effect(() => onEditorSave(saveCurrentBoss));
 </script>
 
 <div class="h-full flex flex-col">
@@ -470,7 +602,7 @@
     <div class="px-6 py-4 border-b border-zinc-800 bg-zinc-900/50">
       <div class="flex items-center gap-4 flex-wrap">
         <div class="flex flex-col gap-1">
-          <label class="text-[10px] text-zinc-500 uppercase tracking-wider">{t("form.bossCode", lang)}</label>
+          <span class="text-[10px] text-zinc-500 uppercase tracking-wider">{t("form.bossCode", lang)}</span>
           <input
             type="text"
             bind:value={newBossCode}
@@ -479,7 +611,7 @@
           />
         </div>
         <div class="flex flex-col gap-1">
-          <label class="text-[10px] text-zinc-500 uppercase tracking-wider">{t("form.hp", lang)}</label>
+          <span class="text-[10px] text-zinc-500 uppercase tracking-wider">{t("form.hp", lang)}</span>
           <input
             type="number"
             bind:value={newBossHp}
@@ -487,7 +619,7 @@
           />
         </div>
         <div class="flex flex-col gap-1">
-          <label class="text-[10px] text-zinc-500 uppercase tracking-wider">{t("form.hitboxX", lang)}</label>
+          <span class="text-[10px] text-zinc-500 uppercase tracking-wider">{t("form.hitboxX", lang)}</span>
           <input
             type="number"
             step="0.1"
@@ -496,7 +628,7 @@
           />
         </div>
         <div class="flex flex-col gap-1">
-          <label class="text-[10px] text-zinc-500 uppercase tracking-wider">{t("form.hitboxY", lang)}</label>
+          <span class="text-[10px] text-zinc-500 uppercase tracking-wider">{t("form.hitboxY", lang)}</span>
           <input
             type="number"
             step="0.1"
@@ -505,11 +637,14 @@
           />
         </div>
         <div class="flex flex-col gap-1">
-          <label class="text-[10px] text-zinc-500 uppercase tracking-wider">{t("form.template", lang)}</label>
+          <span class="text-[10px] text-zinc-500 uppercase tracking-wider">{t("form.template", lang)}</span>
           <select bind:value={newBossTemplate} class="text-xs">
             <option value="basic">{t("form.templateBasic", lang)}</option>
             <option value="phased">{t("form.templatePhased", lang)}</option>
             <option value="summoner">{t("form.templateSummoner", lang)}</option>
+            <option value="tank">{lang === "ru" ? "Танк" : "Tank"}</option>
+            <option value="fast">{lang === "ru" ? "Быстрый" : "Fast"}</option>
+            <option value="bosshunt">{lang === "ru" ? "Босс-хант" : "Boss Hunt"}</option>
           </select>
         </div>
         <div class="flex items-end gap-2 mt-auto">
@@ -590,7 +725,7 @@
                 onclick={() => (selectedBoss = idx)}
                 class="w-full flex items-center justify-between px-3 py-2 rounded-md text-xs transition-colors {selectedBoss === idx ? 'bg-blue-500/10 text-blue-400 border border-blue-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'} {unsavedChanges.has(boss.path) ? '!border-emerald-500/40' : ''}"
               >
-                <span class="font-mono truncate">{boss.data.code}</span>
+                <span class="truncate">{getBossDisplayName(boss.data)}</span>
                 <span class="text-[10px] text-zinc-500 shrink-0 ml-2">
                   {boss.data.server?.behaviors?.find((b) => b.code === "health")?.maxhealth ?? "?"}
                 </span>
@@ -613,7 +748,7 @@
                     onclick={() => (selectedBoss = idx)}
                     class="w-full flex items-center justify-between px-3 py-2 rounded-md text-xs transition-colors ml-2 {selectedBoss === idx ? 'bg-blue-500/10 text-blue-400 border border-blue-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'} {unsavedChanges.has(boss.path) ? '!border-emerald-500/40' : ''}"
                   >
-                    <span class="font-mono truncate">{boss.data.code}</span>
+                    <span class="truncate">{getBossDisplayName(boss.data)}</span>
                     <span class="text-[10px] text-zinc-500 shrink-0 ml-2">
                       {boss.data.server?.behaviors?.find((b) => b.code === "health")?.maxhealth ?? "?"}
                     </span>
@@ -635,7 +770,8 @@
                 <div class="bg-zinc-900 p-2 rounded-md border border-zinc-800">
                   <Skull size={18} class="text-zinc-300" />
                 </div>
-                <h3 class="text-lg font-semibold text-zinc-100 font-mono">{currentBoss.data.code}</h3>
+                <h3 class="text-lg font-semibold text-zinc-100">{getBossDisplayName(currentBoss.data)}</h3>
+                <span class="text-[10px] font-mono text-zinc-500">{currentBoss.data.code}</span>
                 {#if currentBoss.data.class}
                   <span class="text-[10px] font-mono bg-zinc-800 text-zinc-400 px-2 py-0.5 rounded">{currentBoss.data.class}</span>
                 {/if}
@@ -694,6 +830,90 @@
               </div>
             </div>
 
+            <!-- Appearance -->
+            <div class="mb-4">
+              <button onclick={() => showAppearance = !showAppearance} class="flex items-center gap-2 w-full px-3 py-2 bg-zinc-900/50 hover:bg-zinc-900 rounded-t-lg border border-zinc-800 transition-colors">
+                {#if showAppearance}<ChevronDown size={13} class="text-zinc-500" />{:else}<ChevronRight size={13} class="text-zinc-500" />{/if}
+                <Bot size={14} class="text-zinc-400" />
+                <span class="text-sm font-semibold text-zinc-100">{lang === "ru" ? "Внешний вид" : "Appearance"}</span>
+              </button>
+              {#if showAppearance}
+                <div class="border border-t-0 border-zinc-800 rounded-b-lg p-4 space-y-3 bg-zinc-950/30">
+                  <div class="flex flex-col gap-0.5">
+                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Ключ имени (bossnametag)" : "Name Lang Key (bossnametag)"}</span>
+                    <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации для отображения имени босса" : "Localization key for boss display name"}</span>
+                    <LangKeyInput value={getBossNameLangKey(currentBoss.data)} {lang} {localizationData} placeholder="alegacyvsquest:bossname-..." onchange={(v) => updateBossNameLangKey(v)} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => loadBosses()); }} />
+                  </div>
+                  <div class="flex flex-col gap-0.5">
+                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Класс сущности" : "Entity Class"}</span>
+                    <select value={currentBoss.data.class || "EntityAgent"} onchange={(e) => updateBossEntityField("class", (e.target as HTMLSelectElement).value)} class="w-full text-sm bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
+                      {#each ENTITY_CLASS_CODES as code}<option value={code}>{ENTITY_CLASSES[code]?.[lang] || ENTITY_CLASSES[code]?.["en"] || code}</option>{/each}
+                    </select>
+                  </div>
+                  <div class="flex flex-col gap-0.5">
+                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Модель" : "Shape"}</span>
+                    <div class="flex flex-col gap-1">
+                      <div class="flex gap-2">
+                        <select value={(currentBoss.data.client as any)?.shape?.base || ""} onchange={(e) => updateBossShape((e.target as HTMLSelectElement).value)} class="flex-1 text-sm bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
+                          <option value="">— {lang === "ru" ? "не выбрано" : "none"} —</option>
+                          {#if shapeGroups.length === 0}
+                            {#each ENTITY_SHAPE_CODES as code}<option value={code}>{ENTITY_SHAPES[code]?.[lang] || ENTITY_SHAPES[code]?.["en"] || code}</option>{/each}
+                          {:else}
+                            <optgroup label="{lang === "ru" ? "Быстрый доступ" : "Quick access"}">
+                              {#each ENTITY_SHAPE_CODES as code}<option value={code}>{ENTITY_SHAPES[code]?.[lang] || ENTITY_SHAPES[code]?.["en"] || code}</option>{/each}
+                            </optgroup>
+                            {#each filteredShapeGroups as group}
+                              <optgroup label={group.category}>
+                                {#each group.shapes as shape}
+                                  <option value={shape.path}>{shape.name}</option>
+                                {/each}
+                              </optgroup>
+                            {/each}
+                          {/if}
+                        </select>
+                        <input type="text" value={(currentBoss.data.client as any)?.shape?.base || ""} onchange={(e) => updateBossShape((e.target as HTMLInputElement).value)} class="w-56 text-xs font-mono bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-zinc-400" placeholder="custom:path" />
+                      </div>
+                      {#if shapeGroups.length > 0}
+                        <input type="text" bind:value={shapeFilter} placeholder={lang === "ru" ? "Фильтр шейпов..." : "Filter shapes..."} class="w-full text-[10px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-500" />
+                      {/if}
+                    </div>
+                  </div>
+                  <div class="flex flex-col gap-0.5">
+                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Текстура" : "Texture"}</span>
+                    <div class="flex gap-2">
+                      <select value={(currentBoss.data.client as any)?.texture?.base || ""} onchange={(e) => updateBossTexture((e.target as HTMLSelectElement).value)} class="flex-1 text-sm bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
+                        <option value="">— {lang === "ru" ? "не выбрано" : "none"} —</option>
+                        {#each ENTITY_TEXTURE_CODES as code}<option value={code}>{ENTITY_TEXTURES[code]?.[lang] || ENTITY_TEXTURES[code]?.["en"] || code}</option>{/each}
+                      </select>
+                      <input type="text" value={(currentBoss.data.client as any)?.texture?.base || ""} onchange={(e) => updateBossTexture((e.target as HTMLInputElement).value)} class="w-56 text-xs font-mono bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-zinc-400" placeholder="custom:path" />
+                    </div>
+                  </div>
+                  <div class="grid grid-cols-3 gap-3">
+                    <div class="flex flex-col gap-0.5">
+                      <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Размер" : "Size"}</span>
+                      <input type="number" step="0.05" value={currentBoss.data.client?.size ?? 1.0} onchange={(e) => updateBossClientField("size", parseFloat((e.target as HTMLInputElement).value) || 1.0)} class="w-full text-sm" />
+                    </div>
+                    <div class="flex flex-col gap-0.5">
+                      <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Хитбокс X" : "Hitbox X"}</span>
+                      <input type="number" step="0.1" value={currentBoss.data.hitboxSize?.x ?? 0.6} onchange={(e) => updateBossHitbox("x", (e.target as HTMLInputElement).value)} class="w-full text-sm" />
+                    </div>
+                    <div class="flex flex-col gap-0.5">
+                      <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Хитбокс Y" : "Hitbox Y"}</span>
+                      <input type="number" step="0.1" value={currentBoss.data.hitboxSize?.y ?? 1.75} onchange={(e) => updateBossHitbox("y", (e.target as HTMLInputElement).value)} class="w-full text-sm" />
+                    </div>
+                  </div>
+                  <div class="flex flex-col gap-0.5">
+                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Рендерер" : "Renderer"}</span>
+                    <select value={(currentBoss.data.client as any)?.renderer || "Shape"} onchange={(e) => updateBossClientField("renderer", (e.target as HTMLSelectElement).value)} class="w-full text-sm bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
+                      <option value="Shape">Shape</option>
+                      <option value="EntityShape">EntityShape</option>
+                    </select>
+                  </div>
+                  <BoolToggle value={currentBoss.data.canClimb ?? true} onchange={(v) => updateBossEntityField("canClimb", v)} label={lang === "ru" ? "Может лазить" : "Can Climb"} description={lang === "ru" ? "Разрешить боссу забираться на блоки" : "Allow boss to climb blocks"} />
+                </div>
+              {/if}
+            </div>
+
             <!-- Abilities -->
             <div class="space-y-2">
               <div class="flex items-center justify-between mb-3">
@@ -750,6 +970,7 @@
                     <div class="p-3 space-y-2 bg-zinc-950/50">
                       {#if ability.stages}
                         {#each ability.stages as stage, stageIdx}
+                          {@const stageFields = getStageFields(ability.code)}
                           <div class="bg-zinc-900 border border-zinc-800 rounded-md p-3">
                             <div class="flex items-center gap-2 mb-2">
                       <span class="text-xs font-medium text-zinc-300">{t("bosses.stage", lang)} {stageIdx + 1}</span>
@@ -767,37 +988,60 @@
                             </div>
                             <div class="grid grid-cols-2 md:grid-cols-3 gap-2">
                               {#each Object.keys(stage) as key}
+                                {@const fieldDef = stageFields.find((f) => f.key === key)}
+                                {@const tip = getFieldTooltip(key)}
                                 <div class="flex flex-col gap-0.5">
                                   <div class="flex items-center gap-1">
-                                    <span class="text-[10px] text-zinc-500 font-mono flex-1 truncate">{key}</span>
+                                    <span class="text-[10px] text-zinc-400 font-medium flex-1 truncate" title={key}>{fieldDef ? fieldDef.label[lang] : key}</span>
+                                    {#if !fieldDef}
+                                      <span class="text-[8px] text-amber-500/60 font-mono" title={lang === "ru" ? "Неизвестное поле" : "Unknown field"}>?</span>
+                                    {/if}
+                                    {#if tip}
+                                      <InfoTooltip text={tip[lang]} size={11} />
+                                    {/if}
                                     <button
                                       onclick={() => removeStageKey(abilityIdx, stageIdx, key)}
                                       class="text-zinc-600 hover:text-red-400 shrink-0"
                                       title={lang === "ru" ? "Удалить поле" : "Remove field"}
                                     ><X size={9} /></button>
                                   </div>
-                                  {#if typeof stage[key] === "object"}
+                                  {#if fieldDef?.type === "number"}
+                                    <input
+                                      type="number"
+                                      class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200"
+                                      value={stage[key]}
+                                      min={fieldDef.min}
+                                      max={fieldDef.max}
+                                      step={fieldDef.step ?? 1}
+                                      onchange={(e) => updateStageValue(abilityIdx, stageIdx, key, parseFloat((e.target as HTMLInputElement).value) || 0)}
+                                    />
+                                  {:else if fieldDef?.type === "boolean"}
+                                    <BoolToggle value={stage[key]} onchange={(v: boolean) => updateStageValue(abilityIdx, stageIdx, key, v)} />
+                                  {:else if fieldDef?.type === "select"}
+                                    <select
+                                      class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200"
+                                      value={stage[key]}
+                                      onchange={(e) => updateStageValue(abilityIdx, stageIdx, key, (e.target as HTMLSelectElement).value)}
+                                    >
+                                      {#each fieldDef.options ?? [] as opt}
+                                        <option value={opt}>{opt}</option>
+                                      {/each}
+                                    </select>
+                                  {:else if typeof stage[key] === "object"}
                                     <textarea
-                                      class="text-[10px] font-mono min-h-[40px] resize-y"
+                                      class="text-[10px] font-mono min-h-[40px] resize-y bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200"
                                       value={JSON.stringify(stage[key], null, 1)}
                                       onchange={(e) => {
                                         try {
                                           const parsed = JSON.parse((e.target as HTMLTextAreaElement).value);
-                                          stage[key] = parsed;
-                                          if (currentBoss) {
-                                            unsavedChanges.add(currentBoss.path);
-                                            unsavedChanges = new Set(unsavedChanges);
-                                            bosses = [...bosses];
-                                          }
+                                          updateStageValue(abilityIdx, stageIdx, key, parsed);
                                         } catch {}
                                       }}
                                     ></textarea>
-                                  {:else if typeof stage[key] === "boolean"}
-                                    <BoolToggle value={stage[key]} onchange={(v: boolean) => updateStageValue(abilityIdx, stageIdx, key, String(v))} />
                                   {:else}
                                     <input
                                       type="text"
-                                      class="text-xs"
+                                      class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200"
                                       value={stage[key]}
                                       onchange={(e) => updateStageValue(abilityIdx, stageIdx, key, (e.target as HTMLInputElement).value)}
                                     />
@@ -805,54 +1049,39 @@
                                 </div>
                               {/each}
                             </div>
-                            <!-- Add new field to stage -->
-                            <div class="flex items-center gap-1.5 mt-2 pt-2 border-t border-zinc-800">
-                              <input
-                                type="text"
-                                placeholder={lang === "ru" ? "ключ..." : "key..."}
-                                class="flex-1 text-[10px] font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1"
-                                value={newStageKeys[`${abilityIdx}.${stageIdx}`]?.key ?? ""}
-                                oninput={(e) => {
-                                  const k = `${abilityIdx}.${stageIdx}`;
-                                  newStageKeys[k] = { key: (e.target as HTMLInputElement).value, value: newStageKeys[k]?.value ?? "" };
-                                  newStageKeys = { ...newStageKeys };
-                                }}
-                              />
-                              <input
-                                type="text"
-                                placeholder={lang === "ru" ? "значение..." : "value..."}
-                                class="flex-1 text-[10px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1"
-                                value={newStageKeys[`${abilityIdx}.${stageIdx}`]?.value ?? ""}
-                                oninput={(e) => {
-                                  const k = `${abilityIdx}.${stageIdx}`;
-                                  newStageKeys[k] = { key: newStageKeys[k]?.key ?? "", value: (e.target as HTMLInputElement).value };
-                                  newStageKeys = { ...newStageKeys };
-                                }}
-                                onkeydown={(e) => {
-                                  if (e.key === "Enter") {
+                            <!-- Add field to stage via dropdown picker -->
+                            {#if stageFields.filter((f) => !(f.key in stage)).length > 0}
+                              {@const availableStageFields = stageFields.filter((f) => !(f.key in stage))}
+                              <div class="flex items-center gap-1.5 mt-2 pt-2 border-t border-zinc-800">
+                                <select
+                                  class="flex-1 text-[10px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-300"
+                                  value={newStageFieldPicker[`${abilityIdx}.${stageIdx}`] ?? ""}
+                                  onchange={(e) => {
                                     const k = `${abilityIdx}.${stageIdx}`;
-                                    const nk = newStageKeys[k];
-                                    if (nk && nk.key.trim()) {
-                                      addStageKey(abilityIdx, stageIdx, nk.key.trim(), nk.value);
-                                      newStageKeys[k] = { key: "", value: "" };
-                                      newStageKeys = { ...newStageKeys };
+                                    newStageFieldPicker[k] = (e.target as HTMLSelectElement).value;
+                                    newStageFieldPicker = { ...newStageFieldPicker };
+                                  }}
+                                >
+                                  <option value="">{lang === "ru" ? "— Добавить поле —" : "— Add field —"}</option>
+                                  {#each availableStageFields as f}
+                                    <option value={f.key}>{f.label[lang]} ({f.key})</option>
+                                  {/each}
+                                </select>
+                                <button
+                                  onclick={() => {
+                                    const k = `${abilityIdx}.${stageIdx}`;
+                                    const selectedKey = newStageFieldPicker[k];
+                                    if (selectedKey) {
+                                      const field = stageFields.find((f) => f.key === selectedKey);
+                                      if (field) addStageField(abilityIdx, stageIdx, field);
+                                      newStageFieldPicker[k] = "";
+                                      newStageFieldPicker = { ...newStageFieldPicker };
                                     }
-                                  }
-                                }}
-                              />
-                              <button
-                                onclick={() => {
-                                  const k = `${abilityIdx}.${stageIdx}`;
-                                  const nk = newStageKeys[k];
-                                  if (nk && nk.key.trim()) {
-                                    addStageKey(abilityIdx, stageIdx, nk.key.trim(), nk.value);
-                                    newStageKeys[k] = { key: "", value: "" };
-                                    newStageKeys = { ...newStageKeys };
-                                  }
-                                }}
-                                class="text-[10px] text-emerald-400 hover:text-emerald-300 px-2 py-1 border border-emerald-500/30 rounded hover:bg-emerald-500/10"
-                              ><Plus size={10} /></button>
-                            </div>
+                                  }}
+                                  class="text-[10px] text-emerald-400 hover:text-emerald-300 px-2 py-1 border border-emerald-500/30 rounded hover:bg-emerald-500/10"
+                                ><Plus size={10} /></button>
+                              </div>
+                            {/if}
                           </div>
                         {/each}
                         <button
@@ -863,40 +1092,64 @@
                           {t("bosses.addStage", lang)}
                         </button>
                       {:else}
-                        <!-- Non-staged ability: editable properties -->
+                        {@const flatFields = getFlatFields(ability.code)}
+                        <!-- Non-staged ability: typed editable properties -->
                         <div class="grid grid-cols-2 md:grid-cols-3 gap-2">
                           {#each Object.entries(ability).filter(([k]) => k !== "code" && k !== "stages") as [key, value]}
+                            {@const fieldDef = flatFields.find((f) => f.key === key)}
+                            {@const tip = getFieldTooltip(key)}
                             <div class="flex flex-col gap-0.5">
                               <div class="flex items-center gap-1">
-                                <span class="text-[10px] text-zinc-500 font-mono flex-1 truncate">{key}</span>
+                                <span class="text-[10px] text-zinc-400 font-medium flex-1 truncate" title={key}>{fieldDef ? fieldDef.label[lang] : key}</span>
+                                {#if !fieldDef}
+                                  <span class="text-[8px] text-amber-500/60 font-mono" title={lang === "ru" ? "Неизвестное поле" : "Unknown field"}>?</span>
+                                {/if}
+                                {#if tip}
+                                  <InfoTooltip text={tip[lang]} size={11} />
+                                {/if}
                                 <button
                                   onclick={() => removeAbilityProperty(abilityIdx, key)}
                                   class="text-zinc-600 hover:text-red-400 shrink-0"
                                   title={lang === "ru" ? "Удалить поле" : "Remove field"}
                                 ><X size={9} /></button>
                               </div>
-                              {#if typeof value === "object"}
+                              {#if fieldDef?.type === "number"}
+                                <input
+                                  type="number"
+                                  class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200"
+                                  value={value}
+                                  min={fieldDef.min}
+                                  max={fieldDef.max}
+                                  step={fieldDef.step ?? 1}
+                                  onchange={(e) => updateAbilityProperty(abilityIdx, key, parseFloat((e.target as HTMLInputElement).value) || 0)}
+                                />
+                              {:else if fieldDef?.type === "boolean"}
+                                <BoolToggle value={value} onchange={(v: boolean) => updateAbilityProperty(abilityIdx, key, v)} />
+                              {:else if fieldDef?.type === "select"}
+                                <select
+                                  class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200"
+                                  value={value}
+                                  onchange={(e) => updateAbilityProperty(abilityIdx, key, (e.target as HTMLSelectElement).value)}
+                                >
+                                  {#each fieldDef.options ?? [] as opt}
+                                    <option value={opt}>{opt}</option>
+                                  {/each}
+                                </select>
+                              {:else if typeof value === "object"}
                                 <textarea
-                                  class="text-[10px] font-mono min-h-[40px] resize-y"
+                                  class="text-[10px] font-mono min-h-[40px] resize-y bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200"
                                   value={JSON.stringify(value, null, 1)}
                                   onchange={(e) => {
                                     try {
                                       const parsed = JSON.parse((e.target as HTMLTextAreaElement).value);
-                                      ability[key] = parsed;
-                                      if (currentBoss) {
-                                        unsavedChanges.add(currentBoss.path);
-                                        unsavedChanges = new Set(unsavedChanges);
-                                        bosses = [...bosses];
-                                      }
+                                      updateAbilityProperty(abilityIdx, key, parsed);
                                     } catch {}
                                   }}
                                 ></textarea>
-                              {:else if typeof value === "boolean"}
-                                <BoolToggle value={value} onchange={(v: boolean) => updateAbilityProperty(abilityIdx, key, String(v))} />
                               {:else}
                                 <input
                                   type="text"
-                                  class="text-xs"
+                                  class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200"
                                   value={value}
                                   onchange={(e) => updateAbilityProperty(abilityIdx, key, (e.target as HTMLInputElement).value)}
                                 />
@@ -904,50 +1157,37 @@
                             </div>
                           {/each}
                         </div>
-                        <!-- Add new property -->
-                        <div class="flex items-center gap-1.5 mt-2 pt-2 border-t border-zinc-800">
-                          <input
-                            type="text"
-                            placeholder={lang === "ru" ? "ключ..." : "key..."}
-                            class="flex-1 text-[10px] font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1"
-                            value={newAbilityProps[abilityIdx]?.key ?? ""}
-                            oninput={(e) => {
-                              newAbilityProps[abilityIdx] = { key: (e.target as HTMLInputElement).value, value: newAbilityProps[abilityIdx]?.value ?? "" };
-                              newAbilityProps = { ...newAbilityProps };
-                            }}
-                          />
-                          <input
-                            type="text"
-                            placeholder={lang === "ru" ? "значение..." : "value..."}
-                            class="flex-1 text-[10px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1"
-                            value={newAbilityProps[abilityIdx]?.value ?? ""}
-                            oninput={(e) => {
-                              newAbilityProps[abilityIdx] = { key: newAbilityProps[abilityIdx]?.key ?? "", value: (e.target as HTMLInputElement).value };
-                              newAbilityProps = { ...newAbilityProps };
-                            }}
-                            onkeydown={(e) => {
-                              if (e.key === "Enter") {
-                                const np = newAbilityProps[abilityIdx];
-                                if (np && np.key.trim()) {
-                                  addAbilityProperty(abilityIdx, np.key.trim(), np.value);
-                                  newAbilityProps[abilityIdx] = { key: "", value: "" };
-                                  newAbilityProps = { ...newAbilityProps };
+                        <!-- Add field via dropdown picker -->
+                        {#if flatFields.filter((f) => !(f.key in ability)).length > 0}
+                          {@const availableFlatFields = flatFields.filter((f) => !(f.key in ability))}
+                          <div class="flex items-center gap-1.5 mt-2 pt-2 border-t border-zinc-800">
+                            <select
+                              class="flex-1 text-[10px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-300"
+                              value={newAbilityFieldPicker[abilityIdx] ?? ""}
+                              onchange={(e) => {
+                                newAbilityFieldPicker[abilityIdx] = (e.target as HTMLSelectElement).value;
+                                newAbilityFieldPicker = { ...newAbilityFieldPicker };
+                              }}
+                            >
+                              <option value="">{lang === "ru" ? "— Добавить поле —" : "— Add field —"}</option>
+                              {#each availableFlatFields as f}
+                                <option value={f.key}>{f.label[lang]} ({f.key})</option>
+                              {/each}
+                            </select>
+                            <button
+                              onclick={() => {
+                                const selectedKey = newAbilityFieldPicker[abilityIdx];
+                                if (selectedKey) {
+                                  const field = flatFields.find((f) => f.key === selectedKey);
+                                  if (field) addAbilityField(abilityIdx, field);
+                                  newAbilityFieldPicker[abilityIdx] = "";
+                                  newAbilityFieldPicker = { ...newAbilityFieldPicker };
                                 }
-                              }
-                            }}
-                          />
-                          <button
-                            onclick={() => {
-                              const np = newAbilityProps[abilityIdx];
-                              if (np && np.key.trim()) {
-                                addAbilityProperty(abilityIdx, np.key.trim(), np.value);
-                                newAbilityProps[abilityIdx] = { key: "", value: "" };
-                                newAbilityProps = { ...newAbilityProps };
-                              }
-                            }}
-                            class="text-[10px] text-emerald-400 hover:text-emerald-300 px-2 py-1 border border-emerald-500/30 rounded hover:bg-emerald-500/10"
-                          ><Plus size={10} /></button>
-                        </div>
+                              }}
+                              class="text-[10px] text-emerald-400 hover:text-emerald-300 px-2 py-1 border border-emerald-500/30 rounded hover:bg-emerald-500/10"
+                            ><Plus size={10} /></button>
+                          </div>
+                        {/if}
                       {/if}
                     </div>
                   {/if}

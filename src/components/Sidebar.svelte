@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { Home, Sword, Skull, ScrollText, Package, FolderOpen, Target, Gem, Users, Flame, Star, Languages, Settings, GitBranch, Plus, BookOpen, Shield, Puzzle, Zap, Map, Trophy, Store, Globe, TrendingUp, Monitor } from "@lucide/svelte";
+  import { Home, Sword, Skull, ScrollText, Package, FolderOpen, Target, Users, Languages, Settings, GitBranch, Plus, Shield, Puzzle, Zap, Map, Trophy, Store, Globe, Monitor, Hexagon } from "@lucide/svelte";
   import { t, type Lang } from "../lib/i18n";
 
-  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "quality" | "npcs" | "trials" | "reputation" | "localization" | "journal" | "configs" | "patchnotes" | "raids" | "raid-stages" | "raid-puzzles" | "raid-validate" | "achievements" | "shops" | "world-events" | "progression" | "display";
+  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "npcs" | "localization" | "configs" | "patchnotes" | "raids" | "raid-stages" | "raid-puzzles" | "raid-validate" | "achievements" | "shops" | "world-events" | "display" | "settings" | "chaos-arena" | "runes";
   type AppModule = "quest" | "raid";
 
   interface Props {
@@ -33,7 +33,7 @@
     <div class="flex items-center gap-2.5">
       <img src="/logo.png" alt="AQF" class="w-7 h-7 rounded-md" />
       <span class="font-semibold text-sm text-zinc-100 tracking-tight">Alegacy Editor</span>
-      <span class="text-[10px] font-mono bg-zinc-800 text-zinc-500 px-1.5 py-0.5 rounded ml-1">0.5</span>
+      <span class="text-[10px] font-mono bg-zinc-800 text-zinc-500 px-1.5 py-0.5 rounded ml-1">0.6</span>
     </div>
   </div>
 
@@ -154,55 +154,40 @@
         {t("nav.bosses", lang)}
       </button>
 
-      <button onclick={() => onNavigate("bosshunt")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'bosshunt' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <Target size={15} class={currentView === "bosshunt" ? "text-blue-400" : "text-zinc-500"} />
-        {t("nav.bosshunt", lang)}
-      </button>
-
       <button onclick={() => onNavigate("npcs")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'npcs' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
         <Users size={15} class={currentView === "npcs" ? "text-blue-400" : "text-zinc-500"} />
         NPCs
       </button>
 
+      <!-- Systems -->
+      <div class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider mt-4 mb-2 px-2">{lang === "ru" ? "Системы" : "Systems"}</div>
+
       <button onclick={() => onNavigate("shops")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'shops' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
         <Store size={15} class={currentView === "shops" ? "text-blue-400" : "text-zinc-500"} />
-        {lang === "ru" ? "Магазины" : "Shops"}
+        {lang === "ru" ? "Магазины и Системы" : "Shops & Systems"}
       </button>
 
-      <!-- Progression -->
-      <div class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider mt-4 mb-2 px-2">{lang === "ru" ? "Прогрессия" : "Progression"}</div>
-
-      <button onclick={() => onNavigate("reputation")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'reputation' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <Star size={15} class={currentView === "reputation" ? "text-blue-400" : "text-zinc-500"} />
-        {t("nav.reputation", lang)}
+      <button onclick={() => onNavigate("bosshunt")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'bosshunt' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
+        <Target size={15} class={currentView === "bosshunt" ? "text-blue-400" : "text-zinc-500"} />
+        AL Extra
       </button>
 
-      <button onclick={() => onNavigate("progression")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'progression' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <TrendingUp size={15} class={currentView === "progression" ? "text-blue-400" : "text-zinc-500"} />
-        {lang === "ru" ? "Прогрессия" : "Progression"}
+      <button onclick={() => onNavigate("runes")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'runes' ? 'bg-purple-500/10 text-purple-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
+        <Hexagon size={15} class={currentView === "runes" ? "text-purple-400" : "text-zinc-500"} />
+        {lang === "ru" ? "Руны" : "Runes"}
       </button>
+
+      <!-- Content -->
+      <div class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider mt-4 mb-2 px-2">{lang === "ru" ? "Контент" : "Content"}</div>
 
       <button onclick={() => onNavigate("achievements")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'achievements' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
         <Trophy size={15} class={currentView === "achievements" ? "text-blue-400" : "text-zinc-500"} />
         {lang === "ru" ? "Достижения" : "Achievements"}
       </button>
 
-      <button onclick={() => onNavigate("quality")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'quality' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <Gem size={15} class={currentView === "quality" ? "text-blue-400" : "text-zinc-500"} />
-        {t("nav.quality", lang)}
-      </button>
-
-      <!-- World -->
-      <div class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider mt-4 mb-2 px-2">{lang === "ru" ? "Мир" : "World"}</div>
-
       <button onclick={() => onNavigate("world-events")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'world-events' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
         <Globe size={15} class={currentView === "world-events" ? "text-blue-400" : "text-zinc-500"} />
         {lang === "ru" ? "События мира" : "World Events"}
-      </button>
-
-      <button onclick={() => onNavigate("trials")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'trials' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <Flame size={15} class={currentView === "trials" ? "text-blue-400" : "text-zinc-500"} />
-        {t("nav.trials", lang)}
       </button>
 
       <!-- Tools -->
@@ -211,11 +196,6 @@
       <button onclick={() => onNavigate("localization")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'localization' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
         <Languages size={15} class={currentView === "localization" ? "text-blue-400" : "text-zinc-500"} />
         {t("nav.localization", lang)}
-      </button>
-
-      <button onclick={() => onNavigate("journal")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'journal' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <BookOpen size={15} class={currentView === "journal" ? "text-blue-400" : "text-zinc-500"} />
-        {lang === "ru" ? "Журнал" : "Journal"}
       </button>
 
       <button onclick={() => onNavigate("display")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'display' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">

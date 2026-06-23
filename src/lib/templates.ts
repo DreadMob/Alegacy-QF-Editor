@@ -45,7 +45,7 @@ export function createQuestTemplate(id: string, template: QuestTemplateType = "b
 
 // ─── Boss Templates ─────────────────────────────────────────────────────────
 
-export type BossTemplateType = "basic" | "phased" | "summoner";
+export type BossTemplateType = "basic" | "phased" | "summoner" | "tank" | "fast" | "bosshunt";
 
 export function createBossTemplate(
   code: string,
@@ -82,6 +82,18 @@ export function createBossTemplate(
         { whenHealthRelBelow: 0.5, cooldownSeconds: 60 },
       ],
     });
+  } else if (template === "tank") {
+    base.server.behaviors.push({ code: "taskentity", tasks: [] });
+    (base.client as any).size = 1.5;
+    base.hitboxSize = { x: Math.max(hitboxX, 1.2), y: Math.max(hitboxY, 2.0) };
+  } else if (template === "fast") {
+    base.server.behaviors.push({ code: "genericknockback", resistance: 1.0 });
+    (base.client as any).size = 0.7;
+  } else if (template === "bosshunt") {
+    base.server.behaviors.push(
+      { code: "bossphaseshift", stages: [{ whenHealthRelBelow: 0.5, cooldownSeconds: 45 }] },
+      { code: "bosssummonritual", stages: [{ whenHealthRelBelow: 0.3, cooldownSeconds: 90 }] }
+    );
   }
 
   return base;
@@ -153,10 +165,42 @@ export function createNpcTemplate(code: string, templateType: NpcTemplateType | 
 
 // ─── Dialogue Template ──────────────────────────────────────────────────────
 
-export function createDialogueTemplate() {
-  return {
-    components: [],
-  };
+export function createDialogueTemplate(preset: "blank" | "greeting" | "quest" | "shop" = "blank") {
+  if (preset === "blank") {
+    return { components: [] };
+  }
+
+  if (preset === "greeting") {
+    return {
+      components: [
+        { code: "root", owner: "npc", type: "talk", text: [{ value: "langkey:greeting" }] },
+        { code: "bye", owner: "npc", type: "talk", text: [{ value: "langkey:farewell" }] },
+      ],
+    };
+  }
+
+  if (preset === "quest") {
+    return {
+      components: [
+        { code: "root", owner: "npc", type: "talk", text: [{ value: "langkey:quest-intro" }] },
+        { code: "accept", owner: "npc", type: "talk", text: [{ value: "langkey:quest-accept", trigger: "acceptquest" }] },
+        { code: "decline", owner: "npc", type: "talk", text: [{ value: "langkey:quest-decline" }] },
+        { code: "complete", owner: "npc", type: "talk", text: [{ value: "langkey:quest-complete", trigger: "completequest" }] },
+      ],
+    };
+  }
+
+  if (preset === "shop") {
+    return {
+      components: [
+        { code: "root", owner: "npc", type: "talk", text: [{ value: "langkey:shop-greeting" }] },
+        { code: "trade", owner: "npc", type: "talk", text: [{ value: "langkey:shop-open", trigger: "opentrade" }] },
+        { code: "bye", owner: "npc", type: "talk", text: [{ value: "langkey:shop-farewell" }] },
+      ],
+    };
+  }
+
+  return { components: [] };
 }
 
 // ─── BossHunt Template ──────────────────────────────────────────────────────

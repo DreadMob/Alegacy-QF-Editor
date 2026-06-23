@@ -25,6 +25,73 @@
   let exporting = $state(false);
   let exportStatus = $state("");
   let locStats = $state<{ total: number; byLocale: Record<string, { filled: number; missing: number; empty: number }> } | null>(null);
+  let hardcodeStats = $state<{ total: number; hardcoded: number; fields: { entity: string; code: string; field: string; value: string }[] } | null>(null);
+
+  function isLangKey(s: string): boolean {
+    if (!s) return false;
+    if (s.includes("<") || s.includes(">")) return false;
+    return /^[a-z0-9_-]+:[a-z0-9_-]+/i.test(s);
+  }
+
+  function isHardcodedText(s: string): boolean {
+    if (!s || s.length < 2) return false;
+    if (isLangKey(s)) return false;
+    // Looks like plain text (has spaces or non-key characters)
+    if (s.includes(" ")) return true;
+    // Contains uppercase letters in the middle (not a code)
+    if (/[a-z][A-Z]/.test(s)) return true;
+    // Contains special chars typical of natural language
+    if (/[!?.,;:()]/.test(s) && !s.includes(":")) return true;
+    return false;
+  }
+
+  async function scanHardcodedKeys(path: string) {
+    const fields: { entity: string; code: string; field: string; value: string }[] = [];
+    try {
+      const [items, bosses, npcs, quests] = await Promise.all([
+        api.loadItems(path).catch(() => []),
+        api.loadBosses(path).catch(() => []),
+        api.loadNpcs(path).catch(() => []),
+        api.loadQuests(path).catch(() => []),
+      ]);
+      // Items: name, description
+      for (const item of items as any[]) {
+        const code = item.item?.itemCode || item.item?.id || "unknown";
+        if (item.item?.name && isHardcodedText(item.item.name)) fields.push({ entity: "item", code, field: "name", value: item.item.name });
+        if (item.item?.description && isHardcodedText(item.item.description)) fields.push({ entity: "item", code, field: "description", value: item.item.description });
+      }
+      // Bosses: name
+      for (const boss of bosses as any[]) {
+        const code = boss.data?.code || "unknown";
+        if (boss.data?.name && isHardcodedText(boss.data.name)) fields.push({ entity: "boss", code, field: "name", value: boss.data.name });
+        if (boss.data?.title && isHardcodedText(boss.data.title)) fields.push({ entity: "boss", code, field: "title", value: boss.data.title });
+      }
+      // NPCs: name, dialogue text entries
+      for (const npc of npcs as any[]) {
+        const code = npc.code || "unknown";
+        if (npc.data?.name && isHardcodedText(npc.data.name)) fields.push({ entity: "npc", code, field: "name", value: npc.data.name });
+        if (npc.dialogue?.data?.components) {
+          for (const comp of npc.dialogue.data.components) {
+            for (const t of (comp.text || [])) {
+              if (t.value && isHardcodedText(t.value)) fields.push({ entity: "npc", code, field: `dialogue.${comp.code}.text`, value: t.value });
+            }
+          }
+        }
+      }
+      // Quests: stageTitleLangKey
+      for (const quest of quests as any[]) {
+        const code = quest.data?.id || "unknown";
+        if (quest.data?.stages) {
+          for (let i = 0; i < quest.data.stages.length; i++) {
+            const stage = quest.data.stages[i];
+            if (stage.stageTitleLangKey && isHardcodedText(stage.stageTitleLangKey)) fields.push({ entity: "quest", code, field: `stage[${i}].title`, value: stage.stageTitleLangKey });
+          }
+        }
+      }
+    } catch (e) { console.error("Hardcode scan error:", e); }
+    const total = fields.length;
+    hardcodeStats = { total, hardcoded: total, fields };
+  }
 
   async function loadStats(path: string) {
     loadingStats = true;
@@ -75,6 +142,8 @@
         
         locStats = { total: totalKeys, byLocale };
       }
+      // Scan for hardcoded keys
+      scanHardcodedKeys(path);
     } catch (e: any) {
       console.error("Analytics error:", e);
       analyticsError = String(e?.message || e);
@@ -194,6 +263,41 @@
           <div class="flex items-center gap-3"><Target size={18} class="text-amber-400" /><div><div class="text-2xl font-bold text-zinc-100">{stats.boss_hunt_count}</div><div class="text-[11px] text-zinc-500">Boss Hunts</div></div></div>
         </div>
       </div>
+
+      <!-- Hardcoded Keys Detection -->
+      {#if hardcodeStats}
+        <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-5">
+          <div class="flex items-center gap-2 mb-3">
+            <span class="text-base">🔍</span>
+            <h3 class="text-sm font-semibold text-zinc-200">{lang === "ru" ? "Хардкод текста" : "Hardcoded Text"}</h3>
+            <span class="text-xs text-zinc-500 ml-auto">
+              {#if hardcodeStats.total === 0}
+                <span class="text-emerald-400">{lang === "ru" ? "Всё чисто!" : "All clean!"}</span>
+              {:else}
+                {hardcodeStats.total} {lang === "ru" ? "полей с текстом вместо ключа" : "fields with text instead of key"}
+              {/if}
+            </span>
+          </div>
+          {#if hardcodeStats.total > 0}
+            <div class="space-y-1.5 max-h-48 overflow-y-auto">
+              {#each hardcodeStats.fields as f}
+                <div class="flex items-center gap-2 text-xs bg-zinc-950/50 border border-zinc-800 rounded px-2.5 py-1.5">
+                  <span class="text-[9px] font-bold uppercase shrink-0 {f.entity === 'item' ? 'text-blue-400' : f.entity === 'boss' ? 'text-red-400' : f.entity === 'npc' ? 'text-emerald-400' : 'text-purple-400'}">{f.entity}</span>
+                  <span class="font-mono text-zinc-500 text-[10px] shrink-0">{f.code}</span>
+                  <span class="text-zinc-600 text-[10px] shrink-0">→</span>
+                  <span class="text-zinc-400 text-[10px] shrink-0">{f.field}</span>
+                  <span class="text-amber-400/80 text-[10px] truncate ml-auto" title={f.value}>{f.value.length > 50 ? f.value.slice(0, 50) + "..." : f.value}</span>
+                </div>
+              {/each}
+            </div>
+            <div class="text-[10px] text-zinc-600 mt-2">
+              {lang === "ru" ? "Эти поля должны содержать ключ локализации (domain:key), но содержат обычный текст" : "These fields should contain a lang key (domain:key) but have plain text"}
+            </div>
+          {:else}
+            <div class="text-xs text-zinc-500">{lang === "ru" ? "Все поля используют ключи локализации корректно" : "All fields use localization keys correctly"}</div>
+          {/if}
+        </div>
+      {/if}
 
       <!-- Actions: Validate & Export -->
       <div class="flex items-center gap-3">

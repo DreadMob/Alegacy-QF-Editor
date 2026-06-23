@@ -217,17 +217,32 @@ pub fn load_localization(mod_path: String) -> Vec<LangFile> {
     for asset_dir in loader::get_asset_dirs(Path::new(&mod_path)) {
         let lang_path = asset_dir.join("lang");
         if !lang_path.is_dir() { continue; }
-        if let Ok(locale_dirs) = fs::read_dir(&lang_path) {
-            for locale_entry in locale_dirs.flatten() {
-                if !locale_entry.file_type().map_or(false, |t| t.is_dir()) { continue; }
-                let locale = locale_entry.file_name().to_string_lossy().to_string();
-                for file in loader::find_json_files(&locale_entry.path()) {
-                    if let Ok(data) = loader::read_json(&file) {
-                        let relative_path = file.strip_prefix(&lang_path)
-                            .unwrap_or(&file)
+        if let Ok(entries) = fs::read_dir(&lang_path) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                // Flat file: lang/{locale}.json (standard mode)
+                if path.is_file() && path.extension().map_or(false, |ext| ext == "json") {
+                    let locale = path.file_stem().map_or("", |s| s.to_str().unwrap_or("")).to_string();
+                    if locale.is_empty() { continue; }
+                    if let Ok(data) = loader::read_json(&path) {
+                        let relative_path = path.strip_prefix(&lang_path)
+                            .unwrap_or(&path)
                             .to_string_lossy()
                             .replace('\\', "/");
-                        results.push(LangFile { path: file.to_string_lossy().to_string(), relative_path, locale: locale.clone(), data });
+                        results.push(LangFile { path: path.to_string_lossy().to_string(), relative_path, locale, data });
+                    }
+                }
+                // Directory: lang/{locale}/... (dispersed/folder mode)
+                else if path.is_dir() {
+                    let locale = entry.file_name().to_string_lossy().to_string();
+                    for file in loader::find_json_files(&path) {
+                        if let Ok(data) = loader::read_json(&file) {
+                            let relative_path = file.strip_prefix(&lang_path)
+                                .unwrap_or(&file)
+                                .to_string_lossy()
+                                .replace('\\', "/");
+                            results.push(LangFile { path: file.to_string_lossy().to_string(), relative_path, locale: locale.clone(), data });
+                        }
                     }
                 }
             }

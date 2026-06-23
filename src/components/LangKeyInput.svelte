@@ -57,6 +57,7 @@
   });
 
   let showDetails = $state(false);
+  let previewExpanded = $state(false);
 
   function handleCreateKey() {
     if (oncreatekey && bareKey) {
@@ -133,8 +134,19 @@
 
   <!-- Inline preview (always visible if key exists) -->
   {#if value && keyStatus.exists && !showDetails && preview}
-    <div class="text-[10px] text-zinc-500 truncate pl-0.5 italic">
-      {preview.length > 80 ? preview.slice(0, 80) + "..." : preview}
+    <div class="pl-0.5">
+      {#if preview.length > 80}
+        {#if previewExpanded}
+          <div class="text-[10px] text-zinc-500 italic whitespace-pre-wrap break-words leading-relaxed bg-zinc-900/50 border border-zinc-800 rounded px-2 py-1.5 max-h-32 overflow-y-auto">{preview}</div>
+          <button onclick={() => previewExpanded = false} class="text-[9px] text-zinc-600 hover:text-zinc-400 mt-0.5">{lang === "ru" ? "Свернуть ▲" : "Collapse ▲"}</button>
+        {:else}
+          <div class="text-[10px] text-zinc-500 italic truncate cursor-pointer" onclick={() => previewExpanded = true} title={lang === "ru" ? "Нажми чтобы развернуть" : "Click to expand"}>
+            {preview.slice(0, 80)}... <span class="text-zinc-600">({preview.length} {lang === "ru" ? "символов" : "chars"}) ▼</span>
+          </div>
+        {/if}
+      {:else}
+        <div class="text-[10px] text-zinc-500 italic truncate">{preview}</div>
+      {/if}
     </div>
   {/if}
 </div>

@@ -92,6 +92,14 @@ pub fn create_boss_hunt_file(mod_path: String, file_name: String, data: Value) -
 }
 
 #[tauri::command]
+pub fn create_runes_file(mod_path: String, data: Value) -> Result<String, String> {
+    let asset = choose_asset_dir(Path::new(&mod_path))?;
+    let path = asset.join("config").join("runes.json");
+    write_json_new(&path, &data)?;
+    Ok(path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
 pub fn create_questland_file(mod_path: String, suggested_index: usize, data: Value) -> Result<String, String> {
     let asset = choose_asset_dir(Path::new(&mod_path))?;
     let file_name = if suggested_index > 0 {
@@ -121,6 +129,55 @@ pub fn save_patchnote_file(mod_path: String, date_iso: String, content: String) 
     }
     fs::write(&path, content.as_bytes()).map_err(|e| format!("Failed to write patchnote: {}", e))?;
     Ok(path.to_string_lossy().to_string())
+}
+
+/// Create a localization file.
+/// mode = "standard": creates lang/{locale}.json (flat file)
+/// mode = "dispersed": creates lang/{locale}/{category}.json (folder-based, like albase)
+/// If locales is empty, defaults to ["en", "ru"].
+#[tauri::command]
+pub fn create_lang_file(
+    mod_path: String,
+    mode: String,
+    file_name: String,
+    locales: Vec<String>,
+) -> Result<Vec<String>, String> {
+    let asset = choose_asset_dir(Path::new(&mod_path))?;
+    let lang_path = asset.join("lang");
+    let target_locales = if locales.is_empty() {
+        vec!["en".to_string(), "ru".to_string()]
+    } else {
+        locales
+    };
+
+    let safe_name = if file_name.ends_with(".json") {
+        file_name
+    } else {
+        format!("{}.json", file_name)
+    };
+
+    // Validate file name
+    let forbidden = ['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
+    if safe_name
+        .trim_end_matches(".json")
+        .chars()
+        .any(|c| forbidden.contains(&c))
+        || safe_name.trim_end_matches(".json").is_empty()
+    {
+        return Err("Invalid file name".to_string());
+    }
+
+    let mut created = Vec::new();
+    for locale in &target_locales {
+        let path = if mode == "dispersed" {
+            lang_path.join(locale).join(&safe_name)
+        } else {
+            lang_path.join(format!("{}.json", locale))
+        };
+        write_json_new(&path, &serde_json::json!({}))?;
+        created.push(path.to_string_lossy().to_string());
+    }
+    Ok(created)
 }
 
 #[tauri::command]

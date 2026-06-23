@@ -1,9 +1,13 @@
 <script lang="ts">
-  import { ATTRIBUTE_NAMES, PERCENT_ATTRIBUTES, attrToDisplay, attrSuffix } from "../lib/types";
+  import {
+    ATTRIBUTE_NAMES,
+    isSpecialAttribute, isValueBeneficial, isValueDebuff, formatAttributeValue,
+  } from "../lib/types";
   import type { Lang } from "../lib/i18n";
 
   /**
    * ItemPreview — renders an item tooltip styled like Vintage Story's in-game UI.
+   * Attributes are sorted into Special, Buffs, and Debuffs sections matching the framework.
    */
 
   interface Props {
@@ -36,12 +40,15 @@
   function getLocalizedText(key: string): string {
     if (!key) return "";
     const bareKey = key.includes(":") ? key.substring(key.indexOf(":") + 1) : key;
-    const data = localizationData[lang];
-    if (data && bareKey in data) return data[bareKey];
-    const ru = localizationData["ru"];
-    if (ru && bareKey in ru) return ru[bareKey];
-    const en = localizationData["en"];
-    if (en && bareKey in en) return en[bareKey];
+    const keysToTry = [key, bareKey];
+    for (const k of keysToTry) {
+      const data = localizationData[lang];
+      if (data && k in data) return data[k];
+      const ru = localizationData["ru"];
+      if (ru && k in ru) return ru[k];
+      const en = localizationData["en"];
+      if (en && k in en) return en[k];
+    }
     return "";
   }
 
@@ -55,18 +62,36 @@
     return stripHtml(field);
   }
 
-  // Get color for attribute value
-  function getAttrColor(value: number): string {
-    if (value > 0) return "#7dcc7d"; // green
-    if (value < 0) return "#cc7d7d"; // red
-    return "#b8b8b8";
-  }
-
   function getAttrName(attr: string): string {
     const entry = ATTRIBUTE_NAMES[attr];
     if (!entry) return attr;
     return entry[lang] || entry["en"] || attr;
   }
+
+  // Sort attributes into special, buffs, debuffs
+  let sortedAttrs = $derived.by(() => {
+    if (!item.attributes) return { special: [], buffs: [], debuffs: [] };
+    const special: { key: string; value: number }[] = [];
+    const buffs: { key: string; value: number }[] = [];
+    const debuffs: { key: string; value: number }[] = [];
+    const showSet = item.showAttributes ? new Set(item.showAttributes) : null;
+
+    for (const [key, value] of Object.entries(item.attributes)) {
+      const shortKey = key.startsWith("alegacyvsquest:attr:") ? key.substring("alegacyvsquest:attr:".length) : key;
+      if (showSet && !showSet.has(shortKey) && !showSet.has(key)) continue;
+
+      if (isSpecialAttribute(shortKey)) {
+        special.push({ key: shortKey, value });
+      } else if (isValueBeneficial(shortKey, value)) {
+        buffs.push({ key: shortKey, value });
+      } else if (isValueDebuff(shortKey, value)) {
+        debuffs.push({ key: shortKey, value });
+      } else {
+        special.push({ key: shortKey, value });
+      }
+    }
+    return { special, buffs, debuffs };
+  });
 </script>
 
 <!-- VS-style item tooltip -->
@@ -84,20 +109,53 @@
     <div class="vs-desc">{getDisplayText(item.description)}</div>
   {/if}
 
-  <!-- Attributes -->
+  <!-- Attributes: sorted by Special, Buffs, Debuffs -->
   {#if item.attributes && Object.keys(item.attributes).length > 0}
-    <div class="vs-divider"></div>
-    <div class="vs-attrs">
-      {#each Object.entries(item.attributes) as [attr, value]}
-        {@const displayVal = attrToDisplay(attr, value)}
-        {@const suffix = attrSuffix(attr)}
-        {@const color = getAttrColor(value)}
-        <div class="vs-attr" style="color: {color}">
-          <span class="vs-attr-name">{getAttrName(attr)}</span>
-          <span class="vs-attr-value">{displayVal > 0 ? "+" : ""}{displayVal.toFixed(suffix ? 1 : 0)}{suffix}</span>
+    {#if sortedAttrs.special.length > 0 || sortedAttrs.buffs.length > 0 || sortedAttrs.debuffs.length > 0}
+      <div class="vs-divider"></div>
+
+      <!-- Special (charges, timers) -->
+      {#if sortedAttrs.special.length > 0}
+        <div class="vs-attrs">
+          {#each sortedAttrs.special as attr}
+            <div class="vs-attr">
+              <span class="vs-attr-name vs-special">{getAttrName(attr.key)}</span>
+              <span class="vs-attr-value vs-special-val">{formatAttributeValue(attr.key, attr.value)}</span>
+            </div>
+          {/each}
         </div>
-      {/each}
-    </div>
+      {/if}
+
+      <!-- Buffs -->
+      {#if sortedAttrs.buffs.length > 0}
+        <div class="vs-section-header vs-buffs-header">
+          ▲▲ {lang === "ru" ? "Бонусы" : "Buffs"} ▲▲
+        </div>
+        <div class="vs-attrs">
+          {#each sortedAttrs.buffs as attr}
+            <div class="vs-attr">
+              <span class="vs-attr-name">{getAttrName(attr.key)}</span>
+              <span class="vs-attr-value vs-buff">{formatAttributeValue(attr.key, attr.value)}</span>
+            </div>
+          {/each}
+        </div>
+      {/if}
+
+      <!-- Debuffs -->
+      {#if sortedAttrs.debuffs.length > 0}
+        <div class="vs-section-header vs-debuffs-header">
+          ▼▼ {lang === "ru" ? "Штрафы" : "Debuffs"} ▼▼
+        </div>
+        <div class="vs-attrs">
+          {#each sortedAttrs.debuffs as attr}
+            <div class="vs-attr">
+              <span class="vs-attr-name">{getAttrName(attr.key)}</span>
+              <span class="vs-attr-value vs-debuff">{formatAttributeValue(attr.key, attr.value)}</span>
+            </div>
+          {/each}
+        </div>
+      {/if}
+    {/if}
   {/if}
 
   <!-- Actions count -->
@@ -162,13 +220,45 @@
     font-size: 12px;
   }
 
+  .vs-section-header {
+    font-size: 11px;
+    font-weight: 600;
+    text-align: center;
+    margin: 6px 0 4px 0;
+    letter-spacing: 0.5px;
+  }
+
+  .vs-buffs-header {
+    color: #4ade80;
+  }
+
+  .vs-debuffs-header {
+    color: #f87171;
+  }
+
   .vs-attr-name {
-    color: #b8b8d8;
+    color: #d1d5db;
   }
 
   .vs-attr-value {
     font-weight: 600;
     font-family: monospace;
+  }
+
+  .vs-buff {
+    color: #4ade80;
+  }
+
+  .vs-debuff {
+    color: #f87171;
+  }
+
+  .vs-special {
+    color: #d1d5db;
+  }
+
+  .vs-special-val {
+    color: #fbbf24;
   }
 
   .vs-actions {
