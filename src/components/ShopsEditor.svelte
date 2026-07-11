@@ -141,6 +141,39 @@
     markChanged(); shopFiles = [...shopFiles]; privateFiles = [...privateFiles];
   }
 
+  function toggleProgression(sIdx: number) {
+    const f = currentFile();
+    if (!f) return;
+    const c = f.data.shops[sIdx].cases;
+    if (!c) return;
+    if (c.progression) delete c.progression;
+    else c.progression = { "1": { shimmeringPerOpen: 0.5, shimmeringCap: 15, radiantPerOpen: 0.3, radiantCap: 10, abyssalPerOpen: 0.1, abyssalCap: 5 } };
+    markChanged(); shopFiles = [...shopFiles]; privateFiles = [...privateFiles];
+  }
+  function addProgressionTier(sIdx: number) {
+    const f = currentFile();
+    if (!f) return;
+    const c = f.data.shops[sIdx].cases;
+    if (!c) return;
+    if (!c.progression) c.progression = {};
+    const tier = prompt(lang === "ru" ? "Номер тира:" : "Tier number:");
+    if (!tier) return;
+    c.progression[tier] = { shimmeringPerOpen: 0, shimmeringCap: 0, radiantPerOpen: 0, radiantCap: 0, abyssalPerOpen: 0, abyssalCap: 0 };
+    markChanged(); shopFiles = [...shopFiles]; privateFiles = [...privateFiles];
+  }
+  function removeProgressionTier(sIdx: number, tier: string) {
+    const f = currentFile();
+    if (!f) return;
+    delete f.data.shops[sIdx].cases.progression[tier];
+    markChanged(); shopFiles = [...shopFiles]; privateFiles = [...privateFiles];
+  }
+  function updateProgressionField(sIdx: number, tier: string, field: string, value: string) {
+    const f = currentFile();
+    if (!f) return;
+    f.data.shops[sIdx].cases.progression[tier][field] = parseFloat(value) || 0;
+    markChanged(); shopFiles = [...shopFiles]; privateFiles = [...privateFiles];
+  }
+
   function removeShopItem(sIdx: number, iIdx: number) {
     const f = currentFile();
     if (!f) return;
@@ -252,8 +285,8 @@
                         <input type="text" value={shop.requiredQuestId || ""} onchange={(e) => { shop.requiredQuestId = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" />
                       </div>
                       <div class="flex flex-col gap-0.5">
-                        <span class="text-[10px] text-zinc-500 uppercase font-semibold">Required Reputation</span>
-                        <input type="number" value={shop.requiredReputation || 0} onchange={(e) => { shop.requiredReputation = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" />
+                        <span class="text-[10px] text-zinc-500 uppercase font-semibold">Purchase Sound</span>
+                        <input type="text" value={shop.purchaseSound || ""} onchange={(e) => { shop.purchaseSound = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" placeholder="albase:trial-acceptance" />
                       </div>
                     </div>
 
@@ -314,6 +347,18 @@
                                     <span class="text-[9px] text-zinc-500 uppercase font-semibold">Fixed Quality</span>
                                     <input type="number" value={item.fixedQuality ?? ""} onchange={(e) => { const v = (e.target as HTMLInputElement).value; if (v) item.fixedQuality = parseInt(v); else delete item.fixedQuality; markChanged(); }} class="w-full text-xs" placeholder="—" />
                                   </div>
+                                  <div class="flex flex-col gap-0.5">
+                                    <span class="text-[9px] text-zinc-500 uppercase font-semibold">Stack Size</span>
+                                    <input type="number" value={item.stackSize ?? 1} onchange={(e) => { item.stackSize = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs" />
+                                  </div>
+                                  <div class="flex flex-col gap-0.5">
+                                    <span class="text-[9px] text-zinc-500 uppercase font-semibold">Display Name</span>
+                                    <input type="text" value={item.displayName || ""} onchange={(e) => { item.displayName = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs" placeholder="override name" />
+                                  </div>
+                                  <div class="flex flex-col gap-0.5">
+                                    <span class="text-[9px] text-zinc-500 uppercase font-semibold">Case Open Sound</span>
+                                    <input type="text" value={item.caseOpenSound || ""} onchange={(e) => { item.caseOpenSound = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" placeholder="albase:trial-case-open-t12" />
+                                  </div>
                                 </div>
 
                                 <!-- Case Pool toggle -->
@@ -357,6 +402,10 @@
                                 <span>Radiant: <input type="number" value={shop.cases.pity.radiantOpens || 0} onchange={(e) => { shop.cases.pity.radiantOpens = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-12 text-xs bg-zinc-950 border border-zinc-800 rounded px-1" /></span>
                                 <span>Abyssal: <input type="number" value={shop.cases.pity.abyssalOpens || 0} onchange={(e) => { shop.cases.pity.abyssalOpens = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-12 text-xs bg-zinc-950 border border-zinc-800 rounded px-1" /></span>
                               </div>
+                              <div class="mt-1">
+                                <span class="text-zinc-500 text-[9px] uppercase">Pity Def Prefix</span>
+                                <input type="text" value={shop.cases.pity.pityDefinitionPrefix || ""} onchange={(e) => { shop.cases.pity.pityDefinitionPrefix = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-[10px] font-mono bg-zinc-950 border border-zinc-800 rounded px-1 mt-0.5" placeholder="albase:trial-case-tier" />
+                              </div>
                             </div>
                           {/if}
                           {#if shop.cases.qualityWeights}
@@ -373,6 +422,47 @@
                             </div>
                           {/if}
                         </div>
+                        {#if shop.cases.qualityNameKeys}
+                          <div class="mt-2">
+                            <span class="text-zinc-500 text-[10px] uppercase">Quality Name Keys</span>
+                            <div class="flex gap-1 mt-1">
+                              {#each shop.cases.qualityNameKeys as qnk, qnIdx}
+                                <input type="text" value={qnk} onchange={(e) => { shop.cases.qualityNameKeys[qnIdx] = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-[10px] font-mono bg-zinc-950 border border-zinc-800 rounded px-1" placeholder="quality {qnIdx + 1}" />
+                              {/each}
+                            </div>
+                          </div>
+                        {/if}
+                        {#if shop.cases.progression}
+                          <div class="mt-2">
+                            <div class="flex items-center justify-between">
+                              <span class="text-zinc-500 text-[10px] uppercase">Progression</span>
+                              <button onclick={() => addProgressionTier(sIdx)} class="text-[10px] text-emerald-400 hover:text-emerald-300">+ tier</button>
+                            </div>
+                            <div class="space-y-1.5 mt-1">
+                              {#each Object.entries(shop.cases.progression) as [tier, pc]}
+                                <div class="bg-zinc-950 border border-zinc-800 rounded p-2">
+                                  <div class="flex items-center justify-between mb-1">
+                                    <span class="text-[10px] text-zinc-400 font-semibold">Tier {tier}</span>
+                                    <button onclick={() => removeProgressionTier(sIdx, tier)} class="text-zinc-600 hover:text-red-400"><X size={10} /></button>
+                                  </div>
+                                  <div class="grid grid-cols-3 gap-1.5">
+                                    <div class="flex flex-col gap-0.5"><span class="text-[8px] text-zinc-600 uppercase">Shim/Open</span><input type="number" step="0.1" value={pc.shimmeringPerOpen ?? 0} onchange={(e) => updateProgressionField(sIdx, tier, "shimmeringPerOpen", (e.target as HTMLInputElement).value)} class="w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-1" /></div>
+                                    <div class="flex flex-col gap-0.5"><span class="text-[8px] text-zinc-600 uppercase">Shim Cap</span><input type="number" step="0.1" value={pc.shimmeringCap ?? 0} onchange={(e) => updateProgressionField(sIdx, tier, "shimmeringCap", (e.target as HTMLInputElement).value)} class="w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-1" /></div>
+                                    <div class="w-full"></div>
+                                    <div class="flex flex-col gap-0.5"><span class="text-[8px] text-zinc-600 uppercase">Rad/Open</span><input type="number" step="0.1" value={pc.radiantPerOpen ?? 0} onchange={(e) => updateProgressionField(sIdx, tier, "radiantPerOpen", (e.target as HTMLInputElement).value)} class="w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-1" /></div>
+                                    <div class="flex flex-col gap-0.5"><span class="text-[8px] text-zinc-600 uppercase">Rad Cap</span><input type="number" step="0.1" value={pc.radiantCap ?? 0} onchange={(e) => updateProgressionField(sIdx, tier, "radiantCap", (e.target as HTMLInputElement).value)} class="w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-1" /></div>
+                                    <div class="w-full"></div>
+                                    <div class="flex flex-col gap-0.5"><span class="text-[8px] text-zinc-600 uppercase">Aby/Open</span><input type="number" step="0.1" value={pc.abyssalPerOpen ?? 0} onchange={(e) => updateProgressionField(sIdx, tier, "abyssalPerOpen", (e.target as HTMLInputElement).value)} class="w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-1" /></div>
+                                    <div class="flex flex-col gap-0.5"><span class="text-[8px] text-zinc-600 uppercase">Aby Cap</span><input type="number" step="0.1" value={pc.abyssalCap ?? 0} onchange={(e) => updateProgressionField(sIdx, tier, "abyssalCap", (e.target as HTMLInputElement).value)} class="w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-1" /></div>
+                                  </div>
+                                </div>
+                              {/each}
+                            </div>
+                            <button onclick={() => toggleProgression(sIdx)} class="text-[10px] text-amber-400 hover:text-amber-300 mt-1">− Remove Progression</button>
+                          </div>
+                        {:else}
+                          <button onclick={() => toggleProgression(sIdx)} class="text-[10px] text-zinc-500 hover:text-zinc-300 mt-2">+ Add Progression</button>
+                        {/if}
                       {/if}
                     </div>
                   </div>

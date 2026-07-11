@@ -303,6 +303,18 @@ export const NON_STAGED_ABILITIES = new Set([
   "bossvulnerabilitywindow",
   "bossghostflight",
   "bossdamageinvulnerability",
+  "bossmusicurl",
+  "bossnametag",
+  "bossdynamicscaling",
+  "bossdamageshield",
+  "bossoxygendrainaura",
+  "bossmovementstyle",
+  "bossshieldphase",
+  "bossdespair",
+  "bosshuntcombatmarker",
+  "bosshealthbaroverride",
+  "boss",
+  "bossmusic",
 ]);
 
 // Per-ability specific stage fields (on top of common fields)
@@ -522,6 +534,11 @@ export const ABILITY_STAGE_FIELDS: Record<string, AbilityFieldDef[]> = {
   bossexecute: [
     { key: "executeThreshold", type: "number", label: { ru: "Порог казни (HP %)", en: "Execute Threshold" }, default: 0.3, min: 0, max: 1, step: 0.05, group: "trigger" },
     { key: "executeDamage", type: "number", label: { ru: "Урон казни", en: "Execute Damage" }, default: 50, step: 5, group: "damage" },
+    { key: "windupMs", type: "number", label: { ru: "Подготовка (мс)", en: "Windup (ms)" }, default: 4000, group: "timing" },
+    { key: "damageTier", type: "number", label: { ru: "Тир урона", en: "Damage Tier" }, default: 0, group: "damage" },
+    { key: "chargeSound", type: "text", label: { ru: "Звук рывка", en: "Charge Sound" }, group: "sound" },
+    { key: "sound", type: "text", label: { ru: "Звук", en: "Sound" }, group: "sound" },
+    { key: "soundRange", type: "number", label: { ru: "Радиус звука", en: "Sound Range" }, default: 24, group: "sound" },
   ],
   bossgrab: [
     { key: "windupMs", type: "number", label: { ru: "Подготовка (мс)", en: "Windup (ms)" }, default: 500, group: "timing" },
@@ -539,6 +556,8 @@ export const ABILITY_STAGE_FIELDS: Record<string, AbilityFieldDef[]> = {
   bossgravity: [
     { key: "pullRadius", type: "number", label: { ru: "Радиус притяжения", en: "Pull Radius" }, default: 15, step: 1, group: "gravity" },
     { key: "pullDurationSec", type: "number", label: { ru: "Длительность (сек)", en: "Duration (sec)" }, default: 3, step: 0.5, group: "gravity" },
+    { key: "pullStrength", type: "number", label: { ru: "Сила притяжения", en: "Pull Strength" }, default: 0.05, step: 0.01, group: "gravity" },
+    { key: "centerDamage", type: "number", label: { ru: "Урон в центре", en: "Center Damage" }, default: 10, step: 1, group: "damage" },
   ],
   bossgrowthritual: [
     { key: "sizeMultiplier", type: "number", label: { ru: "Множ. размера", en: "Size Mult" }, default: 1.5, step: 0.1, group: "growth" },
@@ -554,6 +573,12 @@ export const ABILITY_STAGE_FIELDS: Record<string, AbilityFieldDef[]> = {
   bosshazardzone: [
     { key: "zoneType", type: "select", label: { ru: "Тип зоны", en: "Zone Type" }, options: ["void", "ember", "corrupt", "frost"], default: "void", group: "zone" },
     { key: "radius", type: "number", label: { ru: "Радиус", en: "Radius" }, default: 5, step: 0.5, group: "zone" },
+    { key: "dpsInZone", type: "number", label: { ru: "Урон/сек в зоне", en: "DPS in Zone" }, default: 2, step: 1, group: "damage" },
+    { key: "dotDps", type: "number", label: { ru: "DoT урон/сек", en: "DoT DPS" }, default: 0, step: 1, group: "damage" },
+    { key: "growDurationSec", type: "number", label: { ru: "Время роста (сек)", en: "Grow Duration (sec)" }, default: 2, step: 0.5, group: "timing" },
+    { key: "lifetimeSec", type: "number", label: { ru: "Время жизни (сек)", en: "Lifetime (sec)" }, default: 10, group: "timing" },
+    { key: "sound", type: "text", label: { ru: "Звук", en: "Sound" }, group: "sound" },
+    { key: "soundRange", type: "number", label: { ru: "Радиус звука", en: "Sound Range" }, default: 24, group: "sound" },
   ],
   bosshook: [
     { key: "windupMs", type: "number", label: { ru: "Подготовка (мс)", en: "Windup (ms)" }, default: 500, group: "timing" },
@@ -597,6 +622,10 @@ export const ABILITY_STAGE_FIELDS: Record<string, AbilityFieldDef[]> = {
   bossmirrorimage: [
     { key: "imageCount", type: "number", label: { ru: "Кол-во образов", en: "Image Count" }, default: 3, group: "mirror" },
     { key: "imageLifetimeSec", type: "number", label: { ru: "Время жизни (сек)", en: "Lifetime (sec)" }, default: 10, group: "mirror" },
+    { key: "teleportOnCast", type: "boolean", label: { ru: "Телепорт при касте", en: "Teleport On Cast" }, default: false, group: "mirror" },
+    { key: "teleportRadius", type: "number", label: { ru: "Радиус телепорта", en: "Teleport Radius" }, default: 8, step: 0.5, group: "mirror" },
+    { key: "sound", type: "text", label: { ru: "Звук", en: "Sound" }, group: "sound" },
+    { key: "soundRange", type: "number", label: { ru: "Радиус звука", en: "Sound Range" }, default: 24, group: "sound" },
   ],
   bossmodelswap: [
     { key: "swapSound", type: "text", label: { ru: "Звук смены", en: "Swap Sound" }, group: "sound" },
@@ -715,6 +744,53 @@ export const ABILITY_STAGE_FIELDS: Record<string, AbilityFieldDef[]> = {
   bossdespair: [
     { key: "durationMultiplier", type: "number", label: { ru: "Множ. длительности", en: "Duration Mult" }, default: 1.5, step: 0.1, group: "despair" },
   ],
+  bossmimicattack: [
+    { key: "mirrorDurationSec", type: "number", label: { ru: "Длительность зеркала (сек)", en: "Mirror Duration (sec)" }, default: 5, step: 0.5, group: "mirror" },
+    { key: "reflectPercent", type: "number", label: { ru: "Процент отражения", en: "Reflect %" }, default: 0.8, min: 0, max: 1, step: 0.1, group: "mirror" },
+    { key: "incomingDamageMultiplier", type: "number", label: { ru: "Множ. входящего урона", en: "Dmg Multiplier" }, default: 0.5, min: 0, max: 2, step: 0.1, group: "mirror" },
+    { key: "sound", type: "text", label: { ru: "Звук", en: "Sound" }, group: "sound" },
+    { key: "soundRange", type: "number", label: { ru: "Радиус звука", en: "Sound Range" }, default: 24, group: "sound" },
+  ],
+  bosssplit: [
+    { key: "splitEntityCode", type: "text", label: { ru: "Код сущности", en: "Entity Code" }, group: "split" },
+    { key: "splitCount", type: "number", label: { ru: "Кол-во частей", en: "Split Count" }, default: 2, group: "split" },
+    { key: "splitHpPercent", type: "number", label: { ru: "HP частей (%)", en: "Split HP (%)" }, default: 0.3, min: 0, max: 1, step: 0.05, group: "split" },
+    { key: "isFinalStage", type: "boolean", label: { ru: "Финальная стадия", en: "Final Stage" }, default: false, group: "split" },
+  ],
+  bosscastphase: [
+    { key: "castDurationMs", type: "number", label: { ru: "Длительность каста (мс)", en: "Cast Duration (ms)" }, default: 5000, group: "timing" },
+    { key: "freezeBoss", type: "boolean", label: { ru: "Заморозка босса", en: "Freeze Boss" }, default: true, group: "cast" },
+    { key: "lockYaw", type: "boolean", label: { ru: "Фикс. поворот", en: "Lock Yaw" }, default: true, group: "cast" },
+    { key: "incomingDamageMultiplier", type: "number", label: { ru: "Множ. урона", en: "Dmg Multiplier" }, default: 0.5, min: 0, max: 2, step: 0.1, group: "cast" },
+    { key: "animation", type: "text", label: { ru: "Анимация", en: "Animation" }, group: "anim" },
+    { key: "sound", type: "text", label: { ru: "Звук", en: "Sound" }, group: "sound" },
+    { key: "soundRange", type: "number", label: { ru: "Радиус звука", en: "Sound Range" }, default: 24, group: "sound" },
+  ],
+  bossformswap: [
+    { key: "nextEntityCode", type: "text", label: { ru: "След. сущность", en: "Next Entity" }, group: "form" },
+    { key: "spawnDelayMs", type: "number", label: { ru: "Задержка спавна (мс)", en: "Spawn Delay (ms)" }, default: 2000, group: "timing" },
+    { key: "isFinalStage", type: "boolean", label: { ru: "Финальная стадия", en: "Final Stage" }, default: false, group: "form" },
+    { key: "spawnLightning", type: "boolean", label: { ru: "Молния при спавне", en: "Spawn Lightning" }, default: true, group: "form" },
+    { key: "sound", type: "text", label: { ru: "Звук", en: "Sound" }, group: "sound" },
+    { key: "soundRange", type: "number", label: { ru: "Радиус звука", en: "Sound Range" }, default: 24, group: "sound" },
+  ],
+  bosscorpseexplosion: [
+    { key: "explosionRadius", type: "number", label: { ru: "Радиус взрыва", en: "Explosion Radius" }, default: 5, step: 0.5, group: "damage" },
+    { key: "explosionDamage", type: "number", label: { ru: "Урон взрыва", en: "Explosion Damage" }, default: 20, step: 1, group: "damage" },
+    { key: "damageTier", type: "number", label: { ru: "Тир урона", en: "Damage Tier" }, default: 0, group: "damage" },
+    { key: "damageType", type: "text", label: { ru: "Тип урона", en: "Damage Type" }, default: "BluntAttack", group: "damage" },
+    { key: "fuseMs", type: "number", label: { ru: "Фитиль (мс)", en: "Fuse (ms)" }, default: 1000, group: "timing" },
+    { key: "sound", type: "text", label: { ru: "Звук", en: "Sound" }, group: "sound" },
+    { key: "soundRange", type: "number", label: { ru: "Радиус звука", en: "Sound Range" }, default: 24, group: "sound" },
+  ],
+  bossfaketeleport: [
+    { key: "minRadius", type: "number", label: { ru: "Мин. радиус", en: "Min Radius" }, default: 3, step: 0.5, group: "teleport" },
+    { key: "maxRadius", type: "number", label: { ru: "Макс. радиус", en: "Max Radius" }, default: 12, step: 0.5, group: "teleport" },
+    { key: "windupMs", type: "number", label: { ru: "Подготовка (мс)", en: "Windup (ms)" }, default: 500, group: "timing" },
+    { key: "decoyEntityCode", type: "text", label: { ru: "Код приманки", en: "Decoy Entity" }, group: "teleport" },
+    { key: "sound", type: "text", label: { ru: "Звук", en: "Sound" }, group: "sound" },
+    { key: "soundRange", type: "number", label: { ru: "Радиус звука", en: "Sound Range" }, default: 24, group: "sound" },
+  ],
   bossrespawn: [
     { key: "respawnInGameHours", type: "number", label: { ru: "Респавн (игр. часы)", en: "Respawn (game hours)" }, default: 24, step: 1, group: "respawn" },
     { key: "spawnNewBoss", type: "boolean", label: { ru: "Спавн нового босса", en: "Spawn New Boss" }, default: true, group: "respawn" },
@@ -750,12 +826,69 @@ export const ABILITY_FLAT_FIELDS: Record<string, AbilityFieldDef[]> = {
   ],
   bossvulnerabilitywindow: [
     { key: "damageMultiplier", type: "number", label: { ru: "Множ. урона", en: "Damage Mult" }, default: 2, step: 0.5 },
+    { key: "damageMultiplierTier2", type: "number", label: { ru: "Множ. урона (тир 2)", en: "Damage Mult T2" }, default: 2.7, step: 0.1 },
+    { key: "damageMultiplierTier3", type: "number", label: { ru: "Множ. урона (тир 3)", en: "Damage Mult T3" }, default: 3.2, step: 0.1 },
     { key: "durationSeconds", type: "number", label: { ru: "Длительность (сек)", en: "Duration (sec)" }, default: 2.5, step: 0.5 },
+    { key: "maxBonusSeconds", type: "number", label: { ru: "Макс. бонус (сек)", en: "Max Bonus (sec)" }, default: 2, step: 0.5 },
     { key: "cooldownSeconds", type: "number", label: { ru: "Кулдаун (сек)", en: "Cooldown (sec)" }, default: 0, step: 1 },
   ],
   bossdamageinvulnerability: [
     { key: "durationMs", type: "number", label: { ru: "Длительность (мс)", en: "Duration (ms)" }, default: 1000 },
+    { key: "damageReductionPercent", type: "number", label: { ru: "Снижение урона (%)", en: "Damage Reduction (%)" }, default: 0, min: 0, max: 1, step: 0.1 },
     { key: "visualFlash", type: "boolean", label: { ru: "Визуальная вспышка", en: "Visual Flash" }, default: true },
+  ],
+  bossmusicurl: [
+    { key: "musicKey", type: "text", label: { ru: "Ключ музыки", en: "Music Key" }, group: "music" },
+    { key: "range", type: "number", label: { ru: "Радиус", en: "Range" }, default: 60, group: "music" },
+    { key: "startRange", type: "number", label: { ru: "Радиус старта", en: "Start Range" }, default: 25, group: "music" },
+    { key: "fadeOutSeconds", type: "number", label: { ru: "Затухание (сек)", en: "Fade Out (sec)" }, default: 4, group: "music" },
+  ],
+  bossnametag: [
+    { key: "nameLangKey", type: "text", label: { ru: "Ключ имени", en: "Name Lang Key" }, group: "tag" },
+    { key: "color", type: "text", label: { ru: "Цвет", en: "Color" }, default: "#FFFFFF", group: "tag" },
+    { key: "backgroundColor", type: "text", label: { ru: "Фон", en: "Background" }, default: "#000000", group: "tag" },
+    { key: "renderRange", type: "number", label: { ru: "Радиус отрисовки", en: "Render Range" }, default: 60, group: "tag" },
+  ],
+  bossdynamicscaling: [
+    { key: "playerCount", type: "number", label: { ru: "Кол-во игроков", en: "Player Count" }, default: 1, group: "scaling" },
+    { key: "healthMultiplier", type: "number", label: { ru: "Множ. HP", en: "Health Mult" }, default: 1, step: 0.1, group: "scaling" },
+    { key: "damageMultiplier", type: "number", label: { ru: "Множ. урона", en: "Damage Mult" }, default: 1, step: 0.1, group: "scaling" },
+  ],
+  bossdamageshield: [
+    { key: "shieldHp", type: "number", label: { ru: "HP щита", en: "Shield HP" }, default: 100, group: "shield" },
+    { key: "regenPerSecond", type: "number", label: { ru: "Реген/сек", en: "Regen/sec" }, default: 0, group: "shield" },
+    { key: "damageReductionPercent", type: "number", label: { ru: "Снижение урона (%)", en: "Damage Reduction (%)" }, default: 0.5, min: 0, max: 1, step: 0.1, group: "shield" },
+  ],
+  bossoxygendrainaura: [
+    { key: "range", type: "number", label: { ru: "Радиус", en: "Range" }, default: 10, step: 1, group: "aura" },
+    { key: "drainPerSecond", type: "number", label: { ru: "Поглощение/сек", en: "Drain/sec" }, default: 5, step: 0.5, group: "aura" },
+    { key: "intervalMs", type: "number", label: { ru: "Интервал (мс)", en: "Interval (ms)" }, default: 2000, group: "timing" },
+  ],
+  bossmovementstyle: [
+    { key: "style", type: "select", label: { ru: "Стиль", en: "Style" }, options: ["circle", "zigzag", "wander", "charge"], default: "wander", group: "movement" },
+    { key: "speedMult", type: "number", label: { ru: "Множ. скорости", en: "Speed Mult" }, default: 1, step: 0.1, group: "movement" },
+    { key: "circleRadius", type: "number", label: { ru: "Радиус круга", en: "Circle Radius" }, default: 8, step: 0.5, group: "movement" },
+  ],
+  bossshieldphase: [
+    { key: "shieldMs", type: "number", label: { ru: "Длительность щита (мс)", en: "Shield (ms)" }, default: 10000, group: "timing" },
+    { key: "incomingDamageMultiplier", type: "number", label: { ru: "Множ. урона", en: "Dmg Multiplier" }, default: 0.1, min: 0, max: 2, step: 0.1, group: "shield" },
+    { key: "immobileDuringShield", type: "boolean", label: { ru: "Неподвижность", en: "Immobile" }, default: true, group: "shield" },
+    { key: "animation", type: "text", label: { ru: "Анимация", en: "Animation" }, group: "anim" },
+    { key: "sound", type: "text", label: { ru: "Звук", en: "Sound" }, group: "sound" },
+    { key: "soundRange", type: "number", label: { ru: "Радиус звука", en: "Sound Range" }, default: 24, group: "sound" },
+  ],
+  boss: [
+    { key: "bossHpBarRange", type: "number", label: { ru: "Радиус полосы HP", en: "HP Bar Range" }, default: 60 },
+  ],
+  bossmusic: [
+    { key: "musicKey", type: "text", label: { ru: "Ключ музыки", en: "Music Key" } },
+    { key: "range", type: "number", label: { ru: "Радиус", en: "Range" }, default: 60 },
+  ],
+  bosshuntcombatmarker: [
+    { key: "trackCombatTime", type: "boolean", label: { ru: "Отслеживать бой", en: "Track Combat" }, default: true },
+  ],
+  bosshealthbaroverride: [
+    { key: "overrideRange", type: "number", label: { ru: "Радиус полосы HP", en: "HP Bar Range" }, default: 60 },
   ],
 };
 

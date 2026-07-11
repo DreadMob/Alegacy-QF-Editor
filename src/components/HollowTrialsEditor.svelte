@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { RefreshCw, Save, Plus, X, AlertCircle, Flame, Trash2, Shield } from "@lucide/svelte";
+  import { RefreshCw, Save, Plus, X, AlertCircle, Flame, Trash2, Shield, Package } from "@lucide/svelte";
   import { saveJsonFile } from "../lib/fileService";
   import { t, type Lang } from "../lib/i18n";
   import { onEditorSave } from "../lib/useSaveShortcut";
@@ -7,9 +7,10 @@
   interface Props { modPath: string; lang: Lang; }
   let { modPath, lang }: Props = $props();
 
-  interface Challenge { type: string; thresholdMinutes?: number; abilityCode?: string; maxArmorTier?: number; }
-  interface Tier { questId: string; maxHealth: number; damageMult: number; speedMult: number; enrageTimerSeconds: number; challenges: Challenge[]; }
-  interface TrialConfig { trialKey: string; entityCode: string; respawnInGameHours: number; activationRange: number; softResetIdleHours: number; tiers: Record<string, Tier>; }
+  interface Challenge { type: string; thresholdMinutes?: number; abilityCode?: string; maxArmorTier?: number; parameters?: Record<string, string>; }
+  interface DropItem { code: string; quantity: { avg: number; var: number; dist: string }; }
+  interface Tier { questId: string; maxHealth: number; damageMult: number; speedMult: number; enrageTimerSeconds: number; challenges: Challenge[]; dropItems?: DropItem[]; }
+  interface TrialConfig { trialKey: string; entityCode: string; respawnInGameHours: number; activationRange: number; softResetIdleHours: number; regenGraceMs: number; tiers: Record<string, Tier>; }
 
   let trials = $state<{ path: string; data: TrialConfig }[]>([]);
   let loading = $state(false);
@@ -22,7 +23,8 @@
   let current = $derived.by(() => selected >= 0 && selected < trials.length ? trials[selected] : null);
   let currentTier = $derived.by(() => current?.data.tiers[selectedTier] || null);
 
-  const CHALLENGE_TYPES = ["speedkill", "deathless", "nofood", "lowgear", "perfectdodge", "soloonly", "nohealing"];
+  const CHALLENGE_TYPES = ["speedkill", "deathless", "nofood", "nopotions", "lowgear", "noshield", "perfectdodge", "lowmaxhp", "underhp", "minimalhits", "enragebeat"];
+  const DROP_DIST_TYPES = ["uniform", "gaussian", "invexp"];
 
   async function load() { if (!modPath) return; loading = true; error = ""; try { const { api } = await import("../lib/fileService"); const result = await api.loadHollowTrials(modPath); trials = result; if (trials.length > 0 && selected < 0) selected = 0; if (trials.length === 0) error = lang === "ru" ? "Конфиги испытаний не найдены" : "No trial configs found"; } catch (e: any) { error = e?.message || e; } loading = false; }
 
@@ -31,7 +33,7 @@
   function updateMeta(field: string, value: string) {
     if (!current) return;
     const num = parseFloat(value);
-    if (!isNaN(num) && ["respawnInGameHours","activationRange","softResetIdleHours"].includes(field)) (current.data as any)[field] = num;
+    if (!isNaN(num) && ["respawnInGameHours","activationRange","softResetIdleHours","regenGraceMs"].includes(field)) (current.data as any)[field] = num;
     else (current.data as any)[field] = value;
     markChanged();
   }
@@ -55,6 +57,35 @@
   }
 
   function removeChallenge(idx: number) { if (!currentTier) return; currentTier.challenges.splice(idx, 1); markChanged(); }
+
+  function addDropItem() {
+    if (!currentTier) return;
+    if (!currentTier.dropItems) currentTier.dropItems = [];
+    currentTier.dropItems.push({ code: "", quantity: { avg: 1, var: 0, dist: "uniform" } });
+    markChanged();
+  }
+  function removeDropItem(idx: number) { if (!currentTier?.dropItems) return; currentTier.dropItems.splice(idx, 1); markChanged(); }
+  function updateDropQty(dropIdx: number, field: string, value: string) {
+    if (!currentTier?.dropItems) return;
+    const qty = currentTier.dropItems[dropIdx].quantity;
+    if (field === "avg" || field === "var") (qty as any)[field] = parseFloat(value) || 0;
+    else if (field === "dist") qty.dist = value;
+    markChanged();
+  }
+  function addChallengeParam(chIdx: number) {
+    if (!currentTier) return;
+    const ch = currentTier.challenges[chIdx];
+    if (!ch.parameters) ch.parameters = {};
+    const key = prompt(lang === "ru" ? "Имя параметра:" : "Parameter key:");
+    if (!key) return;
+    ch.parameters[key] = "";
+    markChanged();
+  }
+  function removeChallengeParam(chIdx: number, key: string) {
+    if (!currentTier?.challenges[chIdx]?.parameters) return;
+    delete currentTier.challenges[chIdx].parameters[key];
+    markChanged();
+  }
 
   async function save() {
     if (!current) return; saveStatus = "...";
@@ -104,6 +135,8 @@
               <div><span class="text-[10px] text-zinc-500 uppercase">Entity Code</span><input type="text" value={current.data.entityCode} onchange={(e) => updateMeta("entityCode", (e.target as HTMLInputElement).value)} class="w-full text-sm font-mono mt-0.5" /></div>
               <div><span class="text-[10px] text-zinc-500 uppercase">Respawn (game h)</span><input type="number" value={current.data.respawnInGameHours} onchange={(e) => updateMeta("respawnInGameHours", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
               <div><span class="text-[10px] text-zinc-500 uppercase">Activation Range</span><input type="number" value={current.data.activationRange} onchange={(e) => updateMeta("activationRange", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Soft Reset (idle h)</span><input type="number" step="0.5" value={current.data.softResetIdleHours} onchange={(e) => updateMeta("softResetIdleHours", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Regen Grace (ms)</span><input type="number" value={current.data.regenGraceMs} onchange={(e) => updateMeta("regenGraceMs", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
             </div>
 
             <!-- Tier selector -->
@@ -147,12 +180,53 @@
                   </div>
                   <div class="space-y-1.5">
                     {#each currentTier.challenges as ch, idx}
+                      <div class="bg-zinc-900 border border-zinc-800 rounded px-3 py-2 space-y-1">
+                        <div class="flex items-center gap-2">
+                          <span class="text-xs font-mono text-amber-400 font-semibold">{ch.type}</span>
+                          {#if ch.thresholdMinutes !== undefined}<span class="text-[10px] text-zinc-500">{ch.thresholdMinutes}min</span>{/if}
+                          {#if ch.abilityCode}<span class="text-[10px] text-zinc-500 font-mono">{ch.abilityCode}</span>{/if}
+                          {#if ch.maxArmorTier !== undefined}<span class="text-[10px] text-zinc-500">tier&lt;={ch.maxArmorTier}</span>{/if}
+                          <button onclick={() => removeChallenge(idx)} class="ml-auto p-1 text-zinc-500 hover:text-red-400 rounded"><X size={12} /></button>
+                        </div>
+                        {#if ch.parameters && Object.keys(ch.parameters).length > 0}
+                          <div class="flex flex-wrap gap-1.5 pl-2">
+                            {#each Object.entries(ch.parameters) as [pKey, pVal]}
+                              <div class="flex items-center gap-1 bg-zinc-950 border border-zinc-800 rounded px-1.5 py-0.5">
+                                <span class="text-[9px] text-zinc-500">{pKey}:</span>
+                                <input type="text" value={pVal} onchange={(e) => { ch.parameters![pKey] = (e.target as HTMLInputElement).value; markChanged(); }} class="w-16 text-[10px] bg-transparent border-none p-0 text-zinc-300" />
+                                <button onclick={() => removeChallengeParam(idx, pKey)} class="text-zinc-600 hover:text-red-400"><X size={9} /></button>
+                              </div>
+                            {/each}
+                          </div>
+                        {/if}
+                        <button onclick={() => addChallengeParam(idx)} class="text-[9px] text-zinc-600 hover:text-zinc-400">+ param</button>
+                      </div>
+                    {/each}
+                  </div>
+                </div>
+
+                <!-- Drop Items -->
+                <div>
+                  <div class="flex items-center justify-between mb-2">
+                    <h4 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><Package size={14} class="text-emerald-400" />{lang === "ru" ? "Дроп" : "Drop Items"} ({currentTier.dropItems?.length ?? 0})</h4>
+                    <button onclick={addDropItem} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2 py-1 rounded text-xs"><Plus size={11} /> {lang === "ru" ? "Добавить" : "Add"}</button>
+                  </div>
+                  <div class="space-y-1.5">
+                    {#each currentTier.dropItems ?? [] as drop, idx}
                       <div class="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded px-3 py-2">
-                        <span class="text-xs font-mono text-amber-400 font-semibold">{ch.type}</span>
-                        {#if ch.thresholdMinutes !== undefined}<span class="text-[10px] text-zinc-500">{ch.thresholdMinutes}min</span>{/if}
-                        {#if ch.abilityCode}<span class="text-[10px] text-zinc-500 font-mono">{ch.abilityCode}</span>{/if}
-                        {#if ch.maxArmorTier !== undefined}<span class="text-[10px] text-zinc-500">tierв‰¤{ch.maxArmorTier}</span>{/if}
-                        <button onclick={() => removeChallenge(idx)} class="ml-auto p-1 text-zinc-500 hover:text-red-400 rounded"><X size={12} /></button>
+                        <input type="text" value={drop.code} onchange={(e) => { drop.code = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-300" placeholder="item code" />
+                        <div class="flex items-center gap-1">
+                          <span class="text-[9px] text-zinc-500">avg</span>
+                          <input type="number" step="0.5" value={drop.quantity.avg} onchange={(e) => updateDropQty(idx, "avg", (e.target as HTMLInputElement).value)} class="w-14 text-xs text-center bg-zinc-950 border border-zinc-800 rounded px-1 py-0.5 text-zinc-300" />
+                        </div>
+                        <div class="flex items-center gap-1">
+                          <span class="text-[9px] text-zinc-500">var</span>
+                          <input type="number" step="0.5" value={drop.quantity.var} onchange={(e) => updateDropQty(idx, "var", (e.target as HTMLInputElement).value)} class="w-14 text-xs text-center bg-zinc-950 border border-zinc-800 rounded px-1 py-0.5 text-zinc-300" />
+                        </div>
+                        <select value={drop.quantity.dist} onchange={(e) => updateDropQty(idx, "dist", (e.target as HTMLSelectElement).value)} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-1 py-0.5 text-zinc-300">
+                          {#each DROP_DIST_TYPES as dt}<option value={dt}>{dt}</option>{/each}
+                        </select>
+                        <button onclick={() => removeDropItem(idx)} class="p-1 text-zinc-500 hover:text-red-400 rounded"><X size={12} /></button>
                       </div>
                     {/each}
                   </div>

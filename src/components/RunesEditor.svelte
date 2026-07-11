@@ -34,8 +34,9 @@
   const PROC_TRIGGERS = ["onHit", "onDamaged", "onKill", "onHealthBelow"];
   const PROC_EFFECTS = ["repulse", "shield", "lifeDrain", "dash", "woundedMark"];
 
-  const ABILITY_TYPES = ["dash", "lifeDrainNova", "shield", "repulse", "teleport"];
+  const ABILITY_TYPES = ["dash", "lifeDrainNova", "shield", "repulse", "teleport", "voidzone", "voidbarrage", "randomteleport", "hook", "grab"];
   const AURA_TYPES = ["oxygenDrain", "repulsion", "intoxication", "despair", "damageShield"];
+  const MODIFIER_TYPES = ["unlock", "lock", "enhance", "modify", "reduceCooldown", "addProc", "addAura"];
 
   let currentFile = $derived(runeFiles[selectedFile]);
   let currentRunes = $derived(currentFile?.data?.runes || []);
@@ -110,6 +111,7 @@
       procs: [],
       activeAbilities: [],
       auras: [],
+      modifiers: [],
     });
     selectedRune = currentFile.data.runes.length - 1;
     expandedRune = new Set([...expandedRune, selectedRune]);
@@ -187,7 +189,21 @@
     markChanged();
   }
 
-  // ── Params helpers (shared for procs, abilities, auras) ─────────────────
+  // ── Modifiers helpers ──────────────────────────────────────────────────
+  function addModifier() {
+    if (!currentRune) return;
+    if (!currentRune.modifiers) currentRune.modifiers = [];
+    currentRune.modifiers.push({ type: "unlock", targetAbility: "", paramMods: {}, paramModsPerLevel: {} });
+    markChanged();
+  }
+  function removeModifier(idx: number) { if (!currentRune) return; currentRune.modifiers.splice(idx, 1); markChanged(); }
+  function updateModifier(idx: number, field: string, value: any) {
+    if (!currentRune) return;
+    currentRune.modifiers[idx][field] = value;
+    markChanged();
+  }
+
+  // ── Params helpers (shared for procs, abilities, auras, modifiers) ──────
   function addParam(target: any, key: string = "params") {
     if (!target) return;
     if (!target[key]) target[key] = {};
@@ -565,6 +581,68 @@
                   {/each}
                   {#if (currentRune.auras || []).length === 0}
                     <div class="text-xs text-zinc-600 italic py-2 text-center">{lang === "ru" ? "Нет аур" : "No auras"}</div>
+                  {/if}
+                </div>
+              {/if}
+            </div>
+
+            <!-- Modifiers section -->
+            <div class="border border-zinc-800 rounded-lg overflow-hidden">
+              <div onclick={() => toggleSection("modifiers")} class="w-full flex items-center gap-2 px-4 py-2.5 bg-zinc-900/50 hover:bg-zinc-900 transition-colors cursor-pointer">
+                {#if expandedSection.has("modifiers")}<ChevronDown size={14} class="text-zinc-500" />{:else}<ChevronRight size={14} class="text-zinc-500" />{/if}
+                <Sparkles size={14} class="text-amber-400" />
+                <span class="text-sm font-semibold text-zinc-200">{lang === "ru" ? "Модификаторы осколка" : "Shard Modifiers"}</span>
+                <span class="text-[10px] text-zinc-500 ml-auto">({currentRune.modifiers?.length || 0})</span>
+                <button onclick={(e) => { e.stopPropagation(); addModifier(); }} class="ml-2 flex items-center gap-0.5 text-emerald-400 hover:text-emerald-300 text-xs"><Plus size={12} /></button>
+              </div>
+              {#if expandedSection.has("modifiers")}
+                <div class="p-3 space-y-2">
+                  {#each currentRune.modifiers || [] as mod, idx}
+                    <div class="bg-zinc-900 border border-zinc-800 rounded p-3 space-y-2">
+                      <div class="flex items-center gap-2">
+                        <select value={mod.type || ""} onchange={(e) => updateModifier(idx, "type", (e.target as HTMLSelectElement).value)} class="text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-amber-400 flex-1">
+                          {#each MODIFIER_TYPES as mt}<option value={mt}>{mt}</option>{/each}
+                        </select>
+                        <button onclick={() => removeModifier(idx)} class="p-1 text-zinc-500 hover:text-red-400 rounded"><X size={12} /></button>
+                      </div>
+                      {#if ["unlock", "lock", "enhance", "modify", "reduceCooldown"].includes(mod.type)}
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Target Ability</span>
+                          <input type="text" value={mod.targetAbility || ""} onchange={(e) => updateModifier(idx, "targetAbility", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1" placeholder="ability id" />
+                        </div>
+                      {/if}
+                      {#if ["enhance", "modify"].includes(mod.type)}
+                        <div class="border-t border-zinc-800 pt-2">
+                          <div class="flex items-center gap-2 mb-1">
+                            <span class="text-[9px] text-zinc-500 uppercase font-semibold">Param Mods</span>
+                            <button onclick={() => addParam(mod, "paramMods")} class="text-emerald-400 hover:text-emerald-300"><Plus size={10} /></button>
+                          </div>
+                          {#each Object.entries(mod.paramMods || {}) as [pk, pv]}
+                            <div class="flex items-center gap-1.5 mb-1">
+                              <input type="text" value={pk} onchange={(e) => updateParamKey(mod, pk, (e.target as HTMLInputElement).value, "paramMods")} class="w-28 text-[10px] font-mono bg-zinc-800 border border-zinc-700 rounded px-1.5 py-0.5" />
+                              <input type="number" step="0.1" value={pv as number} onchange={(e) => updateParamValue(mod, pk, (e.target as HTMLInputElement).value, "paramMods")} class="w-20 text-[10px]" />
+                              <button onclick={() => removeParam(mod, pk, "paramMods")} class="p-0.5 text-zinc-500 hover:text-red-400"><X size={10} /></button>
+                            </div>
+                          {/each}
+                        </div>
+                        <div class="border-t border-zinc-800 pt-2">
+                          <div class="flex items-center gap-2 mb-1">
+                            <span class="text-[9px] text-zinc-500 uppercase font-semibold">Param Mods Per Level</span>
+                            <button onclick={() => addParam(mod, "paramModsPerLevel")} class="text-emerald-400 hover:text-emerald-300"><Plus size={10} /></button>
+                          </div>
+                          {#each Object.entries(mod.paramModsPerLevel || {}) as [pk, pv]}
+                            <div class="flex items-center gap-1.5 mb-1">
+                              <input type="text" value={pk} onchange={(e) => updateParamKey(mod, pk, (e.target as HTMLInputElement).value, "paramModsPerLevel")} class="w-28 text-[10px] font-mono bg-zinc-800 border border-zinc-700 rounded px-1.5 py-0.5" />
+                              <input type="number" step="0.1" value={pv as number} onchange={(e) => updateParamValue(mod, pk, (e.target as HTMLInputElement).value, "paramModsPerLevel")} class="w-20 text-[10px]" />
+                              <button onclick={() => removeParam(mod, pk, "paramModsPerLevel")} class="p-0.5 text-zinc-500 hover:text-red-400"><X size={10} /></button>
+                            </div>
+                          {/each}
+                        </div>
+                      {/if}
+                    </div>
+                  {/each}
+                  {#if (currentRune.modifiers || []).length === 0}
+                    <div class="text-xs text-zinc-600 italic py-2 text-center">{lang === "ru" ? "Нет модификаторов" : "No modifiers"}</div>
                   {/if}
                 </div>
               {/if}

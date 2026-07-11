@@ -57,14 +57,71 @@
         cooldownMinutes: 360,
         weight: 1.0,
         severity: "minor",
+        cascadeOnly: false,
         tags: [],
         effects: [],
         conditions: [],
         cascades: [],
-        consequences: []
+        consequences: [],
+        preventableByQuests: [],
+        modifiers: [],
       }
     }];
     markChanged();
+  }
+
+  function addPreventableQuest(fIdx: number) {
+    if (!files[fIdx].data.preventableByQuests) files[fIdx].data.preventableByQuests = [];
+    files[fIdx].data.preventableByQuests.push("");
+    markChanged(); files = [...files];
+  }
+  function removePreventableQuest(fIdx: number, qIdx: number) {
+    files[fIdx].data.preventableByQuests.splice(qIdx, 1);
+    markChanged(); files = [...files];
+  }
+
+  function addModifier(fIdx: number) {
+    if (!files[fIdx].data.modifiers) files[fIdx].data.modifiers = [];
+    files[fIdx].data.modifiers.push({ type: "mob_damage", op: "multiply", value: 1.5 });
+    markChanged(); files = [...files];
+  }
+  function removeModifier(fIdx: number, mIdx: number) {
+    files[fIdx].data.modifiers.splice(mIdx, 1);
+    markChanged(); files = [...files];
+  }
+
+  function addPhase(fIdx: number) {
+    if (!files[fIdx].data.phases) files[fIdx].data.phases = [];
+    files[fIdx].data.phases.push({ id: "phase-1", durationMinutes: 10, effects: [], announceStyle: "warning" });
+    markChanged(); files = [...files];
+  }
+  function removePhase(fIdx: number, pIdx: number) {
+    files[fIdx].data.phases.splice(pIdx, 1);
+    markChanged(); files = [...files];
+  }
+
+  function toggleSchedule(fIdx: number) {
+    if (files[fIdx].data.schedule) delete files[fIdx].data.schedule;
+    else files[fIdx].data.schedule = { type: "recurring", intervalDays: 7 };
+    markChanged(); files = [...files];
+  }
+
+  function toggleZone(fIdx: number) {
+    if (files[fIdx].data.zone) delete files[fIdx].data.zone;
+    else files[fIdx].data.zone = { anchorType: "poi", target: "", radius: 128, strictBounds: false };
+    markChanged(); files = [...files];
+  }
+
+  function toggleTrigger(fIdx: number) {
+    if (files[fIdx].data.trigger) delete files[fIdx].data.trigger;
+    else files[fIdx].data.trigger = { type: "ritual", minPlayers: 1, announceTrigger: true };
+    markChanged(); files = [...files];
+  }
+
+  function toggleQuestHooks(fIdx: number) {
+    if (files[fIdx].data.questHooks) delete files[fIdx].data.questHooks;
+    else files[fIdx].data.questHooks = { broadcastOnStart: true, broadcastOnEnd: false };
+    markChanged(); files = [...files];
   }
 
   function removeEvent(idx: number) {
@@ -108,7 +165,14 @@
 
   function addCascade(fIdx: number) {
     if (!files[fIdx].data.cascades) files[fIdx].data.cascades = [];
-    files[fIdx].data.cascades.push({ targetEventId: "", delayHours: 1, chance: 0.5, requiresUnprevented: true });
+    files[fIdx].data.cascades.push({ targetEventId: "", delayHours: 1, chance: 1.0, requiresUnprevented: true, minPlayersOnline: 0 });
+    markChanged(); files = [...files];
+  }
+
+  function toggleCascadeEmergency(fIdx: number, cIdx: number) {
+    const cas = files[fIdx].data.cascades[cIdx];
+    if (cas.emergencyQuest) delete cas.emergencyQuest;
+    else cas.emergencyQuest = { questId: "", deadlineHours: -1, requiredCompletions: -1, exclusive: false };
     markChanged(); files = [...files];
   }
 
@@ -158,9 +222,10 @@
             <div class="flex flex-col gap-0.5"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Name Key</span><span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации названия" : "Localization key for name"}</span><LangKeySelect value={file.data.nameKey || ""} {lang} {localizationData} onchange={(v) => { file.data.nameKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} /></div>
             <div class="flex flex-col gap-0.5"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Desc Key</span><span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации описания" : "Localization key for description"}</span><LangKeySelect value={file.data.descKey || ""} {lang} {localizationData} onchange={(v) => { file.data.descKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} /></div>
             <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Severity</span><select value={file.data.severity || "minor"} onchange={(e) => { file.data.severity = (e.target as HTMLSelectElement).value; markChanged(); }} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="minor">minor</option><option value="moderate">moderate</option><option value="major">major</option><option value="catastrophic">catastrophic</option></select></div>
-            <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Duration (min)</span><input type="number" value={file.data.durationMinutes || 0} onchange={(e) => { file.data.durationMinutes = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" /></div>
-            <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Cooldown (min)</span><input type="number" value={file.data.cooldownMinutes || 0} onchange={(e) => { file.data.cooldownMinutes = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" /></div>
+            <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Duration (min)</span><input type="number" value={file.data.durationMinutes || 0} onchange={(e) => { file.data.durationMinutes = parseFloat((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" /></div>
+            <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Cooldown (min)</span><input type="number" value={file.data.cooldownMinutes || 0} onchange={(e) => { file.data.cooldownMinutes = parseFloat((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" /></div>
             <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Weight</span><input type="number" step="0.1" value={file.data.weight || 1} onchange={(e) => { file.data.weight = parseFloat((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs" /></div>
+            <div class="flex items-end"><BoolToggle value={file.data.cascadeOnly ?? false} onchange={(v) => { file.data.cascadeOnly = v; markChanged(); files = [...files]; }} label="Cascade Only" description={lang === "ru" ? "Только по каскаду, не случайно" : "Only via cascade, never random"} /></div>
           </div>
           <div class="space-y-3">
             <div>
@@ -176,6 +241,28 @@
               <div class="flex flex-wrap gap-1.5">
                 {#each file.data.effects || [] as eff, eIdx}
                   <div class="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded px-2 py-0.5"><input type="text" value={eff} onchange={(e) => { file.data.effects[eIdx] = (e.target as HTMLInputElement).value; markChanged(); }} class="w-32 text-[10px] font-mono bg-transparent border-none p-0 focus:ring-0" /><button onclick={() => removeEffect(fIdx, eIdx)} class="text-zinc-600 hover:text-red-400"><X size={10} /></button></div>
+                {/each}
+              </div>
+            </div>
+            <div>
+              <div class="flex items-center justify-between mb-1"><span class="text-[10px] text-zinc-500 uppercase">Modifiers</span><button onclick={() => addModifier(fIdx)} class="text-[10px] text-emerald-400 hover:text-emerald-300">+ add</button></div>
+              <div class="space-y-1">
+                {#each file.data.modifiers || [] as mod, mIdx}
+                  <div class="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded px-2.5 py-1.5">
+                    <select value={mod.type || ""} onchange={(e) => { mod.type = (e.target as HTMLSelectElement).value; markChanged(); }} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-1"><option value="mob_damage">mob_damage</option><option value="mob_spawn_rate">mob_spawn_rate</option><option value="mob_aggro_range">mob_aggro_range</option><option value="xp_gain">xp_gain</option><option value="weather">weather</option><option value="time_lock">time_lock</option><option value="player_speed">player_speed</option><option value="hunger_rate">hunger_rate</option><option value="temperature">temperature</option><option value="spawn_rate_multiplier">spawn_rate_multiplier</option><option value="loot_multiplier">loot_multiplier</option></select>
+                    <select value={mod.op || "multiply"} onchange={(e) => { mod.op = (e.target as HTMLSelectElement).value; markChanged(); }} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-1"><option value="multiply">multiply</option><option value="add">add</option><option value="set">set</option></select>
+                    <input type="number" step="0.1" value={mod.value ?? 1} onchange={(e) => { mod.value = parseFloat((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-16 text-xs bg-zinc-950 border border-zinc-800 rounded px-1" placeholder="value" />
+                    {#if mod.op === "set"}<input type="text" value={mod.stringValue || ""} onchange={(e) => { mod.stringValue = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs bg-zinc-950 border border-zinc-800 rounded px-1" placeholder="string value" />{/if}
+                    <button onclick={() => removeModifier(fIdx, mIdx)} class="text-zinc-600 hover:text-red-400"><X size={12} /></button>
+                  </div>
+                {/each}
+              </div>
+            </div>
+            <div>
+              <div class="flex items-center justify-between mb-1"><span class="text-[10px] text-zinc-500 uppercase">Preventable By Quests</span><button onclick={() => addPreventableQuest(fIdx)} class="text-[10px] text-emerald-400 hover:text-emerald-300">+ add</button></div>
+              <div class="flex flex-wrap gap-1.5">
+                {#each file.data.preventableByQuests || [] as pq, qIdx}
+                  <div class="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded px-2 py-0.5"><input type="text" value={pq} onchange={(e) => { file.data.preventableByQuests[qIdx] = (e.target as HTMLInputElement).value; markChanged(); }} class="w-32 text-[10px] font-mono bg-transparent border-none p-0 focus:ring-0" /><button onclick={() => removePreventableQuest(fIdx, qIdx)} class="text-zinc-600 hover:text-red-400"><X size={10} /></button></div>
                 {/each}
               </div>
             </div>
@@ -201,8 +288,26 @@
                     <input type="text" value={cas.targetEventId || ""} onchange={(e) => { cas.targetEventId = (e.target as HTMLInputElement).value; markChanged(); }} class="w-32 text-xs bg-zinc-950 border border-zinc-800 rounded px-1" placeholder="target event" />
                     <input type="number" step="0.1" value={cas.delayHours || 0} onchange={(e) => { cas.delayHours = parseFloat((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-20 text-xs bg-zinc-950 border border-zinc-800 rounded px-1" placeholder="delay h" />
                     <input type="number" step="0.1" value={cas.chance || 0} onchange={(e) => { cas.chance = parseFloat((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-20 text-xs bg-zinc-950 border border-zinc-800 rounded px-1" placeholder="chance" />
+                    <input type="number" value={cas.minPlayersOnline || 0} onchange={(e) => { cas.minPlayersOnline = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-16 text-xs bg-zinc-950 border border-zinc-800 rounded px-1" placeholder="min players" />
                     <select value={cas.requiresUnprevented ? "true" : "false"} onchange={(e) => { cas.requiresUnprevented = (e.target as HTMLSelectElement).value === "true"; markChanged(); }} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-1"><option value="true">required</option><option value="false">optional</option></select>
                     <button onclick={() => removeCascade(fIdx, cIdx)} class="text-zinc-600 hover:text-red-400"><X size={12} /></button>
+                  </div>
+                  <div class="pl-4">
+                    <button onclick={() => toggleCascadeEmergency(fIdx, cIdx)} class="text-[10px] text-amber-400 hover:text-amber-300">{cas.emergencyQuest ? "− Remove Emergency Quest" : "+ Emergency Quest"}</button>
+                    {#if cas.emergencyQuest}
+                      <div class="mt-1 bg-zinc-950 border border-zinc-800 rounded p-2 space-y-1.5">
+                        <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                          <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase">Quest ID</span><input type="text" value={cas.emergencyQuest.questId || ""} onchange={(e) => { cas.emergencyQuest.questId = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-[10px] font-mono bg-zinc-900 border border-zinc-800 rounded px-1" /></div>
+                          <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase">Deadline (h)</span><input type="number" step="0.5" value={cas.emergencyQuest.deadlineHours ?? -1} onchange={(e) => { cas.emergencyQuest.deadlineHours = parseFloat((e.target as HTMLInputElement).value); markChanged(); }} class="w-full text-[10px]" /></div>
+                          <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase">Req. Completions</span><input type="number" value={cas.emergencyQuest.requiredCompletions ?? -1} onchange={(e) => { cas.emergencyQuest.requiredCompletions = parseInt((e.target as HTMLInputElement).value); markChanged(); }} class="w-full text-[10px]" /></div>
+                          <div class="flex items-end"><BoolToggle value={cas.emergencyQuest.exclusive ?? false} onchange={(v) => { cas.emergencyQuest.exclusive = v; markChanged(); files = [...files]; }} label="Exclusive" /></div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                          <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase">Failure Event</span><input type="text" value={cas.emergencyQuest.failureEventId || ""} onchange={(e) => { cas.emergencyQuest.failureEventId = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-[10px] font-mono bg-zinc-900 border border-zinc-800 rounded px-1" /></div>
+                          <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase">Success Event</span><input type="text" value={cas.emergencyQuest.successEventId || ""} onchange={(e) => { cas.emergencyQuest.successEventId = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-[10px] font-mono bg-zinc-900 border border-zinc-800 rounded px-1" /></div>
+                        </div>
+                      </div>
+                    {/if}
                   </div>
                 {/each}
               </div>
@@ -221,6 +326,104 @@
                 {/each}
               </div>
             </div>
+          </div>
+
+          <!-- Schedule -->
+          <div class="border-t border-zinc-800 pt-3">
+            <button onclick={() => toggleSchedule(fIdx)} class="text-[10px] text-emerald-400 hover:text-emerald-300">{file.data.schedule ? "− Remove Schedule" : "+ Add Schedule"}</button>
+            {#if file.data.schedule}
+              <div class="mt-2 bg-zinc-950 border border-zinc-800 rounded p-3 space-y-2">
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Type</span><select value={file.data.schedule.type || "recurring"} onchange={(e) => { file.data.schedule.type = (e.target as HTMLSelectElement).value; markChanged(); }} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-1"><option value="recurring">recurring</option><option value="fixed_date">fixed_date</option><option value="lunar_phase">lunar_phase</option><option value="seasonal">seasonal</option></select></div>
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Interval (days)</span><input type="number" step="0.5" value={file.data.schedule.intervalDays || 0} onchange={(e) => { file.data.schedule.intervalDays = parseFloat((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" /></div>
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Start Offset (days)</span><input type="number" step="0.5" value={file.data.schedule.startOffsetDays || 0} onchange={(e) => { file.data.schedule.startOffsetDays = parseFloat((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" /></div>
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Day of Year</span><input type="number" value={file.data.schedule.dayOfYear || 0} onchange={(e) => { file.data.schedule.dayOfYear = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" /></div>
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Lunar Phase</span><input type="text" value={file.data.schedule.lunarPhase || ""} onchange={(e) => { file.data.schedule.lunarPhase = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" placeholder="full" /></div>
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Season</span><input type="text" value={file.data.schedule.season || ""} onchange={(e) => { file.data.schedule.season = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" placeholder="summer" /></div>
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Season Name</span><input type="text" value={file.data.schedule.seasonName || ""} onchange={(e) => { file.data.schedule.seasonName = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">At Hour</span><input type="number" step="0.5" value={file.data.schedule.atHour ?? ""} onchange={(e) => { const v = (e.target as HTMLInputElement).value; file.data.schedule.atHour = v ? parseFloat(v) : null; markChanged(); }} class="w-full text-xs" placeholder="—" /></div>
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Cooldown (h)</span><input type="number" step="0.5" value={file.data.schedule.cooldownHours || 0} onchange={(e) => { file.data.schedule.cooldownHours = parseFloat((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" /></div>
+                </div>
+              </div>
+            {/if}
+          </div>
+
+          <!-- Quest Hooks -->
+          <div class="border-t border-zinc-800 pt-3">
+            <button onclick={() => toggleQuestHooks(fIdx)} class="text-[10px] text-emerald-400 hover:text-emerald-300">{file.data.questHooks ? "− Remove Quest Hooks" : "+ Add Quest Hooks"}</button>
+            {#if file.data.questHooks}
+              {@const qh = file.data.questHooks}
+              <div class="mt-2 bg-zinc-950 border border-zinc-800 rounded p-3 space-y-2">
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">On Start Quest</span><input type="text" value={qh.onStartQuest || ""} onchange={(e) => { qh.onStartQuest = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">On End Quest</span><input type="text" value={qh.onEndQuest || ""} onchange={(e) => { qh.onEndQuest = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">On Prevent Quest</span><input type="text" value={qh.onPreventQuest || ""} onchange={(e) => { qh.onPreventQuest = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">On Fail Quest</span><input type="text" value={qh.onFailQuest || ""} onchange={(e) => { qh.onFailQuest = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
+                </div>
+                <div class="flex gap-4">
+                  <BoolToggle value={qh.broadcastOnStart ?? true} onchange={(v) => { qh.broadcastOnStart = v; markChanged(); files = [...files]; }} label="Broadcast Start" />
+                  <BoolToggle value={qh.broadcastOnEnd ?? false} onchange={(v) => { qh.broadcastOnEnd = v; markChanged(); files = [...files]; }} label="Broadcast End" />
+                </div>
+              </div>
+            {/if}
+          </div>
+
+          <!-- Phases -->
+          <div class="border-t border-zinc-800 pt-3">
+            <div class="flex items-center justify-between mb-1"><span class="text-[10px] text-zinc-500 uppercase">Phases</span><button onclick={() => addPhase(fIdx)} class="text-[10px] text-emerald-400 hover:text-emerald-300">+ add</button></div>
+            <div class="space-y-1">
+              {#each file.data.phases || [] as phase, pIdx}
+                <div class="bg-zinc-900 border border-zinc-800 rounded p-2 space-y-1.5">
+                  <div class="flex items-center gap-2">
+                    <input type="text" value={phase.id || ""} onchange={(e) => { phase.id = (e.target as HTMLInputElement).value; markChanged(); }} class="w-24 text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-1" placeholder="phase id" />
+                    <input type="number" value={phase.durationMinutes || 0} onchange={(e) => { phase.durationMinutes = parseFloat((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-20 text-xs bg-zinc-950 border border-zinc-800 rounded px-1" placeholder="min" />
+                    <select value={phase.announceStyle || "warning"} onchange={(e) => { phase.announceStyle = (e.target as HTMLSelectElement).value; markChanged(); }} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-1"><option value="warning">warning</option><option value="danger">danger</option><option value="relief">relief</option><option value="none">none</option></select>
+                    <input type="text" value={phase.onStartQuest || ""} onchange={(e) => { phase.onStartQuest = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-1" placeholder="on start quest" />
+                    <button onclick={() => removePhase(fIdx, pIdx)} class="text-zinc-600 hover:text-red-400"><X size={12} /></button>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <input type="text" value={phase.announceKey || ""} onchange={(e) => { phase.announceKey = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-1" placeholder="announce key" />
+                  </div>
+                  <div class="flex flex-wrap gap-1">
+                    {#each phase.effects || [] as peff, peIdx}<span class="text-[10px] font-mono bg-zinc-950 border border-zinc-800 rounded px-1.5 py-0.5 text-zinc-400">{peff}</span>{/each}
+                  </div>
+                </div>
+              {/each}
+            </div>
+          </div>
+
+          <!-- Zone -->
+          <div class="border-t border-zinc-800 pt-3">
+            <button onclick={() => toggleZone(fIdx)} class="text-[10px] text-emerald-400 hover:text-emerald-300">{file.data.zone ? "− Remove Zone" : "+ Add Zone"}</button>
+            {#if file.data.zone}
+              {@const z = file.data.zone}
+              <div class="mt-2 bg-zinc-950 border border-zinc-800 rounded p-3 space-y-2">
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Anchor Type</span><select value={z.anchorType || "poi"} onchange={(e) => { z.anchorType = (e.target as HTMLSelectElement).value; markChanged(); }} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-1"><option value="poi">poi</option><option value="coords">coords</option><option value="block">block</option></select></div>
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Target</span><input type="text" value={z.target || ""} onchange={(e) => { z.target = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Radius</span><input type="number" value={z.radius ?? 128} onchange={(e) => { z.radius = parseFloat((e.target as HTMLInputElement).value) || 128; markChanged(); }} class="w-full text-xs" /></div>
+                  <div class="flex items-end"><BoolToggle value={z.strictBounds ?? false} onchange={(v) => { z.strictBounds = v; markChanged(); files = [...files]; }} label="Strict Bounds" /></div>
+                </div>
+              </div>
+            {/if}
+          </div>
+
+          <!-- Player Trigger -->
+          <div class="border-t border-zinc-800 pt-3">
+            <button onclick={() => toggleTrigger(fIdx)} class="text-[10px] text-emerald-400 hover:text-emerald-300">{file.data.trigger ? "− Remove Player Trigger" : "+ Add Player Trigger"}</button>
+            {#if file.data.trigger}
+              {@const tr = file.data.trigger}
+              <div class="mt-2 bg-zinc-950 border border-zinc-800 rounded p-3 space-y-2">
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Type</span><select value={tr.type || "ritual"} onchange={(e) => { tr.type = (e.target as HTMLSelectElement).value; markChanged(); }} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-1"><option value="ritual">ritual</option><option value="command">command</option><option value="interact">interact</option></select></div>
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Ritual Item</span><input type="text" value={tr.ritualItem || ""} onchange={(e) => { tr.ritualItem = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Block Pattern</span><input type="text" value={tr.blockPattern || ""} onchange={(e) => { tr.blockPattern = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" placeholder="circle:N:blockCode" /></div>
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Min Players</span><input type="number" value={tr.minPlayers ?? 1} onchange={(e) => { tr.minPlayers = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs" /></div>
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Cooldown (h)</span><input type="number" step="0.5" value={tr.cooldownHours || 0} onchange={(e) => { tr.cooldownHours = parseFloat((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" /></div>
+                  <div class="flex items-end"><BoolToggle value={tr.announceTrigger ?? true} onchange={(v) => { tr.announceTrigger = v; markChanged(); files = [...files]; }} label="Announce Trigger" /></div>
+                </div>
+              </div>
+            {/if}
           </div>
         </div>
       {/each}

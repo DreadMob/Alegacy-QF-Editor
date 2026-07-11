@@ -89,7 +89,7 @@
   let currentTrial = $derived.by(() => selectedTrial >= 0 && selectedTrial < trials.length ? trials[selectedTrial] : null);
   let currentTier = $derived.by(() => currentTrial?.data.tiers[selectedTier] || null);
 
-  const CHALLENGE_TYPES = ["speedkill", "deathless", "nofood", "lowgear", "perfectdodge", "soloonly", "nohealing"];
+  const CHALLENGE_TYPES = ["speedkill", "deathless", "nofood", "nopotions", "lowgear", "noshield", "perfectdodge", "lowmaxhp", "underhp", "minimalhits", "enragebeat"];
 
   async function loadTrials() {
     if (!modPath) return;
@@ -135,7 +135,7 @@
   let selectedChallengeFile = $state(0);
   let localizationData = $state<Record<string, Record<string, string>>>({});
 
-  const CHALLENGE_DEF_TYPES = ["speedkill", "deathless", "nofood", "nopotions", "lowmaxhp", "lowgear", "perfectdodge"];
+  const CHALLENGE_DEF_TYPES = ["speedkill", "deathless", "nofood", "nopotions", "lowgear", "noshield", "perfectdodge", "lowmaxhp", "underhp", "minimalhits", "enragebeat"];
 
   function currentChallengeFile() { return challengeFiles[selectedChallengeFile]; }
 
@@ -463,6 +463,24 @@
                   </div>
                   <div class="col-span-2 lg:col-span-4">
                     <BoolToggle value={ch.failOnPreexistingPotions ?? true} onchange={(v) => updateChallengeField(idx, "failOnPreexistingPotions", v)} label={lang === "ru" ? "Фейл при активных зельях на старте" : "Fail on pre-existing potions"} description={lang === "ru" ? "Если true — фейл даже если зелье было выпито до боя" : "If true, fail even if potion was consumed before fight"} />
+                  </div>
+                {/if}
+                {#if (ch.challengeKey === "lowmaxhp")}
+                  <div class="flex flex-col gap-0.5">
+                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">Max HP Threshold</span>
+                    <input type="number" step="1" value={ch.maxHpThreshold || 0} onchange={(e) => updateChallengeField(idx, "maxHpThreshold", parseFloat((e.target as HTMLInputElement).value) || 0)} class="w-full text-xs" />
+                  </div>
+                {/if}
+                {#if (ch.challengeKey === "underhp")}
+                  <div class="flex flex-col gap-0.5">
+                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">HP Threshold</span>
+                    <input type="number" step="1" value={ch.hpThreshold || 0} onchange={(e) => updateChallengeField(idx, "hpThreshold", parseFloat((e.target as HTMLInputElement).value) || 0)} class="w-full text-xs" />
+                  </div>
+                {/if}
+                {#if (ch.challengeKey === "minimalhits")}
+                  <div class="flex flex-col gap-0.5">
+                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">Max Hits</span>
+                    <input type="number" value={ch.maxHits || 0} onchange={(e) => updateChallengeField(idx, "maxHits", parseInt((e.target as HTMLInputElement).value) || 0)} class="w-full text-xs" />
                   </div>
                 {/if}
                 <div class="flex flex-col gap-0.5">
