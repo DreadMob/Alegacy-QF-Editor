@@ -11,7 +11,7 @@
   let { modPath, lang, onSelectFolder }: Props = $props();
 
   interface Stats {
-    item_count: number; boss_count: number; quest_count: number; boss_hunt_count: number;
+    item_count: number; boss_count: number; quest_count: number;
     boss_hp_values: number[]; quests_by_category: Record<string, number>;
     items_by_folder: Record<string, number>; attribute_usage: Record<string, number>;
     attribute_ranges: Record<string, [number, number, number]>;
@@ -156,15 +156,14 @@
     if (!modPath) return;
     validating = true;
     try {
-      const [quests, bosses, bossHunts, npcs, items, localization] = await Promise.all([
+      const [quests, bosses, npcs, items, localization] = await Promise.all([
         api.loadQuests(modPath),
         api.loadBosses(modPath),
-        api.loadBossHunts(modPath),
         api.loadNpcs(modPath),
         api.loadItems(modPath),
         api.loadLocalization(modPath),
       ]);
-      validationIssues = validateQuestPack(quests, bosses, bossHunts, npcs, items, localization as any);
+      validationIssues = validateQuestPack(quests, bosses, [], npcs, items, localization as any);
     } catch (e: any) {
       validationIssues = [{ severity: "error", entity: "system", field: "", message: `Validation failed: ${e?.message || e}`, referencedValue: "" }];
     }
@@ -258,9 +257,6 @@
         </div>
         <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-4">
           <div class="flex items-center gap-3"><ScrollText size={18} class="text-emerald-400" /><div><div class="text-2xl font-bold text-zinc-100">{stats.quest_count}</div><div class="text-[11px] text-zinc-500">{t("welcome.activeQuests", lang)}</div></div></div>
-        </div>
-        <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-4">
-          <div class="flex items-center gap-3"><Target size={18} class="text-amber-400" /><div><div class="text-2xl font-bold text-zinc-100">{stats.boss_hunt_count}</div><div class="text-[11px] text-zinc-500">Boss Hunts</div></div></div>
         </div>
       </div>
 

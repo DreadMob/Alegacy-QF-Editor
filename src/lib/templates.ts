@@ -1,5 +1,3 @@
-import type { BossHuntConfig } from "./types";
-
 // ─── Quest Template ─────────────────────────────────────────────────────────
 
 export type QuestTemplateType = "blank" | "kill" | "gather" | "explore" | "staged";
@@ -201,21 +199,6 @@ export function createDialogueTemplate(preset: "blank" | "greeting" | "quest" | 
   }
 
   return { components: [] };
-}
-
-// ─── BossHunt Template ──────────────────────────────────────────────────────
-
-export function createBossHuntTemplate(bossKey: string, questId: string): BossHuntConfig {
-  return {
-    bossKey,
-    questId,
-    relocateIntervalHours: 168,
-    respawnInGameHours: 24,
-    noRelocateAfterDamageMinutes: 10,
-    rotationDays: 365,
-    activationRange: 160,
-    playerLockRange: 0,
-  };
 }
 
 // ─── Item Template ──────────────────────────────────────────────────────────

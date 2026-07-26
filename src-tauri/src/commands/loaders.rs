@@ -111,25 +111,6 @@ pub fn pub_load_quests(mod_path: &str) -> Vec<QuestEntry> {
 }
 
 #[tauri::command]
-pub fn load_boss_hunts(mod_path: String) -> Vec<BossEntry> { pub_load_boss_hunts(&mod_path) }
-
-pub fn pub_load_boss_hunts(mod_path: &str) -> Vec<BossEntry> {
-    let mut results = Vec::new();
-    for asset_dir in loader::get_asset_dirs(Path::new(mod_path)) {
-        let bh_path = asset_dir.join("config").join("bosshunt");
-        if !bh_path.is_dir() { continue; }
-        for file in loader::find_json_files(&bh_path) {
-            if let Ok(data) = loader::read_json(&file) {
-                if data.get("bossKey").is_some() {
-                    results.push(BossEntry { path: file.to_string_lossy().to_string(), folder: "root".to_string(), data });
-                }
-            }
-        }
-    }
-    results
-}
-
-#[tauri::command]
 pub fn load_npcs(mod_path: String) -> Vec<NpcEntry> {
     let mut results = Vec::new();
     for asset_dir in loader::get_asset_dirs(Path::new(&mod_path)) {
@@ -161,23 +142,6 @@ pub fn load_dialogues(mod_path: String) -> Vec<DialogueEntry> {
                 if data.get("components").is_some() {
                     let name = file.file_stem().unwrap_or_default().to_string_lossy().to_string();
                     results.push(DialogueEntry { path: file.to_string_lossy().to_string(), name, data });
-                }
-            }
-        }
-    }
-    results
-}
-
-#[tauri::command]
-pub fn load_hollow_trials(mod_path: String) -> Vec<BossEntry> {
-    let mut results = Vec::new();
-    for asset_dir in loader::get_asset_dirs(Path::new(&mod_path)) {
-        let ht_path = asset_dir.join("config").join("hollowtrials");
-        if !ht_path.is_dir() { continue; }
-        for file in loader::find_json_files(&ht_path) {
-            if let Ok(data) = loader::read_json(&file) {
-                if data.get("trialKey").is_some() {
-                    results.push(BossEntry { path: file.to_string_lossy().to_string(), folder: "root".to_string(), data });
                 }
             }
         }

@@ -10,7 +10,7 @@ export interface HistoryEntry {
   /** Path to the file that was changed */
   filePath: string;
   /** Type of entity */
-  entityType: "item" | "boss" | "quest" | "bosshunt" | "npc" | "trial" | "reputation" | "quality" | "localization" | "config";
+  entityType: "item" | "boss" | "quest" | "npc" | "reputation" | "quality" | "localization" | "config";
   /** ID of the entity that was changed */
   entityId: string;
 }

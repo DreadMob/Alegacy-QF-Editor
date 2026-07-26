@@ -79,19 +79,6 @@ pub fn create_npc_files(
 }
 
 #[tauri::command]
-pub fn create_boss_hunt_file(mod_path: String, file_name: String, data: Value) -> Result<String, String> {
-    let asset = choose_asset_dir(Path::new(&mod_path))?;
-    let safe_name = if file_name.ends_with(".json") {
-        file_name
-    } else {
-        format!("{}.json", file_name)
-    };
-    let path = asset.join("config").join("bosshunt").join(safe_name);
-    write_json_new(&path, &data)?;
-    Ok(path.to_string_lossy().to_string())
-}
-
-#[tauri::command]
 pub fn create_runes_file(mod_path: String, data: Value) -> Result<String, String> {
     let asset = choose_asset_dir(Path::new(&mod_path))?;
     let path = asset.join("config").join("runes.json");

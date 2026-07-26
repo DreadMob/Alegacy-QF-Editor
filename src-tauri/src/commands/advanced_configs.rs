@@ -354,3 +354,23 @@ pub fn load_seasonpass(mod_path: String) -> Vec<ConfigFile> {
     }
     results
 }
+
+#[tauri::command]
+pub fn load_encounters(mod_path: String) -> Vec<ConfigFile> {
+    let mut results = Vec::new();
+    for asset_dir in loader::get_asset_dirs(Path::new(&mod_path)) {
+        let path = asset_dir.join("config").join("encounters");
+        if !path.is_dir() { continue; }
+        for file in loader::find_json_files(&path) {
+            if let Ok(data) = loader::read_json(&file) {
+                if data.get("encounterId").is_some() {
+                    results.push(ConfigFile {
+                        path: file.to_string_lossy().to_string(),
+                        data,
+                    });
+                }
+            }
+        }
+    }
+    results
+}

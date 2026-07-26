@@ -1,4 +1,4 @@
-use super::loaders::{pub_load_items, pub_load_bosses, pub_load_quests, pub_load_boss_hunts};
+use super::loaders::{pub_load_items, pub_load_bosses, pub_load_quests};
 use super::types::Analytics;
 use std::collections::HashMap;
 
@@ -7,7 +7,6 @@ pub fn load_analytics(mod_path: String) -> Result<Analytics, String> {
     let items = pub_load_items(&mod_path);
     let bosses = pub_load_bosses(&mod_path);
     let quests = pub_load_quests(&mod_path);
-    let boss_hunts = pub_load_boss_hunts(&mod_path);
 
     let boss_hp_values: Vec<f64> = bosses.iter()
         .filter_map(|b| b.data.pointer("/server/behaviors")
@@ -50,7 +49,6 @@ pub fn load_analytics(mod_path: String) -> Result<Analytics, String> {
         item_count: items.len(),
         boss_count: bosses.len(),
         quest_count: quests.len(),
-        boss_hunt_count: boss_hunts.len(),
         boss_hp_values,
         quests_by_category,
         items_by_folder,

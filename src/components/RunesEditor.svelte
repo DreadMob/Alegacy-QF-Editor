@@ -4,6 +4,8 @@
   import { t, type Lang } from "../lib/i18n";
   import { onEditorSave } from "../lib/useSaveShortcut";
   import LangKeySelect from "./LangKeySelect.svelte";
+  import BoolToggle from "./BoolToggle.svelte";
+  import AutocompleteInput from "./AutocompleteInput.svelte";
 
   interface Props { modPath: string; lang: Lang; }
   let { modPath, lang }: Props = $props();
@@ -19,6 +21,8 @@
   let unsaved = $state(false);
   let saveStatus = $state("");
   let localizationData = $state<Record<string, Record<string, string>>>({});
+  let coreRuneIds = $state<string[]>([]);
+  let allRuneIds = $state<string[]>([]);
 
   const RARITIES = ["common", "rare", "legendary"];
   const RUNE_TYPES = ["core", "shard"];
@@ -37,6 +41,8 @@
   const ABILITY_TYPES = ["dash", "lifeDrainNova", "shield", "repulse", "teleport", "voidzone", "voidbarrage", "randomteleport", "hook", "grab"];
   const AURA_TYPES = ["oxygenDrain", "repulsion", "intoxication", "despair", "damageShield"];
   const MODIFIER_TYPES = ["unlock", "lock", "enhance", "modify", "reduceCooldown", "addProc", "addAura"];
+  const CAST_STYLES = ["sphere", "vortex", "ring", "pillar", "aura"];
+  const ICON_TYPES = ["voidrift", "crown", "flame", "frost", "storm", "shadow", "nature", "arcane"];
 
   let currentFile = $derived(runeFiles[selectedFile]);
   let currentRunes = $derived(currentFile?.data?.runes || []);
@@ -68,6 +74,8 @@
         api.loadLocalization(modPath).catch(() => []),
       ]);
       runeFiles = runes.map((r: any) => ({ path: r.path, data: r.data }));
+      coreRuneIds = runeFiles.flatMap((f: any) => (f.data?.runes || []).filter((r: any) => r.type === "core").map((r: any) => r.id)).filter((id: string) => id);
+      allRuneIds = runeFiles.flatMap((f: any) => (f.data?.runes || []).map((r: any) => r.id)).filter((id: string) => id);
       if (runeFiles.length > 0 && selectedFile >= runeFiles.length) selectedFile = 0;
       if (runeFiles.length === 0) error = lang === "ru" ? "Файлы рун не найдены (config/runes.json)" : "No rune files found (config/runes.json)";
 
@@ -345,6 +353,94 @@
               </div>
             </div>
 
+            <!-- Advanced fields -->
+            <div class="grid grid-cols-2 lg:grid-cols-3 gap-3">
+              <div class="flex flex-col gap-0.5">
+                <span class="text-[10px] text-zinc-500 uppercase font-semibold">Compatible Core</span>
+                <AutocompleteInput value={currentRune.compatibleCore || ""} suggestions={coreRuneIds} placeholder="modid:core-id" className="w-full text-sm font-mono" onchange={(v) => updateRuneField("compatibleCore", v)} />
+              </div>
+              <div class="flex flex-col gap-0.5">
+                <span class="text-[10px] text-zinc-500 uppercase font-semibold">Core Level Bonus</span>
+                <input type="number" value={currentRune.coreLevelBonus ?? 0} onchange={(e) => updateRuneField("coreLevelBonus", parseInt((e.target as HTMLInputElement).value) || 0)} class="w-full text-sm" />
+              </div>
+              <div class="flex flex-col gap-0.5">
+                <span class="text-[10px] text-zinc-500 uppercase font-semibold">Particle Color</span>
+                <div class="flex gap-2">
+                  <input type="color" value={currentRune.particleColor ? (() => { const p = currentRune.particleColor.split(",").map(Number); if (p.length >= 3) return `#${p[0].toString(16).padStart(2,"0")}${p[1].toString(16).padStart(2,"0")}${p[2].toString(16).padStart(2,"0")}`; return "#ffffff"; })() : "#ffffff"} onchange={(e) => { const h = (e.target as HTMLInputElement).value.replace("#",""); const r = parseInt(h.substring(0,2),16); const g = parseInt(h.substring(2,4),16); const b = parseInt(h.substring(4,6),16); updateRuneField("particleColor", `${r},${g},${b},255`); }} class="w-10 h-8 rounded border border-zinc-700 bg-zinc-950 cursor-pointer" />
+                  <input type="text" value={currentRune.particleColor || ""} onchange={(e) => updateRuneField("particleColor", (e.target as HTMLInputElement).value)} class="flex-1 text-sm font-mono" placeholder="r,g,b,a" />
+                </div>
+              </div>
+              <div class="flex flex-col gap-0.5">
+                <span class="text-[10px] text-zinc-500 uppercase font-semibold">Cast Style</span>
+                <select value={currentRune.castStyle || ""} onchange={(e) => updateRuneField("castStyle", (e.target as HTMLSelectElement).value)} class="w-full text-sm">
+                  <option value="">—</option>
+                  {#each CAST_STYLES as cs}<option value={cs}>{cs}</option>{/each}
+                </select>
+              </div>
+              <div class="flex flex-col gap-0.5">
+                <span class="text-[10px] text-zinc-500 uppercase font-semibold">Icon Type</span>
+                <select value={currentRune.iconType || ""} onchange={(e) => updateRuneField("iconType", (e.target as HTMLSelectElement).value)} class="w-full text-sm">
+                  <option value="">—</option>
+                  {#each ICON_TYPES as it}<option value={it}>{it}</option>{/each}
+                </select>
+              </div>
+              <div class="flex flex-col gap-0.5">
+                <span class="text-[10px] text-zinc-500 uppercase font-semibold">Fixed Aspect Slots</span>
+                <input type="number" value={currentRune.fixedAspectSlots ?? ""} onchange={(e) => { const v = (e.target as HTMLInputElement).value; if (v) updateRuneField("fixedAspectSlots", parseInt(v)); else { delete currentRune.fixedAspectSlots; markChanged(); } }} class="w-full text-sm" placeholder="—" />
+              </div>
+              <div class="flex flex-col gap-0.5">
+                <span class="text-[10px] text-zinc-500 uppercase font-semibold">Fixed Ability Slots</span>
+                <input type="number" value={currentRune.fixedAbilitySlots ?? ""} onchange={(e) => { const v = (e.target as HTMLInputElement).value; if (v) updateRuneField("fixedAbilitySlots", parseInt(v)); else { delete currentRune.fixedAbilitySlots; markChanged(); } }} class="w-full text-sm" placeholder="—" />
+              </div>
+              <div class="flex items-end pb-1">
+                <BoolToggle value={currentRune.noEquipCooldown || false} onchange={(v) => updateRuneField("noEquipCooldown", v)} label="No Equip Cooldown" description={lang === "ru" ? "Пропустить кулдаун экипировки" : "Skip equip cooldown"} />
+              </div>
+            </div>
+
+            <!-- Case section -->
+            <div class="border border-zinc-800 rounded-lg overflow-hidden">
+              <div onclick={() => toggleSection("case")} class="w-full flex items-center gap-2 px-4 py-2.5 bg-zinc-900/50 hover:bg-zinc-900 transition-colors cursor-pointer">
+                {#if expandedSection.has("case")}<ChevronDown size={14} class="text-zinc-500" />{:else}<ChevronRight size={14} class="text-zinc-500" />{/if}
+                <span class="text-sm font-semibold text-zinc-200">{lang === "ru" ? "Кейс (открытие)" : "Case (opening)"}</span>
+                {#if currentRune.case}<span class="text-[10px] text-emerald-400 ml-auto">●</span>{:else}<span class="text-[10px] text-zinc-600 ml-auto">{lang === "ru" ? "нет" : "none"}</span>{/if}
+              </div>
+              {#if expandedSection.has("case")}
+                <div class="p-3 space-y-2">
+                  {#if currentRune.case}
+                    <div class="grid grid-cols-2 lg:grid-cols-3 gap-3">
+                      <div class="flex flex-col gap-0.5">
+                        <span class="text-[9px] text-zinc-500 uppercase">Cost</span>
+                        <input type="number" value={currentRune.case.cost ?? 0} onchange={(e) => { currentRune.case.cost = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" />
+                      </div>
+                      <div class="flex flex-col gap-0.5">
+                        <span class="text-[9px] text-zinc-500 uppercase">Open Duration (s)</span>
+                        <input type="number" step="0.1" value={currentRune.case.openDurationSeconds ?? 2} onchange={(e) => { currentRune.case.openDurationSeconds = parseFloat((e.target as HTMLInputElement).value) || 2; markChanged(); }} class="w-full text-xs" />
+                      </div>
+                      <div class="flex flex-col gap-0.5">
+                        <span class="text-[9px] text-zinc-500 uppercase">Title Lang Key</span>
+                        <LangKeySelect value={currentRune.case.titleLangKey || ""} {lang} {localizationData} onchange={(v) => { currentRune.case.titleLangKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
+                      </div>
+                    </div>
+                    <div class="border-t border-zinc-800 pt-2">
+                      <div class="flex items-center justify-between mb-1">
+                        <span class="text-[9px] text-zinc-500 uppercase font-semibold">Reward Rune IDs</span>
+                        <button onclick={() => { if (!currentRune.case.rewardRuneIds) currentRune.case.rewardRuneIds = []; currentRune.case.rewardRuneIds.push(""); markChanged(); }} class="text-emerald-400 hover:text-emerald-300"><Plus size={10} /></button>
+                      </div>
+                      {#each currentRune.case.rewardRuneIds || [] as rid, rIdx}
+                        <div class="flex items-center gap-1.5 mb-1">
+                          <AutocompleteInput value={rid} suggestions={allRuneIds} placeholder="modid:rune-id" className="flex-1 text-[10px] font-mono bg-zinc-800 border border-zinc-700 rounded px-1.5 py-0.5" onchange={(v) => { currentRune.case.rewardRuneIds[rIdx] = v; markChanged(); }} />
+                          <button onclick={() => { currentRune.case.rewardRuneIds.splice(rIdx, 1); markChanged(); }} class="p-0.5 text-zinc-500 hover:text-red-400"><X size={10} /></button>
+                        </div>
+                      {/each}
+                    </div>
+                    <button onclick={() => { delete currentRune.case; markChanged(); runeFiles = [...runeFiles]; }} class="text-[10px] text-red-400 hover:text-red-300">{lang === "ru" ? "Удалить кейс" : "Remove case"}</button>
+                  {:else}
+                    <button onclick={() => { currentRune.case = { cost: 100, openDurationSeconds: 2, titleLangKey: "", rewardRuneIds: [] }; markChanged(); runeFiles = [...runeFiles]; }} class="text-xs text-emerald-400 hover:text-emerald-300">+ {lang === "ru" ? "Добавить кейс" : "Add case"}</button>
+                  {/if}
+                </div>
+              {/if}
+            </div>
+
             <!-- Effects section -->
             <div class="border border-zinc-800 rounded-lg overflow-hidden">
               <div onclick={() => toggleSection("effects")} class="w-full flex items-center gap-2 px-4 py-2.5 bg-zinc-900/50 hover:bg-zinc-900 transition-colors cursor-pointer">
@@ -453,7 +549,7 @@
                   {#each currentRune.activeAbilities || [] as ab, idx}
                     <div class="bg-zinc-900 border border-zinc-800 rounded p-3 space-y-2">
                       <div class="flex items-center gap-2">
-                        <input type="text" value={ab.id || ""} onchange={(e) => updateAbility(idx, "id", (e.target as HTMLInputElement).value)} class="text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-blue-400 flex-1" placeholder="ability-id" />
+                        <input type="text" value={ab.id || ""} onchange={(e) => updateAbility(idx, "id", (e.target as HTMLInputElement).value)} class="text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-blue-400 flex-1" placeholder="ability-id" list="ability-ids" />
                         <select value={ab.abilityType || ""} onchange={(e) => updateAbility(idx, "abilityType", (e.target as HTMLSelectElement).value)} class="text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-orange-400">
                           {#each ABILITY_TYPES as at}<option value={at}>{at}</option>{/each}
                         </select>
@@ -478,6 +574,41 @@
                           <span class="text-[9px] text-zinc-500">Cost</span>
                           <input type="number" step="0.1" value={ab.cost ?? 0} onchange={(e) => updateAbility(idx, "cost", (e.target as HTMLInputElement).value)} class="w-full text-xs" />
                         </div>
+                      </div>
+                      <div class="grid grid-cols-3 gap-2">
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500">Unlock Level</span>
+                          <input type="number" value={ab.unlockLevel ?? 0} onchange={(e) => updateAbility(idx, "unlockLevel", parseInt((e.target as HTMLInputElement).value) || 0)} class="w-full text-xs" />
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500">Cooldown/Level</span>
+                          <input type="number" step="0.1" value={ab.cooldownPerLevel ?? 0} onchange={(e) => updateAbility(idx, "cooldownPerLevel", parseFloat((e.target as HTMLInputElement).value) || 0)} class="w-full text-xs" />
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500">Cast Time (s)</span>
+                          <input type="number" step="0.1" value={ab.castTimeSec ?? 0} onchange={(e) => updateAbility(idx, "castTimeSec", parseFloat((e.target as HTMLInputElement).value) || 0)} class="w-full text-xs" />
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500">Cast Time/Level</span>
+                          <input type="number" step="0.1" value={ab.castTimePerLevel ?? 0} onchange={(e) => updateAbility(idx, "castTimePerLevel", parseFloat((e.target as HTMLInputElement).value) || 0)} class="w-full text-xs" />
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500">Particle Color</span>
+                          <div class="flex gap-1">
+                            <input type="color" value={ab.particleColor ? (() => { const p = ab.particleColor.split(",").map(Number); if (p.length >= 3) return `#${p[0].toString(16).padStart(2,"0")}${p[1].toString(16).padStart(2,"0")}${p[2].toString(16).padStart(2,"0")}`; return "#ffffff"; })() : "#ffffff"} onchange={(e) => { const h = (e.target as HTMLInputElement).value.replace("#",""); const r = parseInt(h.substring(0,2),16); const g = parseInt(h.substring(2,4),16); const b = parseInt(h.substring(4,6),16); updateAbility(idx, "particleColor", `${r},${g},${b},255`); }} class="w-8 h-7 rounded border border-zinc-700 bg-zinc-950 cursor-pointer" />
+                            <input type="text" value={ab.particleColor || ""} onchange={(e) => updateAbility(idx, "particleColor", (e.target as HTMLInputElement).value)} class="flex-1 text-xs font-mono" placeholder="r,g,b,a" />
+                          </div>
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500">Cast Style</span>
+                          <select value={ab.castStyle || ""} onchange={(e) => updateAbility(idx, "castStyle", (e.target as HTMLSelectElement).value)} class="w-full text-xs">
+                            <option value="">—</option>
+                            {#each CAST_STYLES as cs}<option value={cs}>{cs}</option>{/each}
+                          </select>
+                        </div>
+                      </div>
+                      <div class="flex items-center gap-4">
+                        <BoolToggle value={ab.locked || false} onchange={(v) => updateAbility(idx, "locked", v)} label="Locked" description={lang === "ru" ? "Заблокирована по умолчанию" : "Locked by default"} />
                       </div>
                       <!-- Params -->
                       <div class="border-t border-zinc-800 pt-2">
@@ -668,3 +799,6 @@
     </div>
   {/if}
 </div>
+<datalist id="ability-ids">
+  {#each allRuneIds as rid}<option value={rid}></option>{/each}
+</datalist>

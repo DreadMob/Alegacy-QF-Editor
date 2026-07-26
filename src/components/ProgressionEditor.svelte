@@ -4,6 +4,8 @@
   import { t, type Lang } from "../lib/i18n";
   import LangKeySelect from "./LangKeySelect.svelte";
   import BoolToggle from "./BoolToggle.svelte";
+  import TitlePreview from "./TitlePreview.svelte";
+  import ProgressionPreview from "./ProgressionPreview.svelte";
 
   interface Props { modPath: string; lang: Lang; }
   let { modPath, lang }: Props = $props();
@@ -53,6 +55,22 @@
   }
 
   function markChanged() { unsaved = true; }
+
+  function resolveLangKey(key: string): string {
+    if (!key) return "";
+    const bareKey = key.includes(":") ? key.substring(key.indexOf(":") + 1) : key;
+    const locale = lang === "ru" ? "ru" : "en";
+    const locMap = localizationData[locale];
+    if (locMap) {
+      if (locMap[key]) return locMap[key];
+      if (locMap[bareKey]) return locMap[bareKey];
+    }
+    for (const loc of Object.values(localizationData)) {
+      if (loc[key]) return loc[key];
+      if (loc[bareKey]) return loc[bareKey];
+    }
+    return "";
+  }
 
   async function save() {
     saveStatus = "...";
@@ -200,6 +218,8 @@
                 <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Max Steps</span><input type="number" value={def.maxSteps || 1} onchange={(e) => { def.maxSteps = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs" /></div>
                 <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Formula</span><select value={def.formula || "linear"} onchange={(e) => { def.formula = (e.target as HTMLSelectElement).value; markChanged(); }} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="linear">linear</option><option value="exponential">exponential</option></select></div>
               </div>
+              <!-- Progression Preview -->
+              <ProgressionPreview definitionId={def.definitionId} stepSize={def.stepSize || 1} maxSteps={def.maxSteps || 1} formula={def.formula || "linear"} bonusesPerStep={def.bonusesPerStep || {}} currentStep={Math.min(3, def.maxSteps || 1)} {lang} />
               <div>
                 <div class="flex items-center justify-between mb-1"><span class="text-[10px] text-zinc-500 uppercase">Bonuses Per Step</span><button onclick={() => addBonus(idx)} class="text-[10px] text-emerald-400 hover:text-emerald-300">+ add</button></div>
                 <div class="flex flex-wrap gap-1.5">
@@ -277,11 +297,16 @@
               </div>
               <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <div class="flex flex-col gap-0.5"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Title Key</span><span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации титула" : "Localization key for title"}</span><LangKeySelect value={title.titleKey || ""} {lang} {localizationData} onchange={(v) => { title.titleKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} /></div>
-                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Category</span><input type="text" value={title.category || ""} onchange={(e) => { title.category = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs" /></div>
+                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Category</span><select value={title.category || ""} onchange={(e) => { title.category = (e.target as HTMLSelectElement).value || undefined; markChanged(); }} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="">—</option><option value="general">general</option><option value="achievement">achievement</option><option value="event">event</option><option value="shop">shop</option><option value="seasonal">seasonal</option><option value="pvp">pvp</option><option value="trial">trial</option><option value="boss">boss</option></select></div>
                 <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Icon</span><input type="text" value={title.icon || ""} onchange={(e) => { title.icon = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs" /></div>
                 <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Sort Order</span><input type="number" value={title.sortOrder || 0} onchange={(e) => { title.sortOrder = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" /></div>
-                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Unlock Source</span><input type="text" value={title.unlockSource || ""} onchange={(e) => { title.unlockSource = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs" /></div>
+                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Unlock Source</span><select value={title.unlockSource || ""} onchange={(e) => { title.unlockSource = (e.target as HTMLSelectElement).value || undefined; markChanged(); }} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="">—</option><option value="quest">quest</option><option value="achievement">achievement</option><option value="event">event</option><option value="shop">shop</option><option value="seasonal">seasonal</option><option value="pvp">pvp</option><option value="trial">trial</option><option value="boss">boss</option><option value="progression">progression</option></select></div>
                 <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Color Hex</span><input type="text" value={title.colorHex || ""} onchange={(e) => { title.colorHex = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
+              </div>
+              <!-- Title Preview -->
+              <div class="bg-zinc-950 border border-zinc-800 rounded-lg p-2">
+                <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-1">{lang === "ru" ? "Предпросмотр" : "Preview"}</div>
+                <TitlePreview icon={title.icon || ""} colorHex={title.colorHex || ""} titleKey={title.titleKey || ""} resolvedName={resolveLangKey(title.titleKey)} category={title.category || ""} />
               </div>
             </div>
           {/each}

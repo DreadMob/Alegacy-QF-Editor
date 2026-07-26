@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { Home, Sword, Skull, ScrollText, Package, FolderOpen, Target, Users, Languages, Settings, GitBranch, Plus, Shield, Puzzle, Zap, Map, Trophy, Store, Globe, Monitor, Hexagon } from "@lucide/svelte";
+  import { Home, Sword, Skull, ScrollText, Package, FolderOpen, Target, Users, Languages, Settings, GitBranch, Plus, Shield, Puzzle, Zap, Map, Trophy, Store, Globe, Monitor, Hexagon, Swords } from "@lucide/svelte";
   import { t, type Lang } from "../lib/i18n";
 
-  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "npcs" | "localization" | "configs" | "patchnotes" | "raids" | "raid-stages" | "raid-puzzles" | "raid-validate" | "achievements" | "shops" | "world-events" | "display" | "settings" | "chaos-arena" | "runes" | "seasonpass";
+  type View = "welcome" | "items" | "bosses" | "quests" | "npcs" | "localization" | "configs" | "patchnotes" | "raids" | "raid-stages" | "raid-puzzles" | "raid-validate" | "achievements" | "shops" | "world-events" | "display" | "settings" | "chaos-arena" | "runes" | "seasonpass" | "modifiers" | "encounters";
   type AppModule = "quest" | "raid";
 
   interface Props {
@@ -167,9 +167,9 @@
         {lang === "ru" ? "Магазины и Системы" : "Shops & Systems"}
       </button>
 
-      <button onclick={() => onNavigate("bosshunt")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'bosshunt' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <Target size={15} class={currentView === "bosshunt" ? "text-blue-400" : "text-zinc-500"} />
-        AL Extra
+      <button onclick={() => onNavigate("chaos-arena")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'chaos-arena' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
+        <Swords size={15} class={currentView === "chaos-arena" ? "text-blue-400" : "text-zinc-500"} />
+        {lang === "ru" ? "Арена Хаоса" : "Chaos Arena"}
       </button>
 
       <button onclick={() => onNavigate("runes")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'runes' ? 'bg-purple-500/10 text-purple-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
@@ -193,6 +193,16 @@
       <button onclick={() => onNavigate("world-events")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'world-events' ? 'bg-blue-500/10 text-blue-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
         <Globe size={15} class={currentView === "world-events" ? "text-blue-400" : "text-zinc-500"} />
         {lang === "ru" ? "События мира" : "World Events"}
+      </button>
+
+      <button onclick={() => onNavigate("modifiers")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'modifiers' ? 'bg-yellow-500/10 text-yellow-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
+        <Zap size={15} class={currentView === "modifiers" ? "text-yellow-400" : "text-zinc-500"} />
+        {lang === "ru" ? "Модификаторы" : "Modifiers"}
+      </button>
+
+      <button onclick={() => onNavigate("encounters")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'encounters' ? 'bg-cyan-500/10 text-cyan-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
+        <Map size={15} class={currentView === "encounters" ? "text-cyan-400" : "text-zinc-500"} />
+        {lang === "ru" ? "Энкаунтеры" : "Encounters"}
       </button>
 
       <!-- Tools -->

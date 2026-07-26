@@ -4,12 +4,16 @@
   import { t, type Lang } from "../lib/i18n";
   import LangKeySelect from "./LangKeySelect.svelte";
   import BoolToggle from "./BoolToggle.svelte";
+  import AutocompleteInput from "./AutocompleteInput.svelte";
+  import ItemPicker from "./ItemPicker.svelte";
 
   interface Props { modPath: string; lang: Lang; }
   let { modPath, lang }: Props = $props();
 
   let files = $state<{ path: string; data: any }[]>([]);
   let localizationData = $state<Record<string, Record<string, string>>>({});
+  let questIds = $state<string[]>([]);
+  let eventIds = $derived<string[]>(files.map((f: any) => f.data?.eventId).filter((id: string) => id));
   let loading = $state(false);
   let error = $state("");
   let unsaved = $state(false);
@@ -19,8 +23,9 @@
     if (!modPath) return;
     loading = true; error = "";
     try {
-      const [result, loc] = await Promise.all([api.loadWorldEvents(modPath), api.loadLocalization(modPath)]);
+      const [result, loc, quests] = await Promise.all([api.loadWorldEvents(modPath), api.loadLocalization(modPath), api.loadQuests(modPath).catch(() => [])]);
       files = result.map((r: any) => ({ path: r.path, data: r.data }));
+      questIds = quests.map((q: any) => q.data?.id || q.id).filter((id: string) => id);
       const locMap: Record<string, Record<string, string>> = {};
       for (const l of loc) {
         if (!locMap[l.locale]) locMap[l.locale] = {};
@@ -97,6 +102,27 @@
   }
   function removePhase(fIdx: number, pIdx: number) {
     files[fIdx].data.phases.splice(pIdx, 1);
+    markChanged(); files = [...files];
+  }
+
+  function addPhaseModifier(fIdx: number, pIdx: number) {
+    if (!files[fIdx].data.phases[pIdx].modifiers) files[fIdx].data.phases[pIdx].modifiers = [];
+    files[fIdx].data.phases[pIdx].modifiers.push({ type: "mob_damage", op: "multiply", value: 1.5 });
+    markChanged(); files = [...files];
+  }
+  function removePhaseModifier(fIdx: number, pIdx: number, mIdx: number) {
+    files[fIdx].data.phases[pIdx].modifiers.splice(mIdx, 1);
+    markChanged(); files = [...files];
+  }
+
+  function addPhaseTransition(fIdx: number) {
+    if (!files[fIdx].data.phaseTransitions) files[fIdx].data.phaseTransitions = [];
+    const phases = files[fIdx].data.phases || [];
+    files[fIdx].data.phaseTransitions.push({ from: phases[0]?.id || "", to: phases[1]?.id || "", triggerQuest: "", skipOnQuestComplete: false });
+    markChanged(); files = [...files];
+  }
+  function removePhaseTransition(fIdx: number, tIdx: number) {
+    files[fIdx].data.phaseTransitions.splice(tIdx, 1);
     markChanged(); files = [...files];
   }
 
@@ -262,7 +288,7 @@
               <div class="flex items-center justify-between mb-1"><span class="text-[10px] text-zinc-500 uppercase">Preventable By Quests</span><button onclick={() => addPreventableQuest(fIdx)} class="text-[10px] text-emerald-400 hover:text-emerald-300">+ add</button></div>
               <div class="flex flex-wrap gap-1.5">
                 {#each file.data.preventableByQuests || [] as pq, qIdx}
-                  <div class="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded px-2 py-0.5"><input type="text" value={pq} onchange={(e) => { file.data.preventableByQuests[qIdx] = (e.target as HTMLInputElement).value; markChanged(); }} class="w-32 text-[10px] font-mono bg-transparent border-none p-0 focus:ring-0" /><button onclick={() => removePreventableQuest(fIdx, qIdx)} class="text-zinc-600 hover:text-red-400"><X size={10} /></button></div>
+                  <div class="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded px-2 py-0.5"><AutocompleteInput value={pq} suggestions={questIds} placeholder="quest-id" className="w-32 text-[10px] font-mono bg-transparent border-none p-0 focus:ring-0" onchange={(v) => { file.data.preventableByQuests[qIdx] = v; markChanged(); }} /><button onclick={() => removePreventableQuest(fIdx, qIdx)} class="text-zinc-600 hover:text-red-400"><X size={10} /></button></div>
                 {/each}
               </div>
             </div>
@@ -271,7 +297,7 @@
               <div class="space-y-1">
                 {#each file.data.conditions || [] as cond, cIdx}
                   <div class="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded px-2.5 py-1.5">
-                    <input type="text" value={cond.type || ""} onchange={(e) => { cond.type = (e.target as HTMLInputElement).value; markChanged(); }} class="w-20 text-xs bg-zinc-950 border border-zinc-800 rounded px-1" placeholder="type" />
+                    <select value={cond.type || ""} onchange={(e) => { cond.type = (e.target as HTMLSelectElement).value; markChanged(); }} class="w-20 text-xs bg-zinc-950 border border-zinc-800 rounded px-1"><option value="">— type —</option><option value="questCompleted">questCompleted</option><option value="questActive">questActive</option><option value="questFailed">questFailed</option><option value="playerCount">playerCount</option><option value="timeOfDay">timeOfDay</option><option value="worldAge">worldAge</option><option value="season">season</option><option value="weather">weather</option></select>
                     <input type="text" value={cond.key || ""} onchange={(e) => { cond.key = (e.target as HTMLInputElement).value; markChanged(); }} class="w-20 text-xs bg-zinc-950 border border-zinc-800 rounded px-1" placeholder="key" />
                     <select value={cond.op || "eq"} onchange={(e) => { cond.op = (e.target as HTMLSelectElement).value; markChanged(); }} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-1"><option value="eq">eq</option><option value="ne">ne</option><option value="gt">gt</option><option value="lt">lt</option><option value="gte">gte</option><option value="lte">lte</option></select>
                     <input type="text" value={cond.value != null ? String(cond.value) : ""} onchange={(e) => { cond.value = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs bg-zinc-950 border border-zinc-800 rounded px-1" placeholder="value" />
@@ -297,14 +323,14 @@
                     {#if cas.emergencyQuest}
                       <div class="mt-1 bg-zinc-950 border border-zinc-800 rounded p-2 space-y-1.5">
                         <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
-                          <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase">Quest ID</span><input type="text" value={cas.emergencyQuest.questId || ""} onchange={(e) => { cas.emergencyQuest.questId = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-[10px] font-mono bg-zinc-900 border border-zinc-800 rounded px-1" /></div>
+                          <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase">Quest ID</span><AutocompleteInput value={cas.emergencyQuest.questId || ""} suggestions={questIds} placeholder="quest-id" className="w-full text-[10px] font-mono bg-zinc-900 border border-zinc-800 rounded px-1" onchange={(v) => { cas.emergencyQuest.questId = v; markChanged(); }} /></div>
                           <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase">Deadline (h)</span><input type="number" step="0.5" value={cas.emergencyQuest.deadlineHours ?? -1} onchange={(e) => { cas.emergencyQuest.deadlineHours = parseFloat((e.target as HTMLInputElement).value); markChanged(); }} class="w-full text-[10px]" /></div>
                           <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase">Req. Completions</span><input type="number" value={cas.emergencyQuest.requiredCompletions ?? -1} onchange={(e) => { cas.emergencyQuest.requiredCompletions = parseInt((e.target as HTMLInputElement).value); markChanged(); }} class="w-full text-[10px]" /></div>
                           <div class="flex items-end"><BoolToggle value={cas.emergencyQuest.exclusive ?? false} onchange={(v) => { cas.emergencyQuest.exclusive = v; markChanged(); files = [...files]; }} label="Exclusive" /></div>
                         </div>
                         <div class="grid grid-cols-2 gap-2">
-                          <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase">Failure Event</span><input type="text" value={cas.emergencyQuest.failureEventId || ""} onchange={(e) => { cas.emergencyQuest.failureEventId = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-[10px] font-mono bg-zinc-900 border border-zinc-800 rounded px-1" /></div>
-                          <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase">Success Event</span><input type="text" value={cas.emergencyQuest.successEventId || ""} onchange={(e) => { cas.emergencyQuest.successEventId = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-[10px] font-mono bg-zinc-900 border border-zinc-800 rounded px-1" /></div>
+                          <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase">Failure Event</span><AutocompleteInput value={cas.emergencyQuest.failureEventId || ""} suggestions={eventIds} placeholder="event-id" className="w-full text-[10px] font-mono bg-zinc-900 border border-zinc-800 rounded px-1" onchange={(v) => { cas.emergencyQuest.failureEventId = v; markChanged(); }} /></div>
+                          <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase">Success Event</span><AutocompleteInput value={cas.emergencyQuest.successEventId || ""} suggestions={eventIds} placeholder="event-id" className="w-full text-[10px] font-mono bg-zinc-900 border border-zinc-800 rounded px-1" onchange={(v) => { cas.emergencyQuest.successEventId = v; markChanged(); }} /></div>
                         </div>
                       </div>
                     {/if}
@@ -317,9 +343,9 @@
               <div class="space-y-1">
                 {#each file.data.consequences || [] as cons, cIdx}
                   <div class="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded px-2.5 py-1.5">
-                    <input type="text" value={cons.type || ""} onchange={(e) => { cons.type = (e.target as HTMLInputElement).value; markChanged(); }} class="w-24 text-xs bg-zinc-950 border border-zinc-800 rounded px-1" placeholder="type" />
+                    <select value={cons.type || ""} onchange={(e) => { cons.type = (e.target as HTMLSelectElement).value; markChanged(); }} class="w-24 text-xs bg-zinc-950 border border-zinc-800 rounded px-1"><option value="">— type —</option><option value="spawnMob">spawnMob</option><option value="spawnBoss">spawnBoss</option><option value="changeWeather">changeWeather</option><option value="giveItem">giveItem</option><option value="startQuest">startQuest</option><option value="completeQuest">completeQuest</option><option value="failQuest">failQuest</option><option value="teleportPlayers">teleportPlayers</option><option value="applyEffect">applyEffect</option><option value="modifyWorld">modifyWorld</option><option value="broadcast">broadcast</option></select>
                     <input type="text" value={cons.target || ""} onchange={(e) => { cons.target = (e.target as HTMLInputElement).value; markChanged(); }} class="w-32 text-xs bg-zinc-950 border border-zinc-800 rounded px-1" placeholder="target" />
-                    <input type="text" value={cons.descriptionKey || ""} onchange={(e) => { cons.descriptionKey = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs bg-zinc-950 border border-zinc-800 rounded px-1" placeholder="desc key" />
+                    <LangKeySelect value={cons.descriptionKey || ""} {lang} {localizationData} onchange={(v) => { cons.descriptionKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
                     <select value={cons.reversible ? "true" : "false"} onchange={(e) => { cons.reversible = (e.target as HTMLSelectElement).value === "true"; markChanged(); }} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-1"><option value="true">reversible</option><option value="false">permanent</option></select>
                     <button onclick={() => removeConsequence(fIdx, cIdx)} class="text-zinc-600 hover:text-red-400"><X size={12} /></button>
                   </div>
@@ -338,8 +364,8 @@
                   <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Interval (days)</span><input type="number" step="0.5" value={file.data.schedule.intervalDays || 0} onchange={(e) => { file.data.schedule.intervalDays = parseFloat((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" /></div>
                   <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Start Offset (days)</span><input type="number" step="0.5" value={file.data.schedule.startOffsetDays || 0} onchange={(e) => { file.data.schedule.startOffsetDays = parseFloat((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" /></div>
                   <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Day of Year</span><input type="number" value={file.data.schedule.dayOfYear || 0} onchange={(e) => { file.data.schedule.dayOfYear = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" /></div>
-                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Lunar Phase</span><input type="text" value={file.data.schedule.lunarPhase || ""} onchange={(e) => { file.data.schedule.lunarPhase = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" placeholder="full" /></div>
-                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Season</span><input type="text" value={file.data.schedule.season || ""} onchange={(e) => { file.data.schedule.season = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" placeholder="summer" /></div>
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Lunar Phase</span><select value={file.data.schedule.lunarPhase || ""} onchange={(e) => { file.data.schedule.lunarPhase = (e.target as HTMLSelectElement).value || undefined; markChanged(); }} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-1"><option value="">—</option><option value="full">full</option><option value="new">new</option><option value="firstquarter">firstquarter</option><option value="lastquarter">lastquarter</option><option value="waxinggibbous">waxinggibbous</option><option value="waninggibbous">waninggibbous</option><option value="waxingcrescent">waxingcrescent</option><option value="waningcrescent">waningcrescent</option></select></div>
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Season</span><select value={file.data.schedule.season || ""} onchange={(e) => { file.data.schedule.season = (e.target as HTMLSelectElement).value || undefined; markChanged(); }} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-1"><option value="">—</option><option value="spring">spring</option><option value="summer">summer</option><option value="autumn">autumn</option><option value="winter">winter</option></select></div>
                   <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Season Name</span><input type="text" value={file.data.schedule.seasonName || ""} onchange={(e) => { file.data.schedule.seasonName = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
                   <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">At Hour</span><input type="number" step="0.5" value={file.data.schedule.atHour ?? ""} onchange={(e) => { const v = (e.target as HTMLInputElement).value; file.data.schedule.atHour = v ? parseFloat(v) : null; markChanged(); }} class="w-full text-xs" placeholder="—" /></div>
                   <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Cooldown (h)</span><input type="number" step="0.5" value={file.data.schedule.cooldownHours || 0} onchange={(e) => { file.data.schedule.cooldownHours = parseFloat((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" /></div>
@@ -355,10 +381,10 @@
               {@const qh = file.data.questHooks}
               <div class="mt-2 bg-zinc-950 border border-zinc-800 rounded p-3 space-y-2">
                 <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
-                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">On Start Quest</span><input type="text" value={qh.onStartQuest || ""} onchange={(e) => { qh.onStartQuest = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
-                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">On End Quest</span><input type="text" value={qh.onEndQuest || ""} onchange={(e) => { qh.onEndQuest = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
-                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">On Prevent Quest</span><input type="text" value={qh.onPreventQuest || ""} onchange={(e) => { qh.onPreventQuest = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
-                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">On Fail Quest</span><input type="text" value={qh.onFailQuest || ""} onchange={(e) => { qh.onFailQuest = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">On Start Quest</span><AutocompleteInput value={qh.onStartQuest || ""} suggestions={questIds} placeholder="quest-id" className="w-full text-xs font-mono" onchange={(v) => { qh.onStartQuest = v; markChanged(); }} /></div>
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">On End Quest</span><AutocompleteInput value={qh.onEndQuest || ""} suggestions={questIds} placeholder="quest-id" className="w-full text-xs font-mono" onchange={(v) => { qh.onEndQuest = v; markChanged(); }} /></div>
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">On Prevent Quest</span><AutocompleteInput value={qh.onPreventQuest || ""} suggestions={questIds} placeholder="quest-id" className="w-full text-xs font-mono" onchange={(v) => { qh.onPreventQuest = v; markChanged(); }} /></div>
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">On Fail Quest</span><AutocompleteInput value={qh.onFailQuest || ""} suggestions={questIds} placeholder="quest-id" className="w-full text-xs font-mono" onchange={(v) => { qh.onFailQuest = v; markChanged(); }} /></div>
                 </div>
                 <div class="flex gap-4">
                   <BoolToggle value={qh.broadcastOnStart ?? true} onchange={(v) => { qh.broadcastOnStart = v; markChanged(); files = [...files]; }} label="Broadcast Start" />
@@ -378,17 +404,52 @@
                     <input type="text" value={phase.id || ""} onchange={(e) => { phase.id = (e.target as HTMLInputElement).value; markChanged(); }} class="w-24 text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-1" placeholder="phase id" />
                     <input type="number" value={phase.durationMinutes || 0} onchange={(e) => { phase.durationMinutes = parseFloat((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-20 text-xs bg-zinc-950 border border-zinc-800 rounded px-1" placeholder="min" />
                     <select value={phase.announceStyle || "warning"} onchange={(e) => { phase.announceStyle = (e.target as HTMLSelectElement).value; markChanged(); }} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-1"><option value="warning">warning</option><option value="danger">danger</option><option value="relief">relief</option><option value="none">none</option></select>
-                    <input type="text" value={phase.onStartQuest || ""} onchange={(e) => { phase.onStartQuest = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-1" placeholder="on start quest" />
+                    <AutocompleteInput value={phase.onStartQuest || ""} suggestions={questIds} placeholder="on start quest" className="flex-1 text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-1" onchange={(v) => { phase.onStartQuest = v; markChanged(); }} />
                     <button onclick={() => removePhase(fIdx, pIdx)} class="text-zinc-600 hover:text-red-400"><X size={12} /></button>
                   </div>
                   <div class="flex items-center gap-2">
-                    <input type="text" value={phase.announceKey || ""} onchange={(e) => { phase.announceKey = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-1" placeholder="announce key" />
+                    <LangKeySelect value={phase.announceKey || ""} {lang} {localizationData} onchange={(v) => { phase.announceKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
                   </div>
                   <div class="flex flex-wrap gap-1">
                     {#each phase.effects || [] as peff, peIdx}<span class="text-[10px] font-mono bg-zinc-950 border border-zinc-800 rounded px-1.5 py-0.5 text-zinc-400">{peff}</span>{/each}
                   </div>
+                  <!-- Phase Modifiers -->
+                  <div>
+                    <div class="flex items-center justify-between mb-0.5"><span class="text-[9px] text-zinc-500 uppercase">Phase Modifiers</span><button onclick={() => addPhaseModifier(fIdx, pIdx)} class="text-[10px] text-emerald-400 hover:text-emerald-300">+ add</button></div>
+                    <div class="space-y-1">
+                      {#each phase.modifiers || [] as pmod, pmIdx}
+                        <div class="flex items-center gap-1.5 bg-zinc-950 border border-zinc-800 rounded px-2 py-1">
+                          <select value={pmod.type || ""} onchange={(e) => { pmod.type = (e.target as HTMLSelectElement).value; markChanged(); }} class="text-[10px] bg-zinc-900 border border-zinc-800 rounded px-1"><option value="mob_damage">mob_damage</option><option value="mob_spawn_rate">mob_spawn_rate</option><option value="mob_aggro_range">mob_aggro_range</option><option value="xp_gain">xp_gain</option><option value="weather">weather</option><option value="time_lock">time_lock</option><option value="player_speed">player_speed</option><option value="hunger_rate">hunger_rate</option><option value="temperature">temperature</option><option value="spawn_rate_multiplier">spawn_rate_multiplier</option><option value="loot_multiplier">loot_multiplier</option></select>
+                          <select value={pmod.op || "multiply"} onchange={(e) => { pmod.op = (e.target as HTMLSelectElement).value; markChanged(); }} class="text-[10px] bg-zinc-900 border border-zinc-800 rounded px-1"><option value="multiply">multiply</option><option value="add">add</option><option value="set">set</option></select>
+                          <input type="number" step="0.1" value={pmod.value ?? 1} onchange={(e) => { pmod.value = parseFloat((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-14 text-[10px] bg-zinc-900 border border-zinc-800 rounded px-1" placeholder="value" />
+                          {#if pmod.op === "set"}<input type="text" value={pmod.stringValue || ""} onchange={(e) => { pmod.stringValue = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-[10px] bg-zinc-900 border border-zinc-800 rounded px-1" placeholder="string value" />{/if}
+                          <button onclick={() => removePhaseModifier(fIdx, pIdx, pmIdx)} class="text-zinc-600 hover:text-red-400"><X size={10} /></button>
+                        </div>
+                      {/each}
+                    </div>
+                  </div>
                 </div>
               {/each}
+            </div>
+          </div>
+
+          <!-- Phase Transitions -->
+          <div class="border-t border-zinc-800 pt-3">
+            <div class="flex items-center justify-between mb-1"><span class="text-[10px] text-zinc-500 uppercase">Phase Transitions</span><button onclick={() => addPhaseTransition(fIdx)} class="text-[10px] text-emerald-400 hover:text-emerald-300">+ add</button></div>
+            <div class="space-y-1">
+              {#each file.data.phaseTransitions || [] as trans, tIdx}
+                <div class="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded px-2.5 py-1.5">
+                  <select value={trans.from || ""} onchange={(e) => { trans.from = (e.target as HTMLSelectElement).value; markChanged(); }} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-1"><option value="">— from —</option>{#each file.data.phases || [] as p}<option value={p.id}>{p.id}</option>{/each}</select>
+                  <span class="text-zinc-600 text-xs">→</span>
+                  <select value={trans.to || ""} onchange={(e) => { trans.to = (e.target as HTMLSelectElement).value; markChanged(); }} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-1"><option value="">— to —</option>{#each file.data.phases || [] as p}<option value={p.id}>{p.id}</option>{/each}</select>
+                  <AutocompleteInput value={trans.triggerQuest || ""} suggestions={questIds} placeholder="trigger quest (empty = auto)" className="flex-1 text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-1" onchange={(v) => { trans.triggerQuest = v; markChanged(); }} />
+                  <BoolToggle value={trans.skipOnQuestComplete || false} onchange={(v) => { trans.skipOnQuestComplete = v; markChanged(); files = [...files]; }} label="Skip" />
+                  <button onclick={() => removePhaseTransition(fIdx, tIdx)} class="text-zinc-600 hover:text-red-400"><X size={12} /></button>
+                </div>
+              {/each}
+              {#if !file.data.phaseTransitions || file.data.phaseTransitions.length === 0}
+                <div class="text-[10px] text-zinc-600 italic py-1 text-center">No transitions (auto-advance by timer)</div>
+              {/if}
             </div>
           </div>
 
@@ -416,7 +477,7 @@
               <div class="mt-2 bg-zinc-950 border border-zinc-800 rounded p-3 space-y-2">
                 <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
                   <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Type</span><select value={tr.type || "ritual"} onchange={(e) => { tr.type = (e.target as HTMLSelectElement).value; markChanged(); }} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-1"><option value="ritual">ritual</option><option value="command">command</option><option value="interact">interact</option></select></div>
-                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Ritual Item</span><input type="text" value={tr.ritualItem || ""} onchange={(e) => { tr.ritualItem = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
+                  <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Ritual Item</span><ItemPicker value={tr.ritualItem || ""} {modPath} {lang} onchange={(v) => { tr.ritualItem = v; markChanged(); }} className="w-full text-xs font-mono" /></div>
                   <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Block Pattern</span><input type="text" value={tr.blockPattern || ""} onchange={(e) => { tr.blockPattern = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" placeholder="circle:N:blockCode" /></div>
                   <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Min Players</span><input type="number" value={tr.minPlayers ?? 1} onchange={(e) => { tr.minPlayers = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs" /></div>
                   <div class="flex flex-col gap-0.5"><span class="text-[9px] text-zinc-500 uppercase font-semibold">Cooldown (h)</span><input type="number" step="0.5" value={tr.cooldownHours || 0} onchange={(e) => { tr.cooldownHours = parseFloat((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" /></div>

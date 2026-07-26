@@ -3,6 +3,8 @@
   import { Shield, Plus, Trash2, Copy, Save, ChevronDown, ChevronUp, GripVertical, ArrowLeft, AlertTriangle } from "@lucide/svelte";
   import type { Lang } from "../lib/i18n";
   import ItemPicker from "./ItemPicker.svelte";
+  import AutocompleteInput from "./AutocompleteInput.svelte";
+  import { api } from "../lib/fileService";
 
   interface Props { modPath: string; lang: Lang; }
   let { modPath, lang }: Props = $props();
@@ -21,6 +23,7 @@
   let saveStatus = $state("");
   let puzzleMechanics = $state<string[]>([]);
   let stageTypes = $state<string[]>([]);
+  let bossEntityCodes = $state<string[]>([]);
 
   async function loadData() {
     if (!modPath) { raids = []; analytics = null; return; }
@@ -30,6 +33,8 @@
       analytics = await invoke("load_raid_analytics", { modPath });
       puzzleMechanics = await invoke("get_puzzle_mechanics");
       stageTypes = await invoke("get_stage_types");
+      const bosses = await api.loadBosses(modPath).catch(() => []);
+      bossEntityCodes = [...new Set(bosses.map((b: any) => b.data?.entityCode).filter((c: any): c is string => typeof c === "string" && c.length > 0))].sort();
     } catch (e: any) { error = e?.message || String(e); }
     loading = false;
   }
@@ -370,7 +375,7 @@
                     {#if stage.type === "combat" || stage.type === "hybrid"}
                       <div>
                         <label class="text-[10px] text-zinc-500 block mb-1">Boss Key <span class="text-zinc-600">(entity code)</span></label>
-                        <input type="text" bind:value={stage.bossKey} placeholder="alegacyvsquest:boss_name" class="w-full bg-zinc-900 border border-zinc-700 rounded px-2.5 py-1 text-xs text-zinc-200 font-mono focus:border-purple-500/50 focus:outline-none" />
+                        <AutocompleteInput value={stage.bossKey || ""} suggestions={bossEntityCodes} placeholder="alegacyvsquest:boss_name" className="w-full bg-zinc-900 border border-zinc-700 rounded px-2.5 py-1 text-xs text-zinc-200 font-mono focus:border-purple-500/50 focus:outline-none" onchange={(v) => { stage.bossKey = v; selectedRaid.data = {...selectedRaid.data}; }} />
                       </div>
                     {/if}
 

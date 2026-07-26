@@ -4,6 +4,8 @@
   import { t, type Lang } from "../lib/i18n";
   import { onEditorSave } from "../lib/useSaveShortcut";
   import LangKeySelect from "./LangKeySelect.svelte";
+  import ItemPicker from "./ItemPicker.svelte";
+  import AutocompleteInput from "./AutocompleteInput.svelte";
 
   interface Props { modPath: string; lang: Lang; }
   let { modPath, lang }: Props = $props();
@@ -18,8 +20,13 @@
   let unsaved = $state(false);
   let saveStatus = $state("");
   let localizationData = $state<Record<string, Record<string, string>>>({});
+  let titleIds = $state<string[]>([]);
+  let questIds = $state<string[]>([]);
+  let bossEntityCodes = $state<string[]>([]);
+  let itemCodes = $state<string[]>([]);
 
   const REWARD_TYPES = ["item", "title", "currency", "custom"];
+  const CURRENCY_KEYS = ["gold", "reputation", "tokens", "shards", "essence", "custom"];
   const CHALLENGE_EVENTS = ["questComplete", "bossKill", "trialKill", "itemCollect", "blockBreak", "playerDeath", "custom"];
 
   let currentFile = $derived(seasonFiles[selectedFile]);
@@ -47,10 +54,18 @@
     if (!modPath) return;
     loading = true; error = "";
     try {
-      const [seasons, loc] = await Promise.all([
+      const [seasons, loc, titles, quests, bosses, items] = await Promise.all([
         api.loadSeasonPass(modPath),
         api.loadLocalization(modPath).catch(() => []),
+        api.loadTitles(modPath).catch(() => []),
+        api.loadQuests(modPath).catch(() => []),
+        api.loadBosses(modPath).catch(() => []),
+        api.loadItems(modPath).catch(() => []),
       ]);
+      titleIds = titles.map((t: any) => t.data?.titleKey || t.data?.id).filter((id: any): id is string => typeof id === "string" && id.length > 0).sort();
+      questIds = quests.map((q: any) => q.data?.id).filter((id: any): id is string => typeof id === "string" && id.length > 0).sort();
+      bossEntityCodes = [...new Set(bosses.map((b: any) => b.data?.entityCode).filter((c: any): c is string => typeof c === "string" && c.length > 0))].sort();
+      itemCodes = [...new Set(items.map((i: any) => i.item?.itemCode).filter((c: any): c is string => typeof c === "string" && c.length > 0))].sort();
       seasonFiles = seasons.map((r: any) => ({ path: r.path, data: r.data }));
       if (seasonFiles.length > 0 && selectedFile >= seasonFiles.length) selectedFile = 0;
       if (seasonFiles.length === 0) error = lang === "ru" ? "Файлы seasonpass не найдены (config/seasonpass.json)" : "No seasonpass files found (config/seasonpass.json)";
@@ -290,11 +305,11 @@
                 </div>
                 <div class="flex flex-col gap-0.5">
                   <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Дата начала" : "Start Date"}</span>
-                  <input type="text" value={currentSeason.StartDate || ""} oninput={(e) => updateSeasonField("StartDate", (e.target as HTMLInputElement).value)} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" placeholder="2025-01-01" />
+                  <input type="date" value={currentSeason.StartDate || ""} oninput={(e) => updateSeasonField("StartDate", (e.target as HTMLInputElement).value)} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
                 </div>
                 <div class="flex flex-col gap-0.5">
                   <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Дата окончания" : "End Date"}</span>
-                  <input type="text" value={currentSeason.EndDate || ""} oninput={(e) => updateSeasonField("EndDate", (e.target as HTMLInputElement).value)} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" placeholder="2025-03-31" />
+                  <input type="date" value={currentSeason.EndDate || ""} oninput={(e) => updateSeasonField("EndDate", (e.target as HTMLInputElement).value)} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
                 </div>
                 <div class="flex flex-col gap-0.5">
                   <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Цвет карточки" : "Card Color"}</span>
@@ -311,9 +326,24 @@
                   </div>
                 </div>
               </div>
+              <!-- Card Preview -->
+              <div class="mt-3 flex justify-center">
+                <div class="relative w-48 h-28 rounded-lg overflow-hidden flex flex-col" style="background: linear-gradient(135deg, {currentSeason.CardColorHex || '#8B5CF6'}dd, {currentSeason.CardColorHex || '#8B5CF6'}88); border: 1px solid {currentSeason.CardAccentHex || '#F59E0B'}66;">
+                  <div class="absolute top-0 left-0 right-0 h-1" style="background: {currentSeason.CardAccentHex || '#F59E0B'};"></div>
+                  <div class="flex-1 flex flex-col items-center justify-center px-3">
+                    <div class="w-8 h-8 rounded-full flex items-center justify-center mb-1" style="background: {currentSeason.CardAccentHex || '#F59E0B'}22; border: 1px solid {currentSeason.CardAccentHex || '#F59E0B'}55;">
+                      <Crown size={14} style="color: {currentSeason.CardAccentHex || '#F59E0B'};" />
+                    </div>
+                    <div class="text-[10px] font-bold text-white text-center truncate w-full">{currentSeason.SeasonId || 'season-id'}</div>
+                    <div class="text-[8px] text-white/70 mt-0.5">{currentSeason.Tiers?.length || 0} tiers</div>
+                  </div>
+                  <div class="px-2 py-1 flex justify-between items-center" style="background: rgba(0,0,0,0.3);">
+                    <span class="text-[8px] text-white/80">{currentSeason.StartDate || '—'}</span>
+                    <span class="text-[8px] text-white/80">{currentSeason.EndDate || '—'}</span>
+                  </div>
+                </div>
+              </div>
             </div>
-
-            <!-- Tiers -->
             <div class="bg-zinc-900/50 border border-zinc-800 rounded-lg p-4 space-y-3">
               <div class="flex items-center gap-2">
                 <Trophy size={14} class="text-amber-400" />
@@ -362,10 +392,13 @@
                               <select value={tier.FreeReward.Type || "item"} onchange={(e) => updateRewardField(tIdx, "FreeReward", "Type", (e.target as HTMLSelectElement).value)} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200">
                                 {#each REWARD_TYPES as rt}<option value={rt}>{rt}</option>{/each}
                               </select>
-                              <input type="text" value={tier.FreeReward.ItemCode || ""} oninput={(e) => updateRewardField(tIdx, "FreeReward", "ItemCode", (e.target as HTMLInputElement).value)} class="text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" placeholder="item code" />
+                              <ItemPicker value={tier.FreeReward.ItemCode || ""} {modPath} {lang} placeholder="item code" onchange={(v) => updateRewardField(tIdx, "FreeReward", "ItemCode", v)} className="text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" />
                               <input type="number" value={tier.FreeReward.Amount || 1} onchange={(e) => updateRewardField(tIdx, "FreeReward", "Amount", parseInt((e.target as HTMLInputElement).value) || 1)} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" placeholder="amount" />
-                              <input type="text" value={tier.FreeReward.TitleId || ""} oninput={(e) => updateRewardField(tIdx, "FreeReward", "TitleId", (e.target as HTMLInputElement).value)} class="text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" placeholder="title id" />
-                              <input type="text" value={tier.FreeReward.CurrencyKey || ""} oninput={(e) => updateRewardField(tIdx, "FreeReward", "CurrencyKey", (e.target as HTMLInputElement).value)} class="text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" placeholder="currency key" />
+                              <AutocompleteInput value={tier.FreeReward.TitleId || ""} suggestions={titleIds} placeholder="title id" className="text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" onchange={(v) => updateRewardField(tIdx, "FreeReward", "TitleId", v)} />
+                              <select value={tier.FreeReward.CurrencyKey || ""} onchange={(e) => updateRewardField(tIdx, "FreeReward", "CurrencyKey", (e.target as HTMLSelectElement).value)} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200">
+                                <option value="">—</option>
+                                {#each CURRENCY_KEYS as ck}<option value={ck}>{ck}</option>{/each}
+                              </select>
                               <input type="number" value={tier.FreeReward.CurrencyAmount || 0} onchange={(e) => updateRewardField(tIdx, "FreeReward", "CurrencyAmount", parseInt((e.target as HTMLInputElement).value) || 0)} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" placeholder="currency amt" />
                             </div>
                           {/if}
@@ -386,10 +419,13 @@
                               <select value={tier.PremiumReward.Type || "item"} onchange={(e) => updateRewardField(tIdx, "PremiumReward", "Type", (e.target as HTMLSelectElement).value)} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200">
                                 {#each REWARD_TYPES as rt}<option value={rt}>{rt}</option>{/each}
                               </select>
-                              <input type="text" value={tier.PremiumReward.ItemCode || ""} oninput={(e) => updateRewardField(tIdx, "PremiumReward", "ItemCode", (e.target as HTMLInputElement).value)} class="text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" placeholder="item code" />
+                              <ItemPicker value={tier.PremiumReward.ItemCode || ""} {modPath} {lang} placeholder="item code" onchange={(v) => updateRewardField(tIdx, "PremiumReward", "ItemCode", v)} className="text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" />
                               <input type="number" value={tier.PremiumReward.Amount || 1} onchange={(e) => updateRewardField(tIdx, "PremiumReward", "Amount", parseInt((e.target as HTMLInputElement).value) || 1)} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" placeholder="amount" />
-                              <input type="text" value={tier.PremiumReward.TitleId || ""} oninput={(e) => updateRewardField(tIdx, "PremiumReward", "TitleId", (e.target as HTMLInputElement).value)} class="text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" placeholder="title id" />
-                              <input type="text" value={tier.PremiumReward.CurrencyKey || ""} oninput={(e) => updateRewardField(tIdx, "PremiumReward", "CurrencyKey", (e.target as HTMLInputElement).value)} class="text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" placeholder="currency key" />
+                              <AutocompleteInput value={tier.PremiumReward.TitleId || ""} suggestions={titleIds} placeholder="title id" className="text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" onchange={(v) => updateRewardField(tIdx, "PremiumReward", "TitleId", v)} />
+                              <select value={tier.PremiumReward.CurrencyKey || ""} onchange={(e) => updateRewardField(tIdx, "PremiumReward", "CurrencyKey", (e.target as HTMLSelectElement).value)} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200">
+                                <option value="">—</option>
+                                {#each CURRENCY_KEYS as ck}<option value={ck}>{ck}</option>{/each}
+                              </select>
                               <input type="number" value={tier.PremiumReward.CurrencyAmount || 0} onchange={(e) => updateRewardField(tIdx, "PremiumReward", "CurrencyAmount", parseInt((e.target as HTMLInputElement).value) || 0)} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" placeholder="currency amt" />
                             </div>
                           {/if}
@@ -425,7 +461,7 @@
                       <select value={ch.EventType || "questComplete"} onchange={(e) => updateChallenge("DailyChallenges", cIdx, "EventType", (e.target as HTMLSelectElement).value)} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200">
                         {#each CHALLENGE_EVENTS as ev}<option value={ev}>{ev}</option>{/each}
                       </select>
-                      <input type="text" value={ch.TargetCode || ""} oninput={(e) => updateChallenge("DailyChallenges", cIdx, "TargetCode", (e.target as HTMLInputElement).value)} class="text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" placeholder="target code" />
+                      <AutocompleteInput value={ch.TargetCode || ""} suggestions={ch.EventType === "bossKill" ? bossEntityCodes : ch.EventType === "itemCollect" ? itemCodes : questIds} placeholder="target code" className="text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" onchange={(v) => updateChallenge("DailyChallenges", cIdx, "TargetCode", v)} />
                       <input type="number" value={ch.TargetQuantity || 1} onchange={(e) => updateChallenge("DailyChallenges", cIdx, "TargetQuantity", parseInt((e.target as HTMLInputElement).value) || 1)} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" placeholder="quantity" />
                     </div>
                     <LangKeySelect value={ch.DescriptionLangKey || ""} {lang} {localizationData} onchange={(v: string) => updateChallenge("DailyChallenges", cIdx, "DescriptionLangKey", v)} />
@@ -458,7 +494,7 @@
                       <select value={ch.EventType || "questComplete"} onchange={(e) => updateChallenge("WeeklyChallenges", cIdx, "EventType", (e.target as HTMLSelectElement).value)} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200">
                         {#each CHALLENGE_EVENTS as ev}<option value={ev}>{ev}</option>{/each}
                       </select>
-                      <input type="text" value={ch.TargetCode || ""} oninput={(e) => updateChallenge("WeeklyChallenges", cIdx, "TargetCode", (e.target as HTMLInputElement).value)} class="text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" placeholder="target code" />
+                      <AutocompleteInput value={ch.TargetCode || ""} suggestions={ch.EventType === "bossKill" ? bossEntityCodes : ch.EventType === "itemCollect" ? itemCodes : questIds} placeholder="target code" className="text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" onchange={(v) => updateChallenge("WeeklyChallenges", cIdx, "TargetCode", v)} />
                       <input type="number" value={ch.TargetQuantity || 1} onchange={(e) => updateChallenge("WeeklyChallenges", cIdx, "TargetQuantity", parseInt((e.target as HTMLInputElement).value) || 1)} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" placeholder="quantity" />
                     </div>
                     <LangKeySelect value={ch.DescriptionLangKey || ""} {lang} {localizationData} onchange={(v: string) => updateChallenge("WeeklyChallenges", cIdx, "DescriptionLangKey", v)} />

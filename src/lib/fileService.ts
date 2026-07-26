@@ -25,17 +25,11 @@ export const api = {
   loadQuests: (modPath: string) =>
     invoke<{ path: string; category: string; data: any }[]>("load_quests", { modPath }),
 
-  loadBossHunts: (modPath: string) =>
-    invoke<{ path: string; data: any }[]>("load_boss_hunts", { modPath }),
-
   loadNpcs: (modPath: string) =>
     invoke<{ path: string; code: string; quest_giver: any | null; data: any }[]>("load_npcs", { modPath }),
 
   loadDialogues: (modPath: string) =>
     invoke<{ path: string; name: string; data: any }[]>("load_dialogues", { modPath }),
-
-  loadHollowTrials: (modPath: string) =>
-    invoke<{ path: string; data: any }[]>("load_hollow_trials", { modPath }),
 
   loadReputation: (modPath: string) =>
     invoke<[string, any] | null>("load_reputation", { modPath }),
@@ -81,6 +75,9 @@ export const api = {
 
   loadSeasonPass: (modPath: string) =>
     invoke<{ path: string; data: any }[]>("load_seasonpass", { modPath }),
+
+  loadEncounters: (modPath: string) =>
+    invoke<{ path: string; data: any }[]>("load_encounters", { modPath }),
 
   loadGuiConfigs: (modPath: string) =>
     invoke<{ path: string; data: any }[]>("load_gui_configs", { modPath }),
@@ -224,9 +221,6 @@ export const api = {
       dialogueData,
     }),
 
-  createBossHuntFile: (modPath: string, fileName: string, data: any) =>
-    invoke<string>("create_boss_hunt_file", { modPath, fileName, data }),
-
   createRunesFile: (modPath: string, data: any) =>
     invoke<string>("create_runes_file", { modPath, data }),
 
@@ -276,10 +270,6 @@ export async function loadItemConfigs(modPath: string) {
 
 export async function loadBossEntities(modPath: string) {
   return api.loadBosses(modPath);
-}
-
-export async function loadBossHuntConfigs(modPath: string) {
-  return api.loadBossHunts(modPath);
 }
 
 export async function loadQuestConfigs(modPath: string) {

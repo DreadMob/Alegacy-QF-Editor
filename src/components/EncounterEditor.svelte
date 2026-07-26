@@ -1,0 +1,612 @@
+<script lang="ts">
+  import { RefreshCw, Save, AlertCircle, Plus, X, Trash2, Map, ChevronDown, ChevronRight } from "@lucide/svelte";
+  import { api, saveJsonFile } from "../lib/fileService";
+  import { t, type Lang } from "../lib/i18n";
+  import { onEditorSave } from "../lib/useSaveShortcut";
+  import BoolToggle from "./BoolToggle.svelte";
+  import LangKeyInput from "./LangKeyInput.svelte";
+  import AutocompleteInput from "./AutocompleteInput.svelte";
+  import EncounterHudPreview from "./EncounterHudPreview.svelte";
+
+  const MODE_SYMBOLS = ["", "gate", "scarab", "skull", "crown", "sword", "shield", "flame", "ice", "shadow", "lightning", "venom"];
+  const ACHIEVEMENT_EVENT_TYPES = ["", "BossKill", "TrialKill", "EncounterComplete", "ChallengeComplete", "WaveCleared"];
+  const DIFFICULTY_SYMBOLS = ["", "I", "II", "III", "IV", "V", "★", "☆", "☠", "⚔", "🛡", "🔥", "❄", "💀"];
+
+  let entityCodes = $state<string[]>([]);
+  let questIds = $state<string[]>([]);
+  let localizationData = $state<Record<string, Record<string, string>>>({});
+
+  async function loadAuxData() {
+    if (!modPath) return;
+    try {
+      const [bosses, quests, langFiles] = await Promise.all([
+        api.loadBosses(modPath).catch(() => []),
+        api.loadQuests(modPath).catch(() => []),
+        api.loadLocalization(modPath).catch(() => []),
+      ]);
+      entityCodes = [...new Set(bosses.map((b: any) => b.data?.entityCode).filter((c: any): c is string => typeof c === "string" && c.length > 0))].sort();
+      questIds = quests.map((q: any) => q.data?.id).filter((id: any): id is string => typeof id === "string" && id.length > 0).sort();
+      const langObj: Record<string, Record<string, string>> = {};
+      for (const lf of langFiles) {
+        if (!langObj[lf.locale]) langObj[lf.locale] = {};
+        Object.assign(langObj[lf.locale], lf.data);
+      }
+      localizationData = langObj;
+    } catch {}
+  }
+
+  interface Props { modPath: string; lang: Lang; }
+  let { modPath, lang }: Props = $props();
+
+  let encounters = $state<{ path: string; data: any }[]>([]);
+  let selected = $state(-1);
+  let loading = $state(false);
+  let error = $state("");
+  let unsavedPaths = $state<Set<string>>(new Set());
+  let expandedSections = $state<Set<string>>(new Set(["basic"]));
+  let showNewDialog = $state(false);
+  let newEncounterId = $state("");
+  let newTemplate = $state<"blank" | "ambient" | "wave">("ambient");
+
+  let current = $derived(selected >= 0 ? encounters[selected] : null);
+
+  function markChanged() {
+    if (current) {
+      unsavedPaths.add(current.path);
+      unsavedPaths = new Set(unsavedPaths);
+      encounters = [...encounters];
+    }
+  }
+
+  function resolveLocKey(key: string): string {
+    if (!key) return "";
+    const bareKey = key.includes(":") ? key.substring(key.indexOf(":") + 1) : key;
+    const locale = lang === "ru" ? "ru" : "en";
+    const locMap = localizationData[locale];
+    if (locMap) {
+      if (locMap[key]) return locMap[key];
+      if (locMap[bareKey]) return locMap[bareKey];
+    }
+    for (const loc of Object.values(localizationData)) {
+      if (loc[key]) return loc[key];
+      if (loc[bareKey]) return loc[bareKey];
+    }
+    return "";
+  }
+
+  function toggleSection(key: string) {
+    if (expandedSections.has(key)) expandedSections.delete(key);
+    else expandedSections.add(key);
+    expandedSections = new Set(expandedSections);
+  }
+
+  async function loadEncounters() {
+    if (!modPath) return;
+    loading = true;
+    error = "";
+    try {
+      encounters = await api.loadEncounters(modPath);
+      selected = encounters.length > 0 ? 0 : -1;
+    } catch (e: any) {
+      error = String(e);
+    }
+    loading = false;
+  }
+
+  async function save() {
+    if (!current) return;
+    try {
+      await saveJsonFile(current.path, current.data);
+      unsavedPaths.delete(current.path);
+      unsavedPaths = new Set(unsavedPaths);
+    } catch (e: any) {
+      error = String(e);
+    }
+  }
+
+  async function createNewEncounter() {
+    if (!newEncounterId.trim() || !modPath) return;
+    const fileName = newEncounterId.trim().replace(/[^a-zA-Z0-9_-]/g, "-").toLowerCase() + ".json";
+    const filePath = `${modPath}/config/encounters/${fileName}`;
+    const template: any = {
+      encounterId: newEncounterId.trim(),
+      nameKey: "",
+      activationBlock: "",
+    };
+    if (newTemplate === "ambient") {
+      template.ambient = { rotationDays: 7, activationRange: 160, respawnInGameHours: 24, bosses: [], spawnMode: "proximity" };
+    } else if (newTemplate === "wave") {
+      template.difficulties = { "normal": { difficultyId: "normal", nameKey: "", waves: [{ mobs: [] }] } };
+    }
+    try {
+      await api.createJsonFile(filePath, template);
+      showNewDialog = false;
+      newEncounterId = "";
+      await loadEncounters();
+      const idx = encounters.findIndex(e => e.path === filePath);
+      if (idx >= 0) selected = idx;
+    } catch (e: any) {
+      error = String(e);
+    }
+  }
+
+  onEditorSave(() => { if (unsavedPaths.size > 0) save(); });
+  $effect(() => { if (modPath) { loadEncounters(); loadAuxData(); } });
+
+  function updateField(key: string, value: any) {
+    if (!current) return;
+    current.data[key] = value;
+    markChanged();
+  }
+
+  function addBoss() {
+    if (!current?.data?.ambient) return;
+    if (!current.data.ambient.bosses) current.data.ambient.bosses = [];
+    current.data.ambient.bosses.push({ bossKey: "new-boss", entityCode: "", questId: "" });
+    markChanged();
+  }
+
+  function removeBoss(idx: number) {
+    if (!current?.data?.ambient?.bosses) return;
+    current.data.ambient.bosses.splice(idx, 1);
+    markChanged();
+  }
+
+  function updateBossField(idx: number, key: string, value: any) {
+    if (!current?.data?.ambient?.bosses?.[idx]) return;
+    current.data.ambient.bosses[idx][key] = value;
+    markChanged();
+  }
+
+  function addDifficulty() {
+    if (!current?.data) return;
+    if (!current.data.difficulties) current.data.difficulties = {};
+    const id = "new-difficulty";
+    current.data.difficulties[id] = { difficultyId: id, nameKey: "", waves: [] };
+    markChanged();
+  }
+
+  function removeDifficulty(id: string) {
+    if (!current?.data?.difficulties) return;
+    delete current.data.difficulties[id];
+    markChanged();
+  }
+
+  function addWave(diffId: string) {
+    if (!current?.data?.difficulties?.[diffId]) return;
+    if (!current.data.difficulties[diffId].waves) current.data.difficulties[diffId].waves = [];
+    current.data.difficulties[diffId].waves.push({ mobs: [] });
+    markChanged();
+  }
+
+  function removeWave(diffId: string, idx: number) {
+    if (!current?.data?.difficulties?.[diffId]?.waves) return;
+    current.data.difficulties[diffId].waves.splice(idx, 1);
+    markChanged();
+  }
+
+  function addWaveMob(diffId: string, waveIdx: number) {
+    if (!current?.data?.difficulties?.[diffId]?.waves?.[waveIdx]) return;
+    if (!current.data.difficulties[diffId].waves[waveIdx].mobs) current.data.difficulties[diffId].waves[waveIdx].mobs = [];
+    current.data.difficulties[diffId].waves[waveIdx].mobs.push({ entityCode: "", count: 1 });
+    markChanged();
+  }
+
+  function removeWaveMob(diffId: string, waveIdx: number, mobIdx: number) {
+    if (!current?.data?.difficulties?.[diffId]?.waves?.[waveIdx]?.mobs) return;
+    current.data.difficulties[diffId].waves[waveIdx].mobs.splice(mobIdx, 1);
+    markChanged();
+  }
+</script>
+
+<div class="h-full flex flex-col">
+  <!-- Header -->
+  <div class="flex items-center gap-3 px-6 py-3 border-b border-zinc-800 bg-zinc-950">
+    <h2 class="text-sm font-semibold text-zinc-100 flex items-center gap-2">
+      <Map size={16} class="text-cyan-400" />
+      {lang === "ru" ? "Энкаунтеры" : "Encounters"}
+    </h2>
+    <button onclick={loadEncounters} class="text-zinc-500 hover:text-zinc-300" title={lang === "ru" ? "Обновить" : "Refresh"}>
+      <RefreshCw size={14} class={loading ? "animate-spin" : ""} />
+    </button>
+    <div class="flex-1"></div>
+    <button onclick={() => showNewDialog = true} class="flex items-center gap-1.5 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-400 px-3 py-1.5 rounded text-xs font-medium">
+      <Plus size={12} /> {lang === "ru" ? "Новый" : "New"}
+    </button>
+    {#if unsavedPaths.size > 0}
+      <button onclick={save} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded text-xs font-medium">
+        <Save size={12} /> {lang === "ru" ? "Сохранить" : "Save"} ({unsavedPaths.size})
+      </button>
+    {/if}
+  </div>
+
+  {#if error}
+    <div class="px-6 py-2 bg-red-500/10 border-b border-red-500/20 text-red-400 text-xs flex items-center gap-2">
+      <AlertCircle size={12} /> {error}
+    </div>
+  {/if}
+
+  {#if loading}
+    <div class="flex-1 flex items-center justify-center text-zinc-500 text-sm">
+      <RefreshCw size={20} class="animate-spin" />
+    </div>
+  {:else if encounters.length === 0}
+    <div class="flex-1 flex flex-col items-center justify-center gap-3 text-zinc-500">
+      <Map size={32} class="text-zinc-700" />
+      <div class="text-center">
+        <div class="text-zinc-400 font-medium mb-1">{lang === "ru" ? "Файлы энкаунтеров не найдены" : "No encounter files found"}</div>
+        <div class="text-xs text-zinc-600">{lang === "ru" ? "Создайте config/encounters/*.json чтобы начать" : "Create config/encounters/*.json to get started"}</div>
+      </div>
+    </div>
+  {:else if current}
+    <div class="flex-1 flex overflow-hidden">
+      <!-- File list -->
+      <div class="w-48 border-r border-zinc-800 bg-zinc-950/50 overflow-y-auto shrink-0">
+        {#each encounters as enc, idx}
+          <button
+            onclick={() => selected = idx}
+            class="w-full text-left px-3 py-2 text-xs border-b border-zinc-800/50 transition-colors {selected === idx ? 'bg-cyan-500/10 text-cyan-400 border-l-2 border-l-cyan-500' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'}"
+          >
+            <div class="font-mono truncate">{enc.data.encounterId || 'unknown'}</div>
+            {#if unsavedPaths.has(enc.path)}
+              <span class="text-[8px] text-amber-400">● unsaved</span>
+            {/if}
+          </button>
+        {/each}
+      </div>
+
+      <!-- Editor -->
+      <div class="flex-1 overflow-y-auto p-6 space-y-4">
+        <!-- Basic Fields -->
+        <div class="bg-zinc-900 border border-zinc-800 rounded-lg overflow-hidden">
+          <button onclick={() => toggleSection("basic")} class="w-full flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-zinc-300 hover:bg-zinc-800/50">
+            {#if expandedSections.has("basic")}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
+            {lang === "ru" ? "Основные поля" : "Basic Fields"}
+          </button>
+          {#if expandedSections.has("basic")}
+            <div class="px-4 pb-4 space-y-3">
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Encounter ID</span>
+                  <input type="text" value={current.data.encounterId || ""} onchange={(e) => updateField("encounterId", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" placeholder="albase:encounter:ossuary" />
+                </div>
+                <div>
+                  <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Activation Block</span>
+                  <input type="text" value={current.data.activationBlock || ""} onchange={(e) => updateField("activationBlock", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" placeholder="albase:ossuaryaltar" />
+                </div>
+                <div>
+                  <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Name Lang Key</span>
+                  <LangKeyInput value={current.data.nameKey || ""} {lang} {localizationData} placeholder="albase:encounter-ossuary-name" className="w-full text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" onchange={(v) => updateField("nameKey", v)} oncreatekey={(k) => api.addLocalizationKey(modPath, k, "").then(() => loadAuxData())} />
+                </div>
+                <div>
+                  <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Desc Lang Key</span>
+                  <LangKeyInput value={current.data.descKey || ""} {lang} {localizationData} placeholder="albase:encounter-ossuary-desc" className="w-full text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" onchange={(v) => updateField("descKey", v)} oncreatekey={(k) => api.addLocalizationKey(modPath, k, "").then(() => loadAuxData())} />
+                </div>
+                <div>
+                  <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Activation Range</span>
+                  <input type="number" value={current.data.activationRange ?? 8} onchange={(e) => updateField("activationRange", parseFloat((e.target as HTMLInputElement).value) || 8)} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
+                </div>
+                <div>
+                  <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Zone radius</span>
+                  <input type="number" value={current.data.zoneRadius ?? 40} onchange={(e) => updateField("zoneRadius", parseFloat((e.target as HTMLInputElement).value) || 40)} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
+                </div>
+                <div>
+                  <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Max concurrent players</span>
+                  <input type="number" value={current.data.maxConcurrentPlayers ?? 4} onchange={(e) => updateField("maxConcurrentPlayers", parseInt((e.target as HTMLInputElement).value) || 4)} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
+                </div>
+                <div>
+                  <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Cooldown (minutes)</span>
+                  <input type="number" value={current.data.cooldownMinutes ?? 10} step="0.5" onchange={(e) => updateField("cooldownMinutes", parseFloat((e.target as HTMLInputElement).value) || 10)} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
+                </div>
+                <div>
+                  <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Preparation (seconds)</span>
+                  <input type="number" value={current.data.preparationSeconds ?? 0} step="0.5" onchange={(e) => updateField("preparationSeconds", parseFloat((e.target as HTMLInputElement).value) || 0)} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
+                </div>
+                <div>
+                  <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Mode symbol</span>
+                  <select value={current.data.modeSymbol || ""} onchange={(e) => updateField("modeSymbol", (e.target as HTMLSelectElement).value)} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
+                    {#each MODE_SYMBOLS as sym}<option value={sym}>{sym || "—"}</option>{/each}
+                  </select>
+                </div>
+                <div>
+                  <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Localization prefix</span>
+                  <input type="text" value={current.data.localizationPrefix || ""} onchange={(e) => updateField("localizationPrefix", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
+                </div>
+                <div>
+                  <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Achievement event type</span>
+                  <select value={current.data.achievementEventType || ""} onchange={(e) => updateField("achievementEventType", (e.target as HTMLSelectElement).value)} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
+                    {#each ACHIEVEMENT_EVENT_TYPES as evt}<option value={evt}>{evt || "—"}</option>{/each}
+                  </select>
+                </div>
+              </div>
+              <!-- Encounter HUD Preview -->
+              <div class="bg-zinc-950 border border-zinc-800 rounded-lg p-2">
+                <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-1">{lang === "ru" ? "Предпросмотр HUD" : "HUD Preview"}</div>
+                <EncounterHudPreview
+                  encounterName={current.data.encounterId || ""}
+                  resolvedName={resolveLocKey(current.data.nameKey)}
+                  mode={current.data.ambient ? "ambient" : "raid"}
+                  bossKey={current.data.ambient?.bosses?.[0]?.bossKey || ""}
+                  currentWave={1}
+                  totalWaves={Object.keys(current.data.difficulties || {}).length || 1}
+                  timeLimitMinutes={current.data.cooldownMinutes ?? 10}
+                  elapsedTimeMinutes={2.5}
+                  difficultySymbol={current.data.modeSymbol || ""}
+                  {lang}
+                />
+              </div>
+            </div>
+          {/if}
+        </div>
+
+        <!-- Ambient Config -->
+        <div class="bg-zinc-900 border border-zinc-800 rounded-lg overflow-hidden">
+          <button onclick={() => toggleSection("ambient")} class="w-full flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-zinc-300 hover:bg-zinc-800/50">
+            {#if expandedSections.has("ambient")}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
+            {lang === "ru" ? "Режим Ambient" : "Ambient Mode"}
+            {#if current.data.ambient}
+              <span class="text-[9px] text-emerald-400 ml-auto">enabled</span>
+            {:else}
+              <span class="text-[9px] text-zinc-600 ml-auto">disabled</span>
+            {/if}
+          </button>
+          {#if expandedSections.has("ambient")}
+            <div class="px-4 pb-4 space-y-3">
+              {#if !current.data.ambient}
+                <button onclick={() => { current.data.ambient = { rotationDays: 7, activationRange: 160, respawnInGameHours: 24, bosses: [], spawnMode: "proximity" }; markChanged(); }} class="text-xs text-cyan-400 hover:text-cyan-300 flex items-center gap-1">
+                  <Plus size={10} /> {lang === "ru" ? "Добавить ambient конфиг" : "Add ambient config"}
+                </button>
+              {:else}
+                <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
+                  <div>
+                    <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Rotation days</span>
+                    <input type="number" value={current.data.ambient.rotationDays ?? 7} step="0.5" onchange={(e) => { current.data.ambient.rotationDays = parseFloat((e.target as HTMLInputElement).value) || 7; markChanged(); }} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
+                  </div>
+                  <div>
+                    <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Activation range</span>
+                    <input type="number" value={current.data.ambient.activationRange ?? 160} onchange={(e) => { current.data.ambient.activationRange = parseFloat((e.target as HTMLInputElement).value) || 160; markChanged(); }} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
+                  </div>
+                  <div>
+                    <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Respawn (game hours)</span>
+                    <input type="number" value={current.data.ambient.respawnInGameHours ?? 24} step="0.5" onchange={(e) => { current.data.ambient.respawnInGameHours = parseFloat((e.target as HTMLInputElement).value) || 24; markChanged(); }} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
+                  </div>
+                  <div>
+                    <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Spawn mode</span>
+                    <select value={current.data.ambient.spawnMode || "proximity"} onchange={(e) => { current.data.ambient.spawnMode = (e.target as HTMLSelectElement).value; markChanged(); }} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
+                      <option value="proximity">proximity</option>
+                      <option value="summon">summon</option>
+                    </select>
+                  </div>
+                  <div>
+                    <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Active boss count</span>
+                    <input type="number" value={current.data.ambient.activeBossCount ?? 1} onchange={(e) => { current.data.ambient.activeBossCount = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
+                  </div>
+                  <div>
+                    <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Soft reset idle (hours)</span>
+                    <input type="number" value={current.data.ambient.softResetIdleHours ?? 1} step="0.25" onchange={(e) => { current.data.ambient.softResetIdleHours = parseFloat((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
+                  </div>
+                  <div>
+                    <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Relocate interval (hours)</span>
+                    <input type="number" value={current.data.ambient.relocateIntervalHours ?? 0} step="0.5" onchange={(e) => { current.data.ambient.relocateIntervalHours = parseFloat((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
+                  </div>
+                  <div>
+                    <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Rolled challenge count</span>
+                    <input type="number" value={current.data.ambient.rolledChallengeCount ?? 3} onchange={(e) => { current.data.ambient.rolledChallengeCount = parseInt((e.target as HTMLInputElement).value) || 3; markChanged(); }} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
+                  </div>
+                  <div>
+                    <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Death effect enabled</span>
+                    <BoolToggle value={current.data.ambient.deathEffectEnabled ?? true} onchange={(v) => { current.data.ambient.deathEffectEnabled = v; markChanged(); }} label="" description="" />
+                  </div>
+                </div>
+
+                <!-- Arena -->
+                <div class="flex gap-4 pt-2 border-t border-zinc-800">
+                  <BoolToggle value={current.data.ambient.arenaEnabled ?? false} onchange={(v) => { current.data.ambient.arenaEnabled = v; markChanged(); }} label="Arena enabled" description={lang === "ru" ? "Арена" : "Arena"} />
+                  <BoolToggle value={current.data.ambient.keepInventory ?? true} onchange={(v) => { current.data.ambient.keepInventory = v; markChanged(); }} label="Keep inventory" description={lang === "ru" ? "Сохранять инвентарь" : "Keep inventory"} />
+                </div>
+
+                <!-- Bosses -->
+                <div class="pt-2 border-t border-zinc-800">
+                  <div class="flex items-center gap-2 mb-2">
+                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">Bosses ({current.data.ambient.bosses?.length || 0})</span>
+                    <button onclick={addBoss} class="text-emerald-400 hover:text-emerald-300"><Plus size={10} /></button>
+                  </div>
+                  {#each current.data.ambient.bosses || [] as boss, bIdx}
+                    <div class="bg-zinc-950 border border-zinc-800 rounded-md p-2 mb-2 space-y-2">
+                      <div class="flex items-center gap-2">
+                        <span class="text-[10px] text-zinc-400 font-mono">#{bIdx + 1}</span>
+                        <button onclick={() => removeBoss(bIdx)} class="ml-auto text-red-400/50 hover:text-red-400"><Trash2 size={10} /></button>
+                      </div>
+                      <div class="grid grid-cols-3 gap-2">
+                        <div>
+                          <span class="text-[9px] text-zinc-500 uppercase block mb-0.5">Boss Key</span>
+                          <input type="text" value={boss.bossKey || ""} onchange={(e) => updateBossField(bIdx, "bossKey", (e.target as HTMLInputElement).value)} class="w-full text-[10px] font-mono bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-200" />
+                        </div>
+                        <div>
+                          <span class="text-[9px] text-zinc-500 uppercase block mb-0.5">Entity Code</span>
+                          <AutocompleteInput value={boss.entityCode || ""} suggestions={entityCodes} placeholder="entity code" className="w-full text-[10px] font-mono bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-200" onchange={(v) => updateBossField(bIdx, "entityCode", v)} />
+                        </div>
+                        <div>
+                          <span class="text-[9px] text-zinc-500 uppercase block mb-0.5">Quest ID</span>
+                          <AutocompleteInput value={boss.questId || ""} suggestions={questIds} placeholder="quest id" className="w-full text-[10px] font-mono bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-200" onchange={(v) => updateBossField(bIdx, "questId", v)} />
+                        </div>
+                      </div>
+                      <div class="grid grid-cols-2 gap-2">
+                        <div>
+                          <span class="text-[9px] text-zinc-500 uppercase block mb-0.5">Respawn hours override</span>
+                          <input type="number" value={boss.respawnInGameHours ?? 0} step="0.5" onchange={(e) => updateBossField(bIdx, "respawnInGameHours", parseFloat((e.target as HTMLInputElement).value) || 0)} class="w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-200" placeholder="0 = shared" />
+                        </div>
+                        <div>
+                          <span class="text-[9px] text-zinc-500 uppercase block mb-0.5">Activation range override</span>
+                          <input type="number" value={boss.activationRange ?? 0} onchange={(e) => updateBossField(bIdx, "activationRange", parseFloat((e.target as HTMLInputElement).value) || 0)} class="w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-200" placeholder="0 = shared" />
+                        </div>
+                      </div>
+                    </div>
+                  {/each}
+                </div>
+              {/if}
+            </div>
+          {/if}
+        </div>
+
+        <!-- Difficulties -->
+        <div class="bg-zinc-900 border border-zinc-800 rounded-lg overflow-hidden">
+          <button onclick={() => toggleSection("difficulties")} class="w-full flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-zinc-300 hover:bg-zinc-800/50">
+            {#if expandedSections.has("difficulties")}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
+            {lang === "ru" ? "Сложности" : "Difficulties"}
+            <span class="text-[9px] text-zinc-600 ml-auto">{Object.keys(current.data.difficulties || {}).length}</span>
+          </button>
+          {#if expandedSections.has("difficulties")}
+            <div class="px-4 pb-4 space-y-3">
+              {#if !current.data.difficulties || Object.keys(current.data.difficulties).length === 0}
+                <button onclick={addDifficulty} class="text-xs text-cyan-400 hover:text-cyan-300 flex items-center gap-1">
+                  <Plus size={10} /> {lang === "ru" ? "Добавить сложность" : "Add difficulty"}
+                </button>
+              {:else}
+                {#each Object.entries(current.data.difficulties) as [diffId, diff] (diffId)}
+                  {@const d = diff as any}
+                  <div class="bg-zinc-950 border border-zinc-800 rounded-md p-3 space-y-2">
+                    <div class="flex items-center gap-2">
+                      <span class="text-xs font-mono text-zinc-300">{diffId}</span>
+                      <button onclick={() => removeDifficulty(diffId)} class="ml-auto text-red-400/50 hover:text-red-400"><Trash2 size={10} /></button>
+                    </div>
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+                      <div>
+                        <span class="text-[9px] text-zinc-500 uppercase block mb-0.5">Name key</span>
+                        <LangKeyInput value={d.nameKey || ""} {lang} {localizationData} placeholder="difficulty name key" className="w-full text-[10px] font-mono bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-200" onchange={(v) => { d.nameKey = v; markChanged(); }} oncreatekey={(k) => api.addLocalizationKey(modPath, k, "").then(() => loadAuxData())} />
+                      </div>
+                      <div>
+                        <span class="text-[9px] text-zinc-500 uppercase block mb-0.5">Symbol</span>
+                        <select value={d.symbol || ""} onchange={(e) => { d.symbol = (e.target as HTMLSelectElement).value; markChanged(); }} class="w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-200">
+                          {#each DIFFICULTY_SYMBOLS as sym}<option value={sym}>{sym || "—"}</option>{/each}
+                        </select>
+                      </div>
+                      <div>
+                        <span class="text-[9px] text-zinc-500 uppercase block mb-0.5">Time limit (min)</span>
+                        <input type="number" value={d.timeLimitMinutes ?? 0} step="0.5" onchange={(e) => { d.timeLimitMinutes = parseFloat((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-200" />
+                      </div>
+                      <div>
+                        <span class="text-[9px] text-zinc-500 uppercase block mb-0.5">Health mult</span>
+                        <input type="number" value={d.healthMult ?? 1} step="0.1" onchange={(e) => { d.healthMult = parseFloat((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-200" />
+                      </div>
+                      <div>
+                        <span class="text-[9px] text-zinc-500 uppercase block mb-0.5">Damage mult</span>
+                        <input type="number" value={d.damageMult ?? 1} step="0.1" onchange={(e) => { d.damageMult = parseFloat((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-200" />
+                      </div>
+                      <div>
+                        <span class="text-[9px] text-zinc-500 uppercase block mb-0.5">Damage tier bonus</span>
+                        <input type="number" value={d.damageTierBonus ?? 0} onchange={(e) => { d.damageTierBonus = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-200" />
+                      </div>
+                    </div>
+                    <!-- Waves -->
+                    <div class="pt-2 border-t border-zinc-800">
+                      <div class="flex items-center gap-2 mb-1">
+                        <span class="text-[9px] text-zinc-500 uppercase font-semibold">Waves ({d.waves?.length || 0})</span>
+                        <button onclick={() => addWave(diffId)} class="text-emerald-400 hover:text-emerald-300"><Plus size={9} /></button>
+                      </div>
+                      {#each d.waves || [] as wave, wIdx}
+                        <div class="bg-zinc-900 border border-zinc-800 rounded p-2 mb-1">
+                          <div class="flex items-center gap-2 mb-1">
+                            <span class="text-[9px] text-zinc-400">Wave {wIdx + 1}</span>
+                            <button onclick={() => removeWave(diffId, wIdx)} class="ml-auto text-red-400/50 hover:text-red-400"><X size={8} /></button>
+                          </div>
+                          <div class="space-y-1">
+                            {#each wave.mobs || [] as mob, mIdx}
+                              <div class="flex items-center gap-1">
+                                <AutocompleteInput value={mob.entityCode || ""} suggestions={entityCodes} placeholder="entity code" className="flex-1 text-[10px] font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-0.5 text-zinc-200" onchange={(v) => { mob.entityCode = v; markChanged(); }} />
+                                <input type="number" value={mob.count ?? 1} onchange={(e) => { mob.count = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-12 text-[10px] bg-zinc-950 border border-zinc-800 rounded px-1 py-0.5 text-zinc-200" />
+                                <button onclick={() => removeWaveMob(diffId, wIdx, mIdx)} class="text-zinc-600 hover:text-red-400"><X size={8} /></button>
+                              </div>
+                            {/each}
+                            <button onclick={() => addWaveMob(diffId, wIdx)} class="text-[9px] text-emerald-400 hover:text-emerald-300 flex items-center gap-1"><Plus size={8} /> mob</button>
+                          </div>
+                        </div>
+                      {/each}
+                    </div>
+                  </div>
+                {/each}
+                <button onclick={addDifficulty} class="text-xs text-cyan-400 hover:text-cyan-300 flex items-center gap-1">
+                  <Plus size={10} /> {lang === "ru" ? "Добавить сложность" : "Add difficulty"}
+                </button>
+              {/if}
+            </div>
+          {/if}
+        </div>
+
+        <!-- Quest Hooks -->
+        <div class="bg-zinc-900 border border-zinc-800 rounded-lg overflow-hidden">
+          <button onclick={() => toggleSection("hooks")} class="w-full flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-zinc-300 hover:bg-zinc-800/50">
+            {#if expandedSections.has("hooks")}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
+            {lang === "ru" ? "Квесты и награды" : "Quest Hooks & Rewards"}
+          </button>
+          {#if expandedSections.has("hooks")}
+            <div class="px-4 pb-4 space-y-3">
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">On complete quest</span>
+                  <AutocompleteInput value={current.data.questHooks?.onComplete || ""} suggestions={questIds} placeholder="quest-id" className="w-full text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" onchange={(v) => { if (!current.data.questHooks) current.data.questHooks = {}; current.data.questHooks.onComplete = v || undefined; markChanged(); }} />
+                </div>
+                <div>
+                  <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">On fail quest</span>
+                  <AutocompleteInput value={current.data.questHooks?.onFail || ""} suggestions={questIds} placeholder="quest-id" className="w-full text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" onchange={(v) => { if (!current.data.questHooks) current.data.questHooks = {}; current.data.questHooks.onFail = v || undefined; markChanged(); }} />
+                </div>
+              </div>
+              <!-- Failure conditions -->
+              <div class="pt-2 border-t border-zinc-800 flex gap-4">
+                <BoolToggle value={current.data.failureConditions?.allPlayersDead ?? true} onchange={(v) => { if (!current.data.failureConditions) current.data.failureConditions = {}; current.data.failureConditions.allPlayersDead = v; markChanged(); }} label="Fail on all dead" description="" />
+                <BoolToggle value={current.data.failureConditions?.timeLimit ?? true} onchange={(v) => { if (!current.data.failureConditions) current.data.failureConditions = {}; current.data.failureConditions.timeLimit = v; markChanged(); }} label="Fail on time" description="" />
+              </div>
+            </div>
+          {/if}
+        </div>
+
+        <!-- Raw JSON -->
+        <div class="bg-zinc-900 border border-zinc-800 rounded-lg overflow-hidden">
+          <button onclick={() => toggleSection("raw")} class="w-full flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-zinc-300 hover:bg-zinc-800/50">
+            {#if expandedSections.has("raw")}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
+            {lang === "ru" ? "Сырой JSON" : "Raw JSON"}
+          </button>
+          {#if expandedSections.has("raw")}
+            <div class="px-4 pb-4">
+              <textarea
+                class="w-full text-[10px] font-mono min-h-[200px] resize-y bg-zinc-950 border border-zinc-800 rounded px-3 py-2 text-zinc-300"
+                value={JSON.stringify(current.data, null, 2)}
+                onchange={(e) => {
+                  try {
+                    const parsed = JSON.parse((e.target as HTMLTextAreaElement).value);
+                    current.data = parsed;
+                    markChanged();
+                  } catch {}
+                }}
+              ></textarea>
+            </div>
+          {/if}
+        </div>
+      </div>
+    </div>
+  {/if}
+
+  {#if showNewDialog}
+    <div class="fixed inset-0 bg-black/60 flex items-center justify-center z-50" role="button" tabindex="-1" onclick={() => showNewDialog = false} onkeydown={(e) => { if (e.key === 'Escape') showNewDialog = false; }}>
+      <div class="bg-zinc-900 border border-zinc-700 rounded-lg p-5 w-96 space-y-3" role="dialog" tabindex="-1" onclick={(e) => e.stopPropagation()}>
+        <div class="text-sm font-semibold text-zinc-200">{lang === "ru" ? "Новый энкаунтер" : "New Encounter"}</div>
+        <div>
+          <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Encounter ID</span>
+          <input type="text" bind:value={newEncounterId} class="w-full text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" placeholder="albase:encounter:my-boss" onkeydown={(e) => { if (e.key === 'Enter') createNewEncounter(); }} />
+        </div>
+        <div>
+          <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">{lang === "ru" ? "Шаблон" : "Template"}</span>
+          <select bind:value={newTemplate} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
+            <option value="ambient">{lang === "ru" ? "Ambient (бродячий босс)" : "Ambient (roaming boss)"}</option>
+            <option value="wave">{lang === "ru" ? "Wave-based (волны)" : "Wave-based (fixed difficulties)"}</option>
+            <option value="blank">{lang === "ru" ? "Пустой" : "Blank"}</option>
+          </select>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button onclick={() => showNewDialog = false} class="text-xs text-zinc-400 hover:text-zinc-200 px-3 py-1.5">{lang === "ru" ? "Отмена" : "Cancel"}</button>
+          <button onclick={createNewEncounter} class="text-xs bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-300 px-3 py-1.5 rounded font-medium">{lang === "ru" ? "Создать" : "Create"}</button>
+        </div>
+      </div>
+    </div>
+  {/if}
+</div>

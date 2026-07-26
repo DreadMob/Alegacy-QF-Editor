@@ -1,7 +1,7 @@
 // Typed schema for boss ability stage/flat properties.
 // Derived from C# BossAbilityStage subclasses in the alegacy quest framework.
 
-export type FieldType = "number" | "text" | "boolean" | "select";
+export type FieldType = "number" | "text" | "boolean" | "select" | "color";
 
 export interface AbilityFieldDef {
   key: string;
@@ -289,6 +289,20 @@ export const COMMON_STAGE_FIELDS: AbilityFieldDef[] = [
   { key: "minTargetRange", type: "number", label: { ru: "Мин. дистанция", en: "Min Range" }, default: 0, min: 0, step: 1, group: "target" },
   { key: "maxTargetRange", type: "number", label: { ru: "Макс. дистанция", en: "Max Range" }, default: 30, min: 0, step: 1, group: "target" },
   { key: "minTier", type: "number", label: { ru: "Мин. тир", en: "Min Tier" }, default: 0, min: 0, step: 1, group: "trigger" },
+  { key: "soundVolume", type: "number", label: { ru: "Громкость звука", en: "Sound Volume" }, default: 0.35, min: 0, max: 1, step: 0.05, group: "sound" },
+  { key: "screenShake", type: "number", label: { ru: "Тряска экрана", en: "Screen Shake" }, default: 0, min: 0, step: 0.1, group: "visual" },
+  { key: "screenShakeRange", type: "number", label: { ru: "Радиус тряски", en: "Shake Range" }, default: 30, min: 0, step: 1, group: "visual" },
+  { key: "debuffNameKey", type: "text", label: { ru: "Ключ имени дебаффа", en: "Debuff Name Key" }, group: "hud" },
+  { key: "hudName", type: "text", label: { ru: "Имя HUD", en: "HUD Name" }, group: "hud" },
+  { key: "hideFromHud", type: "boolean", label: { ru: "Скрыть из HUD", en: "Hide from HUD" }, default: false, group: "hud" },
+  { key: "hudIcon", type: "text", label: { ru: "Иконка HUD", en: "HUD Icon" }, group: "hud" },
+  { key: "hudColor", type: "color", label: { ru: "Цвет HUD", en: "HUD Color" }, group: "hud" },
+  { key: "hudDurationSec", type: "number", label: { ru: "Длительность HUD (сек)", en: "HUD Duration (sec)" }, default: 3, min: 0, step: 0.5, group: "hud" },
+  { key: "particleEffect", type: "select", label: { ru: "Частицы", en: "Particles" }, options: ["", "themedExplosion", "themedShockwave", "themedAuraRing", "entityAura", "impact", "line", "spiral", "pillar", "falling", "embers", "shadowExplosion", "poisonExplosion", "fireExplosion"], default: "", group: "visual" },
+  { key: "particleTarget", type: "select", label: { ru: "Цель частиц", en: "Particle Target" }, options: ["self", "target"], default: "self", group: "visual" },
+  { key: "particleRadius", type: "number", label: { ru: "Радиус частиц", en: "Particle Radius" }, default: 1, min: 0, step: 0.5, group: "visual" },
+  { key: "particleCount", type: "number", label: { ru: "Кол-во частиц", en: "Particle Count" }, default: 12, min: 0, step: 1, group: "visual" },
+  { key: "particleIntensity", type: "number", label: { ru: "Интенсивность", en: "Particle Intensity" }, default: 1, min: 0, step: 0.1, group: "visual" },
 ];
 
 // Abilities that don't use stages (flat properties on the behavior object)
@@ -796,6 +810,48 @@ export const ABILITY_STAGE_FIELDS: Record<string, AbilityFieldDef[]> = {
     { key: "spawnNewBoss", type: "boolean", label: { ru: "Спавн нового босса", en: "Spawn New Boss" }, default: true, group: "respawn" },
     { key: "respawnEntityCode", type: "text", label: { ru: "Код сущности", en: "Entity Code" }, group: "respawn" },
   ],
+  bossniletorrent: [
+    { key: "waveRange", type: "number", label: { ru: "Дальность волны", en: "Wave Range" }, default: 15, step: 1, group: "wave" },
+    { key: "waveWidth", type: "number", label: { ru: "Ширина волны", en: "Wave Width" }, default: 4, step: 0.5, group: "wave" },
+    { key: "waveSpeed", type: "number", label: { ru: "Скорость волны", en: "Wave Speed" }, default: 8, step: 0.5, group: "wave" },
+    { key: "damage", type: "number", label: { ru: "Урон", en: "Damage" }, default: 10, step: 1, group: "damage" },
+    { key: "knockbackStrength", type: "number", label: { ru: "Сила отброса", en: "Knockback" }, default: 5, step: 0.5, group: "wave" },
+    { key: "puddleRadius", type: "number", label: { ru: "Радиус лужи", en: "Puddle Radius" }, default: 3, step: 0.5, group: "puddle" },
+    { key: "puddleDurationMs", type: "number", label: { ru: "Длительность лужи (мс)", en: "Puddle Duration (ms)" }, default: 5000, group: "puddle" },
+    { key: "puddleSlowFactor", type: "number", label: { ru: "Замедление лужи", en: "Puddle Slow" }, default: 0.5, min: 0, max: 1, step: 0.1, group: "puddle" },
+    { key: "puddleDotPerSecond", type: "number", label: { ru: "DoT лужи/сек", en: "Puddle DoT/sec" }, default: 3, step: 1, group: "puddle" },
+    { key: "windupMs", type: "number", label: { ru: "Подготовка (мс)", en: "Windup (ms)" }, default: 800, group: "timing" },
+    { key: "sound", type: "text", label: { ru: "Звук", en: "Sound" }, group: "sound" },
+    { key: "soundRange", type: "number", label: { ru: "Радиус звука", en: "Sound Range" }, default: 24, group: "sound" },
+  ],
+  bossandstormveil: [
+    { key: "radius", type: "number", label: { ru: "Радиус", en: "Radius" }, default: 10, step: 1, group: "veil" },
+    { key: "dotPerSecond", type: "number", label: { ru: "DoT/сек", en: "DoT/sec" }, default: 5, step: 1, group: "damage" },
+    { key: "slowFactor", type: "number", label: { ru: "Замедление", en: "Slow Factor" }, default: 0.5, min: 0, max: 1, step: 0.1, group: "veil" },
+    { key: "veilDurationMs", type: "number", label: { ru: "Длительность (мс)", en: "Duration (ms)" }, default: 6000, group: "timing" },
+    { key: "windupMs", type: "number", label: { ru: "Подготовка (мс)", en: "Windup (ms)" }, default: 500, group: "timing" },
+    { key: "vulnerabilityMs", type: "number", label: { ru: "Уязвимость (мс)", en: "Vulnerability (ms)" }, default: 2000, group: "timing" },
+    { key: "vulnerabilityDamageMult", type: "number", label: { ru: "Множ. урона уязвимости", en: "Vuln Dmg Mult" }, default: 2, step: 0.5, group: "damage" },
+    { key: "sound", type: "text", label: { ru: "Звук", en: "Sound" }, group: "sound" },
+    { key: "soundRange", type: "number", label: { ru: "Радиус звука", en: "Sound Range" }, default: 24, group: "sound" },
+  ],
+  bossformswaplist: [
+    { key: "entityCode", type: "text", label: { ru: "Код сущности", en: "Entity Code" }, group: "form" },
+    { key: "requireTarget", type: "boolean", label: { ru: "Нужна цель", en: "Require Target" }, default: false, group: "form" },
+    { key: "keepHealthFraction", type: "boolean", label: { ru: "Сохранить HP", en: "Keep HP" }, default: false, group: "form" },
+    { key: "sound", type: "text", label: { ru: "Звук", en: "Sound" }, group: "sound" },
+    { key: "soundRange", type: "number", label: { ru: "Радиус звука", en: "Sound Range" }, default: 24, group: "sound" },
+    { key: "soundStartMs", type: "number", label: { ru: "Задержка звука (мс)", en: "Sound Start (ms)" }, group: "sound" },
+  ],
+  explodeondeath: [
+    { key: "fuseMs", type: "number", label: { ru: "Фитиль (мс)", en: "Fuse (ms)" }, default: 1000, group: "timing" },
+    { key: "explosionRadius", type: "number", label: { ru: "Радиус взрыва", en: "Explosion Radius" }, default: 5, step: 0.5, group: "damage" },
+    { key: "explosionDamage", type: "number", label: { ru: "Урон взрыва", en: "Explosion Damage" }, default: 20, step: 1, group: "damage" },
+    { key: "damageTier", type: "number", label: { ru: "Тир урона", en: "Damage Tier" }, default: 1, group: "damage" },
+    { key: "damageType", type: "text", label: { ru: "Тип урона", en: "Damage Type" }, default: "PiercingAttack", group: "damage" },
+    { key: "explodeSound", type: "text", label: { ru: "Звук взрыва", en: "Explode Sound" }, default: "effect/smallexplosion", group: "sound" },
+    { key: "explodeSoundVolume", type: "number", label: { ru: "Громкость взрыва", en: "Explode Volume" }, default: 0.5, min: 0, max: 1, step: 0.05, group: "sound" },
+  ],
 };
 
 // Flat (non-staged) ability properties
@@ -845,8 +901,8 @@ export const ABILITY_FLAT_FIELDS: Record<string, AbilityFieldDef[]> = {
   ],
   bossnametag: [
     { key: "nameLangKey", type: "text", label: { ru: "Ключ имени", en: "Name Lang Key" }, group: "tag" },
-    { key: "color", type: "text", label: { ru: "Цвет", en: "Color" }, default: "#FFFFFF", group: "tag" },
-    { key: "backgroundColor", type: "text", label: { ru: "Фон", en: "Background" }, default: "#000000", group: "tag" },
+    { key: "color", type: "color", label: { ru: "Цвет", en: "Color" }, default: "#FFFFFF", group: "tag" },
+    { key: "backgroundColor", type: "color", label: { ru: "Фон", en: "Background" }, default: "#000000", group: "tag" },
     { key: "renderRange", type: "number", label: { ru: "Радиус отрисовки", en: "Render Range" }, default: 60, group: "tag" },
   ],
   bossdynamicscaling: [
@@ -889,6 +945,29 @@ export const ABILITY_FLAT_FIELDS: Record<string, AbilityFieldDef[]> = {
   ],
   bosshealthbaroverride: [
     { key: "overrideRange", type: "number", label: { ru: "Радиус полосы HP", en: "HP Bar Range" }, default: 60 },
+  ],
+  bossghostflight: [
+    { key: "hoverHeight", type: "number", label: { ru: "Высота парения", en: "Hover Height" }, default: 1.5, step: 0.5, group: "movement" },
+    { key: "invisDurationSec", type: "number", label: { ru: "Длительность невидимости (сек)", en: "Invis Duration (sec)" }, default: 3, step: 0.5, group: "invis" },
+    { key: "invisCooldownSec", type: "number", label: { ru: "Кулдаун невидимости (сек)", en: "Invis Cooldown (sec)" }, default: 12, step: 1, group: "invis" },
+    { key: "invisMoveSpeed", type: "number", label: { ru: "Скорость в невидимости", en: "Invis Move Speed" }, default: 0.08, step: 0.01, group: "invis" },
+    { key: "reappearBehindDistance", type: "number", label: { ru: "Дистанция появления за спиной", en: "Reappear Behind Dist" }, default: 3, step: 0.5, group: "invis" },
+    { key: "vanishSound", type: "text", label: { ru: "Звук исчезновения", en: "Vanish Sound" }, default: "game:sounds/effect/translocate-active", group: "sound" },
+    { key: "vanishSoundRange", type: "number", label: { ru: "Радиус звука исчезновения", en: "Vanish Sound Range" }, default: 56, group: "sound" },
+    { key: "reappearSound", type: "text", label: { ru: "Звук появления", en: "Reappear Sound" }, default: "game:sounds/effect/translocate-active", group: "sound" },
+    { key: "reappearSound2", type: "text", label: { ru: "Доп. звук появления", en: "Reappear Sound 2" }, default: "game:sounds/creature/drifter-hurt", group: "sound" },
+    { key: "reappearSoundRange", type: "number", label: { ru: "Радиус звука появления", en: "Reappear Sound Range" }, default: 56, group: "sound" },
+  ],
+  bosstelegraph: [
+    { key: "windupMs", type: "number", label: { ru: "Подготовка (мс)", en: "Windup (ms)" }, default: 1000, group: "timing" },
+    { key: "shape", type: "select", label: { ru: "Форма", en: "Shape" }, options: ["circle", "line", "cone"], default: "circle", group: "shape" },
+    { key: "radius", type: "number", label: { ru: "Радиус", en: "Radius" }, default: 5, step: 0.5, group: "shape" },
+    { key: "length", type: "number", label: { ru: "Длина (линия)", en: "Length (line)" }, default: 10, step: 1, group: "shape" },
+    { key: "width", type: "number", label: { ru: "Ширина (линия)", en: "Width (line)" }, default: 2, step: 0.5, group: "shape" },
+    { key: "angle", type: "number", label: { ru: "Угол (конус, °)", en: "Angle (cone, °)" }, default: 45, step: 5, group: "shape" },
+    { key: "sound", type: "text", label: { ru: "Звук", en: "Sound" }, default: "game:sounds/effect/translocate-active", group: "sound" },
+    { key: "soundRange", type: "number", label: { ru: "Радиус звука", en: "Sound Range" }, default: 48, group: "sound" },
+    { key: "debuffNameKey", type: "text", label: { ru: "Ключ имени дебаффа", en: "Debuff Name Key" }, group: "hud" },
   ],
 };
 

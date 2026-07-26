@@ -65,7 +65,6 @@ pub struct Analytics {
     pub item_count: usize,
     pub boss_count: usize,
     pub quest_count: usize,
-    pub boss_hunt_count: usize,
     pub boss_hp_values: Vec<f64>,
     pub quests_by_category: HashMap<String, usize>,
     pub items_by_folder: HashMap<String, usize>,

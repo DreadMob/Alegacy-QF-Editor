@@ -5,6 +5,7 @@
   import { onEditorSave } from "../lib/useSaveShortcut";
   import { open } from "@tauri-apps/plugin-dialog";
   import BoolToggle from "./BoolToggle.svelte";
+  import AutocompleteInput from "./AutocompleteInput.svelte";
 
   interface Props { lang: Lang; }
   let { lang }: Props = $props();
@@ -12,6 +13,7 @@
   let frameworkPath = $state<string>(localStorage.getItem("alegacy-framework-path") || "");
   let configPath = $state("");
   let configData = $state<any>(null);
+  let entityCodes = $state<string[]>([]);
   let loading = $state(false);
   let error = $state("");
   let unsaved = $state(false);
@@ -44,6 +46,10 @@
       } else {
         error = lang === "ru" ? "alegacy-vsquest-config.json не найден в папке фреймворка" : "alegacy-vsquest-config.json not found in framework folder";
       }
+      try {
+        const bosses = await api.loadBosses(frameworkPath);
+        entityCodes = bosses.map((b: any) => b.data?.entityCode || b.data?.code).filter((c: string) => c);
+      } catch { entityCodes = []; }
     } catch (e: any) { error = e?.message || e; }
     loading = false;
   }
@@ -185,7 +191,7 @@
           <div class="grid grid-cols-3 gap-3">
             <div class="flex flex-col gap-0.5">
               <span class="text-[10px] text-zinc-500 uppercase font-semibold">Entity Code</span>
-              <input type="text" value={chaos.BotEntityCode ?? "game:drifter"} onchange={(e) => updateField("BotEntityCode", (e.target as HTMLInputElement).value)} class="text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5" />
+              <AutocompleteInput value={chaos.BotEntityCode ?? "game:drifter"} suggestions={entityCodes} placeholder="game:drifter" className="text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5" onchange={(v) => updateField("BotEntityCode", v)} />
             </div>
             <div class="flex flex-col gap-0.5">
               <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Количество" : "Count"}</span>

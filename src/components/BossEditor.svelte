@@ -10,6 +10,8 @@
   import BoolToggle from "./BoolToggle.svelte";
   import InfoTooltip from "./InfoTooltip.svelte";
   import LangKeyInput from "./LangKeyInput.svelte";
+  import DebuffHudPreview from "./DebuffHudPreview.svelte";
+  import BossNameTagPreview from "./BossNameTagPreview.svelte";
   import { loadShapes, groupShapesByCategory, getVsGamePath, type ShapeEntry, type ShapeGroup } from "../lib/shapeStore";
 
   interface Props {
@@ -229,7 +231,7 @@
     const ability = abilities[abilityIdx];
     if (!ability?.stages?.[stageIdx]) return;
     if (!(field.key in ability.stages[stageIdx])) {
-      ability.stages[stageIdx][field.key] = field.default !== undefined ? field.default : (field.type === "number" ? 0 : field.type === "boolean" ? false : "");
+      ability.stages[stageIdx][field.key] = field.default !== undefined ? field.default : (field.type === "number" ? 0 : field.type === "boolean" ? false : field.type === "color" ? "#000000" : "");
       unsavedChanges.add(currentBoss.path);
       unsavedChanges = new Set(unsavedChanges);
       bosses = [...bosses];
@@ -270,7 +272,7 @@
     const ability = abilities[abilityIdx];
     if (!ability) return;
     if (!(field.key in ability)) {
-      ability[field.key] = field.default !== undefined ? field.default : (field.type === "number" ? 0 : field.type === "boolean" ? false : "");
+      ability[field.key] = field.default !== undefined ? field.default : (field.type === "number" ? 0 : field.type === "boolean" ? false : field.type === "color" ? "#000000" : "");
       unsavedChanges.add(currentBoss.path);
       unsavedChanges = new Set(unsavedChanges);
       bosses = [...bosses];
@@ -1018,15 +1020,37 @@
                                   {:else if fieldDef?.type === "boolean"}
                                     <BoolToggle value={stage[key]} onchange={(v: boolean) => updateStageValue(abilityIdx, stageIdx, key, v)} />
                                   {:else if fieldDef?.type === "select"}
-                                    <select
-                                      class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200"
-                                      value={stage[key]}
-                                      onchange={(e) => updateStageValue(abilityIdx, stageIdx, key, (e.target as HTMLSelectElement).value)}
-                                    >
-                                      {#each fieldDef.options ?? [] as opt}
-                                        <option value={opt}>{opt}</option>
-                                      {/each}
-                                    </select>
+                                    <div class="flex items-center gap-1">
+                                      <select
+                                        class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200 {key === 'particleEffect' ? 'flex-1' : 'w-full'}"
+                                        value={stage[key]}
+                                        onchange={(e) => updateStageValue(abilityIdx, stageIdx, key, (e.target as HTMLSelectElement).value)}
+                                      >
+                                        {#each fieldDef.options ?? [] as opt}
+                                          <option value={opt}>{opt}</option>
+                                        {/each}
+                                      </select>
+                                      {#if key === "particleEffect" && stage[key]}
+                                        <span class="text-[9px] px-1.5 py-0.5 rounded font-mono whitespace-nowrap" style="background: rgba(168,85,247,0.15); color: rgb(192,132,252); border: 1px solid rgba(168,85,247,0.3);" title="Particle effect preview">
+                                          {stage[key]}
+                                        </span>
+                                      {/if}
+                                    </div>
+                                  {:else if fieldDef?.type === "color"}
+                                    <div class="flex items-center gap-1">
+                                      <input
+                                        type="color"
+                                        class="h-7 w-7 rounded border border-zinc-800 bg-zinc-950 cursor-pointer"
+                                        value={stage[key] || "#000000"}
+                                        oninput={(e) => updateStageValue(abilityIdx, stageIdx, key, (e.target as HTMLInputElement).value)}
+                                      />
+                                      <input
+                                        type="text"
+                                        class="text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200"
+                                        value={stage[key]}
+                                        onchange={(e) => updateStageValue(abilityIdx, stageIdx, key, (e.target as HTMLInputElement).value)}
+                                      />
+                                    </div>
                                   {:else if typeof stage[key] === "object"}
                                     <textarea
                                       class="text-[10px] font-mono min-h-[40px] resize-y bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200"
@@ -1049,6 +1073,19 @@
                                 </div>
                               {/each}
                             </div>
+                            <!-- Debuff HUD Preview -->
+                            {#if "hudColor" in stage || "hudIcon" in stage || "hudName" in stage || "debuffNameKey" in stage || "hideFromHud" in stage}
+                              <div class="mt-2 pt-2 border-t border-zinc-800 flex justify-center">
+                                <DebuffHudPreview
+                                  hudColor={stage.hudColor}
+                                  hudIcon={stage.hudIcon}
+                                  hudName={stage.hudName}
+                                  debuffNameKey={stage.debuffNameKey}
+                                  hudDurationSec={stage.hudDurationSec}
+                                  hideFromHud={stage.hideFromHud}
+                                />
+                              </div>
+                            {/if}
                             <!-- Add field to stage via dropdown picker -->
                             {#if stageFields.filter((f) => !(f.key in stage)).length > 0}
                               {@const availableStageFields = stageFields.filter((f) => !(f.key in stage))}
@@ -1135,6 +1172,21 @@
                                     <option value={opt}>{opt}</option>
                                   {/each}
                                 </select>
+                              {:else if fieldDef?.type === "color"}
+                                <div class="flex items-center gap-1">
+                                  <input
+                                    type="color"
+                                    class="h-7 w-7 rounded border border-zinc-800 bg-zinc-950 cursor-pointer"
+                                    value={value || "#000000"}
+                                    oninput={(e) => updateAbilityProperty(abilityIdx, key, (e.target as HTMLInputElement).value)}
+                                  />
+                                  <input
+                                    type="text"
+                                    class="text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200"
+                                    value={value}
+                                    onchange={(e) => updateAbilityProperty(abilityIdx, key, (e.target as HTMLInputElement).value)}
+                                  />
+                                </div>
                               {:else if typeof value === "object"}
                                 <textarea
                                   class="text-[10px] font-mono min-h-[40px] resize-y bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200"
@@ -1157,6 +1209,17 @@
                             </div>
                           {/each}
                         </div>
+                        <!-- Boss Name Tag Preview -->
+                        {#if ability.code === "bossnametag"}
+                          <div class="mt-2 pt-2 border-t border-zinc-800 flex justify-center">
+                            <BossNameTagPreview
+                              color={ability.color}
+                              backgroundColor={ability.backgroundColor}
+                              nameLangKey={ability.nameLangKey}
+                              renderRange={ability.renderRange}
+                            />
+                          </div>
+                        {/if}
                         <!-- Add field via dropdown picker -->
                         {#if flatFields.filter((f) => !(f.key in ability)).length > 0}
                           {@const availableFlatFields = flatFields.filter((f) => !(f.key in ability))}

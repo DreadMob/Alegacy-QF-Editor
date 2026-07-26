@@ -75,18 +75,6 @@ export interface BossEntity {
   [key: string]: any;
 }
 
-// Boss hunt config
-export interface BossHuntConfig {
-  bossKey: string;
-  questId: string;
-  relocateIntervalHours: number;
-  respawnInGameHours: number;
-  noRelocateAfterDamageMinutes: number;
-  rotationDays: number;
-  activationRange: number;
-  playerLockRange: number;
-}
-
 // Known attribute display names (bilingual) — only real attributes from configs
 export const ATTRIBUTE_NAMES: Record<string, Record<string, string>> = {
   maxhealthflat: { ru: "HP (плоское)", en: "HP (flat)" },
@@ -397,6 +385,9 @@ export const BOSS_ABILITIES: Record<string, Record<string, string>> = {
   bossnametag: { ru: "Имя босса (надпись)", en: "Boss name tag" },
   bosshuntcombatmarker: { ru: "Маркер боя охоты на босса", en: "Boss hunt combat marker" },
   bossdespair: { ru: "Отчаяние (аура)", en: "Despair (aura)" },
+  bossniletorrent: { ru: "Нильский поток (волна + лужа)", en: "Nile Torrent (wave + puddle)" },
+  bossandstormveil: { ru: "Песчаная завеса (аура + уязвимость)", en: "Sandstorm Veil (aura + vulnerability)" },
+  explodeondeath: { ru: "Взрыв при смерти", en: "Explode on death" },
 };
 
 export const BOSS_ABILITY_CODES = Object.keys(BOSS_ABILITIES);

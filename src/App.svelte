@@ -5,7 +5,6 @@
   import ItemEditor from "./components/ItemEditor.svelte";
   import BossEditor from "./components/BossEditor.svelte";
   import QuestEditor from "./components/QuestEditor.svelte";
-  import BossHuntEditor from "./components/BossHuntEditor.svelte";
   import RunesEditor from "./components/RunesEditor.svelte";
   import SeasonPassEditor from "./components/SeasonPassEditor.svelte";
   import NpcEditor from "./components/NpcEditor.svelte";
@@ -22,6 +21,8 @@
   import DisplayEditor from "./components/DisplayEditor.svelte";
   import SettingsEditor from "./components/SettingsEditor.svelte";
   import ChaosArenaEditor from "./components/ChaosArenaEditor.svelte";
+  import ModifiersEditor from "./components/ModifiersEditor.svelte";
+  import EncounterEditor from "./components/EncounterEditor.svelte";
   import CreatePackDialog from "./components/CreatePackDialog.svelte";
   import ConfirmDialog from "./components/ConfirmDialog.svelte";
   import CommandPalette from "./components/CommandPalette.svelte";
@@ -31,7 +32,7 @@
   import { getLang, setLang, t, type Lang } from "./lib/i18n";
   import { canUndo, canRedo, undo, redo, subscribe as subscribeHistory } from "./lib/history";
 
-  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "npcs" | "localization" | "configs" | "patchnotes" | "raids" | "raid-stages" | "raid-puzzles" | "raid-validate" | "achievements" | "shops" | "world-events" | "display" | "settings" | "chaos-arena" | "runes" | "seasonpass";
+  type View = "welcome" | "items" | "bosses" | "quests" | "npcs" | "localization" | "configs" | "patchnotes" | "raids" | "raid-stages" | "raid-puzzles" | "raid-validate" | "achievements" | "shops" | "world-events" | "display" | "settings" | "chaos-arena" | "runes" | "seasonpass" | "modifiers" | "encounters";
   type AppModule = "quest" | "raid";
 
   let currentView = $state<View>("welcome");
@@ -385,8 +386,6 @@
       <BossEditor {modPath} {lang} initialFilter={searchFilter} />
     {:else if currentView === "quests"}
       <QuestEditor {modPath} {lang} initialFilter={searchFilter} />
-    {:else if currentView === "bosshunt"}
-      <BossHuntEditor {modPath} {lang} />
     {:else if currentView === "runes"}
       <RunesEditor {modPath} {lang} />
     {:else if currentView === "seasonpass"}
@@ -419,6 +418,10 @@
       <WorldEventsEditor modPath={activeModPath} {lang} />
     {:else if currentView === "display"}
       <DisplayEditor modPath={activeModPath} {lang} />
+    {:else if currentView === "modifiers"}
+      <ModifiersEditor modPath={activeModPath} {lang} />
+    {:else if currentView === "encounters"}
+      <EncounterEditor modPath={activeModPath} {lang} />
     {/if}
   </div>
 </main>

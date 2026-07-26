@@ -32,11 +32,10 @@
     if (!modPath) return;
     loading = true;
     try {
-      const [items, bosses, quests, bossHunts, npcs, langFilesRaw] = await Promise.all([
+      const [items, bosses, quests, npcs, langFilesRaw] = await Promise.all([
         api.loadItems(modPath).catch(() => []),
         api.loadBosses(modPath).catch(() => []),
         api.loadQuests(modPath).catch(() => []),
-        api.loadBossHunts(modPath).catch(() => []),
         api.loadNpcs(modPath).catch(() => []),
         api.loadLocalization(modPath).catch(() => []),
       ]);
@@ -47,7 +46,7 @@
         items.map((i: any) => ({ item: i.item })),
         bosses.map((b: any) => ({ data: b.data })),
         quests.map((q: any) => ({ data: q.data, category: q.category })),
-        bossHunts.map((bh: any) => ({ data: bh.data })),
+        [],
         npcs.map((n: any) => ({ data: n.data, questGiver: n.quest_giver })),
         langFiles
       );
@@ -69,7 +68,6 @@
       item: { ru: "Предметы", en: "Items" },
       boss: { ru: "Боссы", en: "Bosses" },
       quest: { ru: "Квесты", en: "Quests" },
-      bosshunt: { ru: "Босс-хант", en: "Boss Hunt" },
       npc: { ru: "NPC", en: "NPC" },
       localization: { ru: "Локализация", en: "Localization" },
     };

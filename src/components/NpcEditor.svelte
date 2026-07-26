@@ -9,6 +9,7 @@
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import DialogueFlowchart from "./DialogueFlowchart.svelte";
   import BoolToggle from "./BoolToggle.svelte";
+  import AutocompleteInput from "./AutocompleteInput.svelte";
   import { loadShapes, groupShapesByCategory, type ShapeEntry, type ShapeGroup } from "../lib/shapeStore";
 
   interface Props { modPath: string; lang: Lang; }
@@ -158,6 +159,7 @@
   let reputationPath = $state("");
   let rankFiles = $state<{ path: string; data: any }[]>([]);
   let questIds = $state<string[]>([]);
+  let npcCodes = $state<string[]>([]);
   let questFilter = $state("");
   let currentNpcReputation = $derived.by(() => {
     if (!reputationConfig || !current) return null;
@@ -193,6 +195,7 @@
       npcs = npcResult.map(n => ({ path: n.path, data: n.data, questGiver: n.quest_giver }));
       dialogues = dlgResult;
       questIds = questResult.map((q: any) => q.data?.id).filter((id: string) => id);
+      npcCodes = npcResult.map((n: any) => n.data?.code).filter((c: string) => c);
       // Build localization lookup
       const langObj: Record<string, Record<string, string>> = {};
       for (const lf of langResult) {
@@ -566,7 +569,7 @@
                   <div class="flex flex-col gap-0.5">
                     <span class="text-[10px] text-zinc-500 uppercase font-semibold">Reputation NPC</span>
                     <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "ID NPC для репутации" : "NPC ID for reputation"}</span>
-                    <input type="text" value={current.questGiver.reputationnpc || ""} onchange={(e) => updateQgField("reputationnpc", (e.target as HTMLInputElement).value)} class="w-full text-sm font-mono mt-0.5" placeholder="none" />
+                    <AutocompleteInput value={current.questGiver.reputationnpc || ""} suggestions={npcCodes} placeholder="none" className="w-full text-sm font-mono mt-0.5" onchange={(v) => updateQgField("reputationnpc", v)} />
                   </div>
                   <div class="flex flex-col gap-0.5">
                     <span class="text-[10px] text-zinc-500 uppercase font-semibold">Max Available</span>
@@ -585,12 +588,12 @@
                 <div class="flex flex-col gap-0.5">
                   <span class="text-[10px] text-zinc-500 uppercase font-semibold">Always Quests</span>
                   <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Квесты, всегда доступные (через запятую)" : "Always-available quests (comma-separated)"}</span>
-                  <input type="text" value={(current.questGiver.alwaysquests || []).join(", ")} onchange={(e) => updateQuestList("alwaysquests", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono mt-0.5" />
+                  <AutocompleteInput value={(current.questGiver.alwaysquests || []).join(", ")} suggestions={questIds} placeholder="quest-id" className="w-full text-xs font-mono mt-0.5" onchange={(v) => updateQuestList("alwaysquests", v)} />
                 </div>
                 <div class="flex flex-col gap-0.5">
                   <span class="text-[10px] text-zinc-500 uppercase font-semibold">Priority Quests</span>
                   <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Приоритетные квесты (через запятую)" : "Priority quests (comma-separated)"}</span>
-                  <input type="text" value={(current.questGiver.priorityquests || []).join(", ")} onchange={(e) => updateQuestList("priorityquests", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono mt-0.5" />
+                  <AutocompleteInput value={(current.questGiver.priorityquests || []).join(", ")} suggestions={questIds} placeholder="quest-id" className="w-full text-xs font-mono mt-0.5" onchange={(v) => updateQuestList("priorityquests", v)} />
                 </div>
                 <div class="flex flex-col gap-0.5">
                   <span class="text-[10px] text-zinc-500 uppercase font-semibold">Rotation Pool</span>
@@ -620,7 +623,7 @@
                 <div class="flex flex-col gap-0.5">
                   <span class="text-[10px] text-zinc-500 uppercase font-semibold">Fixed Quests</span>
                   <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Фиксированные квесты (через запятую)" : "Fixed quests (comma-separated)"}</span>
-                  <input type="text" value={(current.questGiver.quests || []).join(", ")} onchange={(e) => updateQuestList("quests", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono mt-0.5" />
+                  <AutocompleteInput value={(current.questGiver.quests || []).join(", ")} suggestions={questIds} placeholder="quest-id" className="w-full text-xs font-mono mt-0.5" onchange={(v) => updateQuestList("quests", v)} />
                 </div>
                 <div class="flex gap-6 pt-2">
                   <BoolToggle value={current.questGiver.bosshuntactiveonly ?? false} onchange={(v) => updateQgField("bosshuntactiveonly", v ? "true" : "false")} label="Boss Hunt Only" description={lang === "ru" ? "Активен только во время охоты на босса" : "Active only during boss hunt"} />

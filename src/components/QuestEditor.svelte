@@ -56,6 +56,8 @@
   let newQuestTemplate = $state<QuestTemplateType>("blank");
   let createError = $state("");
   let localizationData = $state<Record<string, Record<string, string>>>({});
+  let entityCodes = $state<string[]>([]);
+  let itemCodes = $state<string[]>([]);
   let viewMode = $state<"list" | "graph">(localStorage.getItem("alegacy-quest-view") as any || "list");
 
   function setViewMode(mode: "list" | "graph") {
@@ -85,10 +87,14 @@
     if (!modPath) { error = t("quests.selectFolder", lang); return; }
     loading = true; error = "";
     try {
-      const [results, langResult] = await Promise.all([
+      const [results, langResult, bosses, items] = await Promise.all([
         loadQuestConfigs(modPath),
         api.loadLocalization(modPath),
+        api.loadBosses(modPath).catch(() => []),
+        api.loadItems(modPath).catch(() => []),
       ]);
+      entityCodes = [...new Set(bosses.map((b: any) => b.data?.entityCode).filter((c: any): c is string => typeof c === "string" && c.length > 0))].sort();
+      itemCodes = [...new Set(items.map((i: any) => i.item?.itemCode).filter((c: any): c is string => typeof c === "string" && c.length > 0))].sort();
       quests = results.map(r => ({ path: r.path, data: r.data as QuestConfig, category: r.category }));
       // Build localization lookup
       const langObj: Record<string, Record<string, string>> = {};
@@ -335,7 +341,11 @@
 {#snippet killGatherNode(obj: {validCodes: string[]; demand: number}, type: string, onRemove: () => void)}
   <div class="flex items-center gap-2 bg-zinc-950 border border-zinc-800 rounded-md p-2">
     <span class="text-sm">{type === "kill" ? "⚔️" : "📦"}</span>
-    <input type="text" value={obj.validCodes.join(", ")} onchange={(e) => { obj.validCodes = (e.target as HTMLInputElement).value.split(",").map(s => s.trim()); markChanged(); }} class="flex-1 text-xs font-mono" placeholder="code1, code2..." />
+    {#if type === "kill"}
+      <AutocompleteInput value={obj.validCodes.join(", ")} suggestions={entityCodes} placeholder="entity-code" className="flex-1 text-xs font-mono" onchange={(v) => { obj.validCodes = v.split(",").map(s => s.trim()).filter(s => s); markChanged(); }} />
+    {:else}
+      <ItemPicker value={obj.validCodes.join(", ")} {modPath} {lang} placeholder="item-code" className="flex-1 text-xs font-mono" onchange={(v) => { obj.validCodes = v.split(",").map(s => s.trim()).filter(s => s); markChanged(); }} />
+    {/if}
     <span class="text-[10px] text-zinc-500">×</span>
     <input type="number" value={obj.demand} onchange={(e) => { const n = parseInt((e.target as HTMLInputElement).value); if (!isNaN(n)) obj.demand = n; markChanged(); }} class="w-12 text-xs text-center" />
     <button onclick={onRemove} class="p-1 text-zinc-500 hover:text-red-400 rounded"><X size={11} /></button>

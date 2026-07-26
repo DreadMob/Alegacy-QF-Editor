@@ -1,4 +1,4 @@
-use super::loaders::{pub_load_items, pub_load_bosses, pub_load_quests, pub_load_boss_hunts};
+use super::loaders::{pub_load_items, pub_load_bosses, pub_load_quests};
 use super::types::SnapshotInfo;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -18,7 +18,6 @@ pub fn create_snapshot(mod_path: String, label: String) -> Result<SnapshotInfo, 
     let items = pub_load_items(&mod_path);
     let bosses = pub_load_bosses(&mod_path);
     let quests = pub_load_quests(&mod_path);
-    let boss_hunts = pub_load_boss_hunts(&mod_path);
 
     let items_data: Vec<Value> = items.iter().map(|i| serde_json::json!({ "path": i.path, "folder": i.folder, "item": i.item })).collect();
     fs::write(snap_dir.join("items.json"), serde_json::to_string_pretty(&items_data).unwrap_or_default()).map_err(|e| e.to_string())?;
@@ -28,9 +27,6 @@ pub fn create_snapshot(mod_path: String, label: String) -> Result<SnapshotInfo, 
 
     let quests_data: Vec<Value> = quests.iter().map(|q| serde_json::json!({ "path": q.path, "category": q.category, "data": q.data })).collect();
     fs::write(snap_dir.join("quests.json"), serde_json::to_string_pretty(&quests_data).unwrap_or_default()).map_err(|e| e.to_string())?;
-
-    let bh_data: Vec<Value> = boss_hunts.iter().map(|b| serde_json::json!({ "path": b.path, "data": b.data })).collect();
-    fs::write(snap_dir.join("bosshunts.json"), serde_json::to_string_pretty(&bh_data).unwrap_or_default()).map_err(|e| e.to_string())?;
 
     let meta = serde_json::json!({ "id": id, "label": label, "timestamp": timestamp, "item_count": items.len(), "boss_count": bosses.len(), "quest_count": quests.len() });
     fs::write(snap_dir.join("meta.json"), serde_json::to_string_pretty(&meta).unwrap_or_default()).map_err(|e| e.to_string())?;

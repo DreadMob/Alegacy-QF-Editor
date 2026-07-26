@@ -15,10 +15,8 @@ pub fn run() {
             load_items,
             load_bosses,
             load_quests,
-            load_boss_hunts,
             load_npcs,
             load_dialogues,
-            load_hollow_trials,
             load_reputation,
             load_quality,
             load_localization,
@@ -41,6 +39,7 @@ pub fn run() {
             load_core_config,
             load_runes,
             load_seasonpass,
+            load_encounters,
             // Analytics
             load_analytics,
             // File operations
@@ -65,7 +64,6 @@ pub fn run() {
             create_quest_file,
             create_boss_file,
             create_npc_files,
-            create_boss_hunt_file,
             create_runes_file,
             create_seasonpass_file,
             create_questland_file,

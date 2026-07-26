@@ -6,6 +6,7 @@
   import LangKeySelect from "./LangKeySelect.svelte";
   import ItemPicker from "./ItemPicker.svelte";
   import BoolToggle from "./BoolToggle.svelte";
+  import AutocompleteInput from "./AutocompleteInput.svelte";
 
   interface Props { modPath: string; lang: Lang; }
   let { modPath, lang }: Props = $props();
@@ -13,6 +14,8 @@
   let shopFiles = $state<{ path: string; data: any }[]>([]);
   let privateFiles = $state<{ path: string; data: any }[]>([]);
   let localizationData = $state<Record<string, Record<string, string>>>({});
+  let questIds = $state<string[]>([]);
+  let reputationKeys = $state<string[]>([]);
   let loading = $state(false);
   let error = $state("");
   let unsaved = $state(false);
@@ -56,7 +59,7 @@
     if (!modPath) return;
     loading = true; error = "";
     try {
-      const [s, p, loc, misc] = await Promise.all([api.loadShops(modPath), api.loadPrivateShops(modPath), api.loadLocalization(modPath), api.loadMiscConfigs(modPath).catch(() => null)]);
+      const [s, p, loc, misc, quests, npcs] = await Promise.all([api.loadShops(modPath), api.loadPrivateShops(modPath), api.loadLocalization(modPath), api.loadMiscConfigs(modPath).catch(() => null), api.loadQuests(modPath).catch(() => []), api.loadNpcs(modPath).catch(() => [])]);
       shopFiles = s.map((r: any) => ({ path: r.path, data: r.data }));
       privateFiles = p.map((r: any) => ({ path: r.path, data: r.data }));
       if (misc) {
@@ -74,6 +77,8 @@
         }
       }
       localizationData = locMap;
+      questIds = quests.map((q: any) => q.data?.id).filter((id: any): id is string => typeof id === "string" && id.length > 0).sort();
+      reputationKeys = npcs.map((n: any) => n.data?.code).filter((c: any): c is string => typeof c === "string" && c.length > 0).sort();
     } catch (e: any) { error = e?.message || e; }
     loading = false;
   }
@@ -274,15 +279,22 @@
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[10px] text-zinc-500 uppercase font-semibold">Currency</span>
-                        <input type="text" value={shop.currency} onchange={(e) => { shop.currency = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" />
+                        <select value={shop.currency || ""} onchange={(e) => { shop.currency = (e.target as HTMLSelectElement).value; markChanged(); }} class="w-full text-xs font-mono bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
+                          <option value="gold">gold</option>
+                          <option value="reputation">reputation</option>
+                          <option value="tokens">tokens</option>
+                          <option value="shards">shards</option>
+                          <option value="essence">essence</option>
+                          <option value="custom">custom</option>
+                        </select>
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[10px] text-zinc-500 uppercase font-semibold">Reputation Key</span>
-                        <input type="text" value={shop.reputationKey || ""} onchange={(e) => { shop.reputationKey = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" />
+                        <AutocompleteInput value={shop.reputationKey || ""} suggestions={reputationKeys} placeholder="npc-id" className="w-full text-xs font-mono" onchange={(v) => { shop.reputationKey = v; markChanged(); }} />
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[10px] text-zinc-500 uppercase font-semibold">Required Quest</span>
-                        <input type="text" value={shop.requiredQuestId || ""} onchange={(e) => { shop.requiredQuestId = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" />
+                        <AutocompleteInput value={shop.requiredQuestId || ""} suggestions={questIds} placeholder="quest-id" className="w-full text-xs font-mono" onchange={(v) => { shop.requiredQuestId = v; markChanged(); }} />
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[10px] text-zinc-500 uppercase font-semibold">Purchase Sound</span>
@@ -345,7 +357,14 @@
                                   </div>
                                   <div class="flex flex-col gap-0.5">
                                     <span class="text-[9px] text-zinc-500 uppercase font-semibold">Fixed Quality</span>
-                                    <input type="number" value={item.fixedQuality ?? ""} onchange={(e) => { const v = (e.target as HTMLInputElement).value; if (v) item.fixedQuality = parseInt(v); else delete item.fixedQuality; markChanged(); }} class="w-full text-xs" placeholder="—" />
+                                    <select value={item.fixedQuality ?? ""} onchange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) item.fixedQuality = parseInt(v); else delete item.fixedQuality; markChanged(); }} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-200">
+                                      <option value="">—</option>
+                                      <option value="1">tier 1</option>
+                                      <option value="2">tier 2</option>
+                                      <option value="3">tier 3</option>
+                                      <option value="4">tier 4</option>
+                                      <option value="5">tier 5</option>
+                                    </select>
                                   </div>
                                   <div class="flex flex-col gap-0.5">
                                     <span class="text-[9px] text-zinc-500 uppercase font-semibold">Stack Size</span>
@@ -353,7 +372,7 @@
                                   </div>
                                   <div class="flex flex-col gap-0.5">
                                     <span class="text-[9px] text-zinc-500 uppercase font-semibold">Display Name</span>
-                                    <input type="text" value={item.displayName || ""} onchange={(e) => { item.displayName = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs" placeholder="override name" />
+                                    <LangKeySelect value={item.displayName || ""} {lang} {localizationData} onchange={(v) => { item.displayName = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
                                   </div>
                                   <div class="flex flex-col gap-0.5">
                                     <span class="text-[9px] text-zinc-500 uppercase font-semibold">Case Open Sound</span>
@@ -371,7 +390,7 @@
                                   <div class="flex flex-wrap gap-1">
                                     {#each item.casePool as cp, cIdx}
                                       <div class="flex items-center gap-1 bg-zinc-950 border border-zinc-800 rounded px-2 py-0.5">
-                                        <input type="text" value={cp} onchange={(e) => { item.casePool[cIdx] = (e.target as HTMLInputElement).value; markChanged(); }} class="w-36 text-[10px] font-mono bg-transparent border-none p-0" />
+                                        <ItemPicker value={cp} {modPath} {lang} onchange={(v) => { item.casePool[cIdx] = v; markChanged(); }} className="w-36 text-[10px] font-mono bg-transparent border-none p-0" />
                                         <button onclick={() => removeCasePoolItem(sIdx, iIdx, cIdx)} class="text-zinc-600 hover:text-red-400"><X size={10} /></button>
                                       </div>
                                     {/each}
@@ -439,21 +458,21 @@
                               <button onclick={() => addProgressionTier(sIdx)} class="text-[10px] text-emerald-400 hover:text-emerald-300">+ tier</button>
                             </div>
                             <div class="space-y-1.5 mt-1">
-                              {#each Object.entries(shop.cases.progression) as [tier, pc]}
+                              {#each Object.entries(shop.cases.progression) as [tier, pc]} {@const pcd = pc as any}
                                 <div class="bg-zinc-950 border border-zinc-800 rounded p-2">
                                   <div class="flex items-center justify-between mb-1">
                                     <span class="text-[10px] text-zinc-400 font-semibold">Tier {tier}</span>
                                     <button onclick={() => removeProgressionTier(sIdx, tier)} class="text-zinc-600 hover:text-red-400"><X size={10} /></button>
                                   </div>
                                   <div class="grid grid-cols-3 gap-1.5">
-                                    <div class="flex flex-col gap-0.5"><span class="text-[8px] text-zinc-600 uppercase">Shim/Open</span><input type="number" step="0.1" value={pc.shimmeringPerOpen ?? 0} onchange={(e) => updateProgressionField(sIdx, tier, "shimmeringPerOpen", (e.target as HTMLInputElement).value)} class="w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-1" /></div>
-                                    <div class="flex flex-col gap-0.5"><span class="text-[8px] text-zinc-600 uppercase">Shim Cap</span><input type="number" step="0.1" value={pc.shimmeringCap ?? 0} onchange={(e) => updateProgressionField(sIdx, tier, "shimmeringCap", (e.target as HTMLInputElement).value)} class="w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-1" /></div>
+                                    <div class="flex flex-col gap-0.5"><span class="text-[8px] text-zinc-600 uppercase">Shim/Open</span><input type="number" step="0.1" value={pcd.shimmeringPerOpen ?? 0} onchange={(e) => updateProgressionField(sIdx, tier, "shimmeringPerOpen", (e.target as HTMLInputElement).value)} class="w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-1" /></div>
+                                    <div class="flex flex-col gap-0.5"><span class="text-[8px] text-zinc-600 uppercase">Shim Cap</span><input type="number" step="0.1" value={pcd.shimmeringCap ?? 0} onchange={(e) => updateProgressionField(sIdx, tier, "shimmeringCap", (e.target as HTMLInputElement).value)} class="w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-1" /></div>
                                     <div class="w-full"></div>
-                                    <div class="flex flex-col gap-0.5"><span class="text-[8px] text-zinc-600 uppercase">Rad/Open</span><input type="number" step="0.1" value={pc.radiantPerOpen ?? 0} onchange={(e) => updateProgressionField(sIdx, tier, "radiantPerOpen", (e.target as HTMLInputElement).value)} class="w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-1" /></div>
-                                    <div class="flex flex-col gap-0.5"><span class="text-[8px] text-zinc-600 uppercase">Rad Cap</span><input type="number" step="0.1" value={pc.radiantCap ?? 0} onchange={(e) => updateProgressionField(sIdx, tier, "radiantCap", (e.target as HTMLInputElement).value)} class="w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-1" /></div>
+                                    <div class="flex flex-col gap-0.5"><span class="text-[8px] text-zinc-600 uppercase">Rad/Open</span><input type="number" step="0.1" value={pcd.radiantPerOpen ?? 0} onchange={(e) => updateProgressionField(sIdx, tier, "radiantPerOpen", (e.target as HTMLInputElement).value)} class="w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-1" /></div>
+                                    <div class="flex flex-col gap-0.5"><span class="text-[8px] text-zinc-600 uppercase">Rad Cap</span><input type="number" step="0.1" value={pcd.radiantCap ?? 0} onchange={(e) => updateProgressionField(sIdx, tier, "radiantCap", (e.target as HTMLInputElement).value)} class="w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-1" /></div>
                                     <div class="w-full"></div>
-                                    <div class="flex flex-col gap-0.5"><span class="text-[8px] text-zinc-600 uppercase">Aby/Open</span><input type="number" step="0.1" value={pc.abyssalPerOpen ?? 0} onchange={(e) => updateProgressionField(sIdx, tier, "abyssalPerOpen", (e.target as HTMLInputElement).value)} class="w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-1" /></div>
-                                    <div class="flex flex-col gap-0.5"><span class="text-[8px] text-zinc-600 uppercase">Aby Cap</span><input type="number" step="0.1" value={pc.abyssalCap ?? 0} onchange={(e) => updateProgressionField(sIdx, tier, "abyssalCap", (e.target as HTMLInputElement).value)} class="w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-1" /></div>
+                                    <div class="flex flex-col gap-0.5"><span class="text-[8px] text-zinc-600 uppercase">Aby/Open</span><input type="number" step="0.1" value={pcd.abyssalPerOpen ?? 0} onchange={(e) => updateProgressionField(sIdx, tier, "abyssalPerOpen", (e.target as HTMLInputElement).value)} class="w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-1" /></div>
+                                    <div class="flex flex-col gap-0.5"><span class="text-[8px] text-zinc-600 uppercase">Aby Cap</span><input type="number" step="0.1" value={pcd.abyssalCap ?? 0} onchange={(e) => updateProgressionField(sIdx, tier, "abyssalCap", (e.target as HTMLInputElement).value)} class="w-full text-[10px] bg-zinc-900 border border-zinc-800 rounded px-1" /></div>
                                   </div>
                                 </div>
                               {/each}
@@ -509,6 +528,14 @@
                     <span class="text-[10px] text-zinc-500 uppercase font-semibold">Survey Bonus</span>
                     <input type="number" value={pf.data.surveyAllowanceBonus || 0} onchange={(e) => { pf.data.surveyAllowanceBonus = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" />
                   </div>
+                  <div class="flex flex-col gap-0.5">
+                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">Survey Notify Key</span>
+                    <LangKeySelect value={pf.data.surveyRewardNotifyKey || ""} {lang} {localizationData} onchange={(v) => { pf.data.surveyRewardNotifyKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
+                  </div>
+                  <div class="flex flex-col gap-0.5">
+                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">Discount Attribute</span>
+                    <input type="text" value={pf.data.discountAttribute || ""} onchange={(e) => { pf.data.discountAttribute = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" placeholder="albase:vip-discount" />
+                  </div>
                 </div>
                 {#if pf.data.customAllowance}
                   <div class="bg-zinc-900 border border-zinc-800 rounded-md p-3 space-y-2">
@@ -537,6 +564,22 @@
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[9px] text-zinc-500 uppercase font-semibold">Max Qty</span>
                         <input type="number" value={pf.data.customAllowance.maxQuantity || 100} onchange={(e) => { pf.data.customAllowance.maxQuantity = parseInt((e.target as HTMLInputElement).value) || 100; markChanged(); }} class="w-full text-xs" />
+                      </div>
+                      <div class="flex flex-col gap-0.5">
+                        <span class="text-[9px] text-zinc-500 uppercase font-semibold">Min Qty</span>
+                        <input type="number" value={pf.data.customAllowance.minQuantity || 1} onchange={(e) => { pf.data.customAllowance.minQuantity = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs" />
+                      </div>
+                      <div class="flex flex-col gap-0.5">
+                        <span class="text-[9px] text-zinc-500 uppercase font-semibold">Hint Lang Key</span>
+                        <LangKeySelect value={pf.data.customAllowance.hintLangKey || ""} {lang} {localizationData} onchange={(v) => { pf.data.customAllowance.hintLangKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
+                      </div>
+                      <div class="flex flex-col gap-0.5">
+                        <span class="text-[9px] text-zinc-500 uppercase font-semibold">Sound Asset</span>
+                        <input type="text" value={pf.data.customAllowance.soundAsset || ""} onchange={(e) => { pf.data.customAllowance.soundAsset = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" placeholder="game:sounds/effect/coin" />
+                      </div>
+                      <div class="flex flex-col gap-0.5">
+                        <span class="text-[9px] text-zinc-500 uppercase font-semibold">Notify Lang Key</span>
+                        <LangKeySelect value={pf.data.customAllowance.notifyLangKey || ""} {lang} {localizationData} onchange={(v) => { pf.data.customAllowance.notifyLangKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
                       </div>
                     </div>
                   </div>
@@ -569,9 +612,195 @@
                         <span class="text-[9px] text-zinc-500 uppercase font-semibold">Max Qty</span>
                         <input type="number" value={pf.data.customMaxAreas.maxQuantity || 50} onchange={(e) => { pf.data.customMaxAreas.maxQuantity = parseInt((e.target as HTMLInputElement).value) || 50; markChanged(); }} class="w-full text-xs" />
                       </div>
+                      <div class="flex flex-col gap-0.5">
+                        <span class="text-[9px] text-zinc-500 uppercase font-semibold">Min Qty</span>
+                        <input type="number" value={pf.data.customMaxAreas.minQuantity || 1} onchange={(e) => { pf.data.customMaxAreas.minQuantity = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs" />
+                      </div>
+                      <div class="flex flex-col gap-0.5">
+                        <span class="text-[9px] text-zinc-500 uppercase font-semibold">Hint Lang Key</span>
+                        <LangKeySelect value={pf.data.customMaxAreas.hintLangKey || ""} {lang} {localizationData} onchange={(v) => { pf.data.customMaxAreas.hintLangKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
+                      </div>
+                      <div class="flex flex-col gap-0.5">
+                        <span class="text-[9px] text-zinc-500 uppercase font-semibold">Sound Asset</span>
+                        <input type="text" value={pf.data.customMaxAreas.soundAsset || ""} onchange={(e) => { pf.data.customMaxAreas.soundAsset = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" placeholder="game:sounds/effect/coin" />
+                      </div>
+                      <div class="flex flex-col gap-0.5">
+                        <span class="text-[9px] text-zinc-500 uppercase font-semibold">Notify Lang Key</span>
+                        <LangKeySelect value={pf.data.customMaxAreas.notifyLangKey || ""} {lang} {localizationData} onchange={(v) => { pf.data.customMaxAreas.notifyLangKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
+                      </div>
                     </div>
                   </div>
                 {/if}
+                <!-- Categories -->
+                <div class="border border-zinc-800 rounded-md p-3 space-y-2">
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs font-semibold text-zinc-300">{lang === "ru" ? "Категории" : "Categories"}</span>
+                    <button onclick={() => { if (!pf.data.categories) pf.data.categories = []; pf.data.categories.push({ id: "cat-" + Date.now(), titleLangKey: "" }); markChanged(); privateFiles = [...privateFiles]; }} class="text-emerald-400 hover:text-emerald-300"><Plus size={12} /></button>
+                  </div>
+                  {#each pf.data.categories || [] as cat, cIdx}
+                    <div class="flex items-center gap-2 bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5">
+                      <input type="text" value={cat.id || ""} onchange={(e) => { cat.id = (e.target as HTMLInputElement).value; markChanged(); }} class="w-32 text-xs font-mono bg-zinc-900 border border-zinc-700 rounded px-2 py-1" placeholder="cat-id" />
+                      <LangKeySelect value={cat.titleLangKey || ""} {lang} {localizationData} onchange={(v) => { cat.titleLangKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
+                      <button onclick={() => { pf.data.categories.splice(cIdx, 1); markChanged(); privateFiles = [...privateFiles]; }} class="p-0.5 text-zinc-500 hover:text-red-400"><X size={12} /></button>
+                    </div>
+                  {/each}
+                </div>
+                <!-- Items -->
+                <div class="border border-zinc-800 rounded-md p-3 space-y-2">
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs font-semibold text-zinc-300">{lang === "ru" ? "Товары" : "Items"} ({(pf.data.items || []).length})</span>
+                    <button onclick={() => { if (!pf.data.items) pf.data.items = []; pf.data.items.push({ id: "item-" + Date.now(), titleLangKey: "", cost: 1, maxPurchases: 0, restockHours: 0, cooldownHours: 0, confirmBeforeBuy: false }); markChanged(); privateFiles = [...privateFiles]; }} class="text-emerald-400 hover:text-emerald-300"><Plus size={12} /></button>
+                  </div>
+                  {#each pf.data.items || [] as item, iIdx}
+                    <div class="bg-zinc-950 border border-zinc-800 rounded p-3 space-y-2">
+                      <div class="flex items-center gap-2">
+                        <input type="text" value={item.id || ""} onchange={(e) => { item.id = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs font-mono bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-blue-400" placeholder="item-id" />
+                        <input type="number" value={item.cost || 0} onchange={(e) => { item.cost = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-20 text-xs bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-amber-400" placeholder="cost" />
+                        <button onclick={() => { pf.data.items.splice(iIdx, 1); markChanged(); privateFiles = [...privateFiles]; }} class="p-0.5 text-zinc-500 hover:text-red-400"><X size={12} /></button>
+                      </div>
+                      <div class="grid grid-cols-2 lg:grid-cols-3 gap-2">
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Title Lang Key</span>
+                          <LangKeySelect value={item.titleLangKey || ""} {lang} {localizationData} onchange={(v) => { item.titleLangKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Subtitle Lang Key</span>
+                          <LangKeySelect value={item.subtitleLangKey || ""} {lang} {localizationData} onchange={(v) => { item.subtitleLangKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Category</span>
+                          <input type="text" value={item.category || ""} onchange={(e) => { item.category = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono bg-zinc-900 border border-zinc-700 rounded px-2 py-1" placeholder="cat-id" />
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Icon Item Code</span>
+                          <ItemPicker value={item.iconItemCode || ""} {modPath} {lang} onchange={(v) => { item.iconItemCode = v; markChanged(); }} className="w-full text-xs font-mono" />
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Icon Ucontents</span>
+                          <input type="text" value={item.iconUcontents || ""} onchange={(e) => { item.iconUcontents = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono bg-zinc-900 border border-zinc-700 rounded px-2 py-1" placeholder="ciderportion-rye" />
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Quantity (null=auto)</span>
+                          <input type="number" value={item.quantity ?? ""} onchange={(e) => { const v = (e.target as HTMLInputElement).value; item.quantity = v === "" ? null : parseInt(v); markChanged(); }} class="w-full text-xs bg-zinc-900 border border-zinc-700 rounded px-2 py-1" placeholder="auto" />
+                        </div>
+                      </div>
+                      <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Max Purchases</span>
+                          <input type="number" value={item.maxPurchases || 0} onchange={(e) => { item.maxPurchases = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" placeholder="0=unlimited" />
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Restock Hours</span>
+                          <input type="number" step="0.1" value={item.restockHours || 0} onchange={(e) => { item.restockHours = parseFloat((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" />
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Cooldown Hours</span>
+                          <input type="number" step="0.1" value={item.cooldownHours || 0} onchange={(e) => { item.cooldownHours = parseFloat((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" />
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Add Allowance</span>
+                          <input type="number" value={item.addAllowance || 0} onchange={(e) => { item.addAllowance = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" />
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Add Max Areas</span>
+                          <input type="number" value={item.addMaxAreas || 0} onchange={(e) => { item.addMaxAreas = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" />
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Required Quest</span>
+                          <AutocompleteInput value={item.requiredQuest || ""} suggestions={questIds} placeholder="quest id" className="w-full text-xs font-mono bg-zinc-900 border border-zinc-700 rounded px-2 py-1" onchange={(v) => { item.requiredQuest = v; markChanged(); }} />
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Sound Asset</span>
+                          <input type="text" value={item.soundAsset || ""} onchange={(e) => { item.soundAsset = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono bg-zinc-900 border border-zinc-700 rounded px-2 py-1" />
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Notify Lang Key</span>
+                          <LangKeySelect value={item.notifyLangKey || ""} {lang} {localizationData} onchange={(v) => { item.notifyLangKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
+                        </div>
+                      </div>
+                      <div class="grid grid-cols-2 gap-2">
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Tooltip Lang Key</span>
+                          <LangKeySelect value={item.tooltipLangKey || ""} {lang} {localizationData} onchange={(v) => { item.tooltipLangKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
+                        </div>
+                        <div class="flex items-end gap-3 pb-1">
+                          <BoolToggle value={item.confirmBeforeBuy || false} onchange={(v) => { item.confirmBeforeBuy = v; markChanged(); }} label="Confirm Before Buy" description="" />
+                        </div>
+                      </div>
+                      <!-- Required Reputation -->
+                      <div class="border-t border-zinc-800 pt-2">
+                        <div class="flex items-center gap-2 mb-1">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Required Reputation</span>
+                          <button onclick={() => { item.requiredReputation = item.requiredReputation || { id: "", scope: "npc", min: 0 }; markChanged(); privateFiles = [...privateFiles]; }} class="text-emerald-400 hover:text-emerald-300"><Plus size={10} /></button>
+                          {#if item.requiredReputation}
+                            <button onclick={() => { delete item.requiredReputation; markChanged(); privateFiles = [...privateFiles]; }} class="text-zinc-500 hover:text-red-400"><X size={10} /></button>
+                          {/if}
+                        </div>
+                        {#if item.requiredReputation}
+                          <div class="grid grid-cols-3 gap-2">
+                            <input type="text" value={item.requiredReputation.id || ""} onchange={(e) => { item.requiredReputation.id = (e.target as HTMLInputElement).value; markChanged(); }} class="text-xs font-mono bg-zinc-900 border border-zinc-700 rounded px-2 py-1" placeholder="rep id" />
+                            <select value={item.requiredReputation.scope || "npc"} onchange={(e) => { item.requiredReputation.scope = (e.target as HTMLSelectElement).value; markChanged(); }} class="text-xs bg-zinc-900 border border-zinc-700 rounded px-2 py-1">
+                              <option value="npc">npc</option>
+                              <option value="faction">faction</option>
+                            </select>
+                            <input type="number" value={item.requiredReputation.min || 0} onchange={(e) => { item.requiredReputation.min = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="text-xs bg-zinc-900 border border-zinc-700 rounded px-2 py-1" placeholder="min" />
+                          </div>
+                        {/if}
+                      </div>
+                      <!-- Required Item -->
+                      <div class="border-t border-zinc-800 pt-2">
+                        <div class="flex items-center gap-2 mb-1">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Required Item (not consumed)</span>
+                          <button onclick={() => { item.requiredItem = item.requiredItem || { code: "", amount: 1 }; markChanged(); privateFiles = [...privateFiles]; }} class="text-emerald-400 hover:text-emerald-300"><Plus size={10} /></button>
+                          {#if item.requiredItem}
+                            <button onclick={() => { delete item.requiredItem; markChanged(); privateFiles = [...privateFiles]; }} class="text-zinc-500 hover:text-red-400"><X size={10} /></button>
+                          {/if}
+                        </div>
+                        {#if item.requiredItem}
+                          <div class="flex items-center gap-2">
+                            <ItemPicker value={item.requiredItem.code || ""} {modPath} {lang} onchange={(v) => { item.requiredItem.code = v; markChanged(); }} className="flex-1 text-xs font-mono" />
+                            <input type="number" value={item.requiredItem.amount || 1} onchange={(e) => { item.requiredItem.amount = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-20 text-xs bg-zinc-900 border border-zinc-700 rounded px-2 py-1" />
+                          </div>
+                        {/if}
+                      </div>
+                      <!-- Discount Item -->
+                      <div class="border-t border-zinc-800 pt-2">
+                        <div class="flex items-center gap-2 mb-1">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Discount Item</span>
+                          <button onclick={() => { item.discountItem = item.discountItem || { code: "", amount: 1, discountedCost: 0, consume: true }; markChanged(); privateFiles = [...privateFiles]; }} class="text-emerald-400 hover:text-emerald-300"><Plus size={10} /></button>
+                          {#if item.discountItem}
+                            <button onclick={() => { delete item.discountItem; markChanged(); privateFiles = [...privateFiles]; }} class="text-zinc-500 hover:text-red-400"><X size={10} /></button>
+                          {/if}
+                        </div>
+                        {#if item.discountItem}
+                          <div class="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                            <ItemPicker value={item.discountItem.code || ""} {modPath} {lang} onchange={(v) => { item.discountItem.code = v; markChanged(); }} className="text-xs font-mono" />
+                            <input type="number" value={item.discountItem.amount || 1} onchange={(e) => { item.discountItem.amount = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="text-xs bg-zinc-900 border border-zinc-700 rounded px-2 py-1" placeholder="amount" />
+                            <input type="number" value={item.discountItem.discountedCost || 0} onchange={(e) => { item.discountItem.discountedCost = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="text-xs bg-zinc-900 border border-zinc-700 rounded px-2 py-1" placeholder="disc cost" />
+                            <div class="flex items-center gap-2">
+                              <BoolToggle value={item.discountItem.consume ?? true} onchange={(v) => { item.discountItem.consume = v; markChanged(); }} label="Consume" description="" />
+                              <BoolToggle value={item.discountItem.requireEmpty || false} onchange={(v) => { item.discountItem.requireEmpty = v; markChanged(); }} label="Req Empty" description="" />
+                            </div>
+                          </div>
+                        {/if}
+                      </div>
+                      <!-- Rewards -->
+                      <div class="border-t border-zinc-800 pt-2">
+                        <div class="flex items-center gap-2 mb-1">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Rewards (action format)</span>
+                          <button onclick={() => { if (!item.rewards) item.rewards = []; item.rewards.push({ action: "giveitem", args: ["game:item", "1"] }); markChanged(); privateFiles = [...privateFiles]; }} class="text-emerald-400 hover:text-emerald-300"><Plus size={10} /></button>
+                        </div>
+                        {#each item.rewards || [] as reward, rIdx}
+                          <div class="flex items-center gap-2 mb-1">
+                            <input type="text" value={reward.action || ""} onchange={(e) => { reward.action = (e.target as HTMLInputElement).value; markChanged(); }} class="w-32 text-[10px] font-mono bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-blue-400" placeholder="giveitem" />
+                            <input type="text" value={(reward.args || []).join(",") } onchange={(e) => { reward.args = (e.target as HTMLInputElement).value.split(",").map((s: string) => s.trim()); markChanged(); }} class="flex-1 text-[10px] font-mono bg-zinc-900 border border-zinc-700 rounded px-2 py-1" placeholder="arg1,arg2" />
+                            <button onclick={() => { item.rewards.splice(rIdx, 1); markChanged(); privateFiles = [...privateFiles]; }} class="p-0.5 text-zinc-500 hover:text-red-400"><X size={10} /></button>
+                          </div>
+                        {/each}
+                      </div>
+                    </div>
+                  {/each}
+                </div>
               </div>
             {/each}
           {/if}
@@ -621,6 +850,14 @@
           <h3 class="text-base font-semibold text-zinc-100 flex items-center gap-2"><Ticket size={18} class="text-purple-400" />Promo Codes ({promoConfig.codes.length})</h3>
           <button onclick={addPromoCode} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> Add</button>
         </div>
+        {#if promoConfig.settings}
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4 bg-zinc-900/50 border border-zinc-800 rounded-lg p-3">
+            <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Max Attempts/Min</span><input type="number" value={promoConfig.settings.maxAttemptsPerMinute || 5} onchange={(e) => { promoConfig.settings.maxAttemptsPerMinute = parseInt((e.target as HTMLInputElement).value) || 5; markChanged(); }} class="w-full text-xs" /></div>
+            <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Lockout Minutes</span><input type="number" value={promoConfig.settings.lockoutMinutes || 10} onchange={(e) => { promoConfig.settings.lockoutMinutes = parseInt((e.target as HTMLInputElement).value) || 10; markChanged(); }} class="w-full text-xs" /></div>
+            <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Lockout Threshold</span><input type="number" value={promoConfig.settings.lockoutThreshold || 15} onchange={(e) => { promoConfig.settings.lockoutThreshold = parseInt((e.target as HTMLInputElement).value) || 15; markChanged(); }} class="w-full text-xs" /></div>
+            <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Case Insensitive</span><select value={promoConfig.settings.caseInsensitive ? "true" : "false"} onchange={(e) => { promoConfig.settings.caseInsensitive = (e.target as HTMLSelectElement).value === "true"; markChanged(); }} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">Yes</option><option value="false">No</option></select></div>
+          </div>
+        {/if}
         <div class="flex gap-4">
           <div class="w-56 space-y-1 shrink-0">
             {#each promoConfig.codes as code, idx}
@@ -642,6 +879,27 @@
                 <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Type</span><select value={code.type} onchange={(e) => { code.type = (e.target as HTMLSelectElement).value; markChanged(); }} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="personal">personal</option><option value="single">single</option><option value="multi">multi</option><option value="unlimited">unlimited</option></select></div>
                 <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Message</span><input type="text" value={code.message || ""} onchange={(e) => { code.message = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs" placeholder="Message shown to player" /></div>
                 <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Enabled</span><select value={code.enabled ? "true" : "false"} onchange={(e) => { code.enabled = (e.target as HTMLSelectElement).value === "true"; markChanged(); promoConfig = {...promoConfig}; }} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">Yes</option><option value="false">No</option></select></div>
+                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Max Uses (multi type)</span><input type="number" value={code.maxUses || 0} onchange={(e) => { code.maxUses = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" placeholder="0=unlimited" /></div>
+              </div>
+              <!-- Conditions -->
+              <div class="border border-zinc-800 rounded-md p-3 space-y-2">
+                <span class="text-xs font-semibold text-zinc-300">{lang === "ru" ? "Условия" : "Conditions"}</span>
+                <div class="grid grid-cols-2 gap-2">
+                  <div><span class="text-[9px] text-zinc-500 uppercase block mb-0.5">Valid From (UTC)</span><input type="text" value={code.conditions?.validFrom || ""} onchange={(e) => { if (!code.conditions) code.conditions = {}; code.conditions.validFrom = (e.target as HTMLInputElement).value || undefined; markChanged(); }} class="w-full text-xs font-mono" placeholder="2025-01-01T00:00:00Z" /></div>
+                  <div><span class="text-[9px] text-zinc-500 uppercase block mb-0.5">Valid Until (UTC)</span><input type="text" value={code.conditions?.validUntil || ""} onchange={(e) => { if (!code.conditions) code.conditions = {}; code.conditions.validUntil = (e.target as HTMLInputElement).value || undefined; markChanged(); }} class="w-full text-xs font-mono" placeholder="2025-12-31T23:59:59Z" /></div>
+                </div>
+                <div>
+                  <div class="flex items-center gap-2 mb-1">
+                    <span class="text-[9px] text-zinc-500 uppercase font-semibold">Required Quests</span>
+                    <button onclick={() => { if (!code.conditions) code.conditions = {}; if (!code.conditions.requiredQuests) code.conditions.requiredQuests = []; code.conditions.requiredQuests.push(""); markChanged(); promoConfig = {...promoConfig}; }} class="text-emerald-400 hover:text-emerald-300"><Plus size={10} /></button>
+                  </div>
+                  {#each code.conditions?.requiredQuests || [] as rq, rqIdx}
+                    <div class="flex items-center gap-2 mb-1">
+                      <AutocompleteInput value={rq} suggestions={questIds} placeholder="quest-id" className="flex-1 text-xs font-mono bg-zinc-900 border border-zinc-700 rounded px-2 py-1" onchange={(v) => { code.conditions.requiredQuests[rqIdx] = v; markChanged(); }} />
+                      <button onclick={() => { code.conditions.requiredQuests.splice(rqIdx, 1); markChanged(); promoConfig = {...promoConfig}; }} class="p-0.5 text-zinc-500 hover:text-red-400"><X size={10} /></button>
+                    </div>
+                  {/each}
+                </div>
               </div>
               <div>
                 <div class="flex items-center justify-between mb-2">
@@ -658,11 +916,14 @@
                         <option value="reputation">Reputation</option>
                       </select>
                       {#if reward.type === "actionItem"}
-                        <input type="text" value={reward.itemId || ""} onchange={(e) => { reward.itemId = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs font-mono" placeholder="action item id" />
+                        <ItemPicker value={reward.itemId || ""} {modPath} {lang} onchange={(v) => { reward.itemId = v; markChanged(); }} className="flex-1 text-xs font-mono" placeholder="action item id" />
                         <input type="number" value={reward.amount || 1} onchange={(e) => { reward.amount = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-14 text-xs text-center" />
+                        <select value={reward.applyQuality ? "true" : "false"} onchange={(e) => { reward.applyQuality = (e.target as HTMLSelectElement).value === "true"; markChanged(); }} class="text-[10px] bg-zinc-800 border border-zinc-700 rounded px-1 py-0.5 text-zinc-300"><option value="false">no q-roll</option><option value="true">q-roll</option></select>
+                        <select value={reward.forceQuality || ""} onchange={(e) => { reward.forceQuality = (e.target as HTMLSelectElement).value || undefined; markChanged(); }} class="w-20 text-[10px] bg-zinc-800 border border-zinc-700 rounded px-1 py-0.5 text-zinc-300"><option value="">auto</option><option value="1">tier 1</option><option value="2">tier 2</option><option value="3">tier 3</option><option value="4">tier 4</option><option value="5">tier 5</option></select>
                       {:else if reward.type === "quest"}
-                        <input type="text" value={reward.questId || ""} onchange={(e) => { reward.questId = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs font-mono" placeholder="quest id" />
+                        <AutocompleteInput value={reward.questId || ""} suggestions={questIds} placeholder="quest id" className="flex-1 text-xs font-mono" onchange={(v) => { reward.questId = v; markChanged(); }} />
                       {:else if reward.type === "reputation"}
+                        <select value={reward.reputationType || "npc"} onchange={(e) => { reward.reputationType = (e.target as HTMLSelectElement).value; markChanged(); }} class="text-[10px] bg-zinc-800 border border-zinc-700 rounded px-1 py-0.5 text-zinc-300"><option value="npc">npc</option><option value="faction">faction</option></select>
                         <input type="text" value={reward.reputationId || ""} onchange={(e) => { reward.reputationId = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs font-mono" placeholder="reputation id" />
                         <input type="number" value={reward.reputationAmount || 0} onchange={(e) => { reward.reputationAmount = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-14 text-xs text-center" />
                       {:else}

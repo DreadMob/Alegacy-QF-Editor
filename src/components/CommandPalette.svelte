@@ -3,7 +3,7 @@
   import { api } from "../lib/fileService";
   import { type Lang } from "../lib/i18n";
 
-  type View = "welcome" | "items" | "bosses" | "quests" | "bosshunt" | "npcs" | "localization" | "configs" | "patchnotes" | "achievements" | "shops" | "world-events" | "display" | "settings" | "chaos-arena";
+  type View = "welcome" | "items" | "bosses" | "quests" | "npcs" | "localization" | "configs" | "patchnotes" | "achievements" | "shops" | "world-events" | "display" | "settings" | "chaos-arena";
 
   interface Props {
     open: boolean;
@@ -18,7 +18,7 @@
   interface SearchResult {
     id: string;
     label: string;
-    type: "item" | "boss" | "quest" | "bosshunt" | "npc" | "trial" | "localization";
+    type: "item" | "boss" | "quest" | "npc" | "localization";
     category?: string;
     view: View;
   }
@@ -46,11 +46,10 @@
     const entities: SearchResult[] = [];
 
     try {
-      const [items, bosses, quests, bossHunts, npcs] = await Promise.all([
+      const [items, bosses, quests, npcs] = await Promise.all([
         api.loadItems(modPath).catch(() => []),
         api.loadBosses(modPath).catch(() => []),
         api.loadQuests(modPath).catch(() => []),
-        api.loadBossHunts(modPath).catch(() => []),
         api.loadNpcs(modPath).catch(() => []),
       ]);
 
@@ -65,10 +64,6 @@
       for (const q of quests) {
         const id = q.data?.id || "";
         entities.push({ id, label: id, type: "quest", category: q.category, view: "quests" });
-      }
-      for (const bh of bossHunts) {
-        const key = bh.data?.bossKey || "";
-        entities.push({ id: key, label: key, type: "bosshunt", view: "bosshunt" });
       }
       for (const n of npcs) {
         const code = n.code || "";
@@ -89,9 +84,7 @@
       case "item": return Sword;
       case "boss": return Skull;
       case "quest": return ScrollText;
-      case "bosshunt": return Target;
       case "npc": return Users;
-      case "trial": return Flame;
       default: return Search;
     }
   }
@@ -101,9 +94,7 @@
       item: { ru: "Предмет", en: "Item" },
       boss: { ru: "Босс", en: "Boss" },
       quest: { ru: "Квест", en: "Quest" },
-      bosshunt: { ru: "Босс-хант", en: "Boss Hunt" },
       npc: { ru: "NPC", en: "NPC" },
-      trial: { ru: "Испытание", en: "Trial" },
     };
     return labels[type]?.[lang] || type;
   }
