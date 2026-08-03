@@ -7,6 +7,7 @@
   import LangKeyInput from "./LangKeyInput.svelte";
   import AutocompleteInput from "./AutocompleteInput.svelte";
   import EncounterHudPreview from "./EncounterHudPreview.svelte";
+  import HudEditor from "./HudEditor.svelte";
 
   const MODE_SYMBOLS = ["", "gate", "scarab", "skull", "crown", "sword", "shield", "flame", "ice", "shadow", "lightning", "venom"];
   const ACHIEVEMENT_EVENT_TYPES = ["", "BossKill", "TrialKill", "EncounterComplete", "ChallengeComplete", "WaveCleared"];
@@ -528,6 +529,37 @@
                 <button onclick={addDifficulty} class="text-xs text-cyan-400 hover:text-cyan-300 flex items-center gap-1">
                   <Plus size={10} /> {lang === "ru" ? "Добавить сложность" : "Add difficulty"}
                 </button>
+              {/if}
+            </div>
+          {/if}
+        </div>
+
+        <!-- HUD Layout Editor -->
+        <div class="bg-zinc-900 border border-zinc-800 rounded-lg overflow-hidden">
+          <button onclick={() => toggleSection("hud-editor")} class="w-full flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-zinc-300 hover:bg-zinc-800/50">
+            {#if expandedSections.has("hud-editor")}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
+            {lang === "ru" ? "Редактор HUD" : "HUD Layout Editor"}
+            {#if current.data.hud}
+              <span class="text-[9px] text-emerald-400 ml-auto">{current.data.hud.elements?.length || 0} {lang === "ru" ? "эл." : "els"}</span>
+            {:else}
+              <span class="text-[9px] text-zinc-600 ml-auto">disabled</span>
+            {/if}
+          </button>
+          {#if expandedSections.has("hud-editor")}
+            <div class="px-4 pb-4 space-y-3">
+              {#if !current.data.hud}
+                <button onclick={() => { current.data.hud = { enabled: true, elements: [] }; markChanged(); }} class="text-xs text-cyan-400 hover:text-cyan-300 flex items-center gap-1">
+                  <Plus size={10} /> {lang === "ru" ? "Добавить HUD конфиг" : "Add HUD config"}
+                </button>
+              {:else}
+                <HudEditor
+                  hud={current.data.hud}
+                  encounterId={current.data.encounterId || ""}
+                  locPrefix={current.data.localizationPrefix || ""}
+                  {localizationData}
+                  {lang}
+                  onChanged={markChanged}
+                />
               {/if}
             </div>
           {/if}
