@@ -1,6 +1,7 @@
 <script lang="ts">
   import { RefreshCw, Save, Plus, X, AlertCircle, Trash2, Trophy, ChevronDown, ChevronRight } from "@lucide/svelte";
   import { saveJsonFile, api } from "../lib/fileService";
+  import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
   import { t, type Lang } from "../lib/i18n";
   import { onEditorSave } from "../lib/useSaveShortcut";
   import BoolToggle from "./BoolToggle.svelte";
@@ -88,11 +89,15 @@
         }
       }
       localizationData = locMap;
+      seedSnapshot(scopeKey(), snapshot());
     } catch (e: any) { error = e?.message || e; }
     loading = false;
   }
 
-  function markChanged() { unsaved = true; }
+  const scopeKey = () => `${modPath}::achievements`;
+  const snapshot = () => ({ files, titleFiles });
+  function markChanged() { unsaved = true; recordChange(scopeKey(), "config", "achievements", snapshot()); }
+  function applySnapshot(d: any) { files = d.files; titleFiles = d.titleFiles; unsaved = true; }
 
   function stripHtml(s: string): string {
     return s.replace(/<[^>]*>/g, "").trim();
@@ -101,7 +106,7 @@
   function resolveLangKey(key: string): string {
     if (!key) return "";
     const bareKey = key.includes(":") ? key.substring(key.indexOf(":") + 1) : key;
-    const locale = lang === "ru" ? "ru" : "en";
+    const locale = lang;
     const locMap = localizationData[locale];
     if (locMap) {
       if (locMap[key]) return stripHtml(locMap[key]);
@@ -127,7 +132,8 @@
     try {
       for (const f of files) await saveJsonFile(f.path, f.data, false);
       for (const tf of titleFiles) await saveJsonFile(tf.path, tf.data, false);
-      unsaved = false; saveStatus = lang === "ru" ? "Сохранено" : "Saved";
+      markSaved(scopeKey(), snapshot());
+      unsaved = false; saveStatus = t("common.saved", lang);
       setTimeout(() => saveStatus = "", 3000);
     } catch (e: any) { saveStatus = `Error: ${e?.message || e}`; }
   }
@@ -175,49 +181,49 @@
     expandedCol = new Set(expandedCol);
   }
 
-  const triggerEvents = [
-    { value: "quest", label: "quest — " + (lang === "ru" ? "Завершение квеста" : "Quest completion") },
-    { value: "bosskill", label: "bosskill — " + (lang === "ru" ? "Убийство босса" : "Boss kill") },
-    { value: "bosskillgroup", label: "bosskillgroup — " + (lang === "ru" ? "Групповое убийство босса" : "Boss kill (group)") },
-    { value: "trialkill", label: "trialkill — " + (lang === "ru" ? "Убийство босса испытания" : "Trial boss kill") },
-    { value: "kill", label: "kill — " + (lang === "ru" ? "Убийство моба" : "Mob kill") },
-    { value: "collect", label: "collect — " + (lang === "ru" ? "Сбор предметов" : "Collect items") },
-    { value: "craft", label: "craft — " + (lang === "ru" ? "Крафт" : "Craft") },
-    { value: "explore", label: "explore — " + (lang === "ru" ? "Исследование" : "Explore") },
-    { value: "blockbreak", label: "blockbreak — " + (lang === "ru" ? "Добыча блоков" : "Block break") },
-    { value: "blockplace", label: "blockplace — " + (lang === "ru" ? "Установка блоков" : "Block place") },
-    { value: "death", label: "death — " + (lang === "ru" ? "Смерти" : "Deaths") },
-    { value: "travel", label: "travel — " + (lang === "ru" ? "Перемещение" : "Travel") },
-    { value: "login", label: "login — " + (lang === "ru" ? "Вход в игру" : "Login") },
-    { value: "trade", label: "trade — " + (lang === "ru" ? "Торговля" : "Trade") },
-    { value: "harvest", label: "harvest — " + (lang === "ru" ? "Сбор урожая" : "Harvest") },
-    { value: "tame", label: "tame — " + (lang === "ru" ? "Приручение" : "Tame") },
-    { value: "reroll", label: "reroll — " + (lang === "ru" ? "Реролл" : "Reroll") },
-    { value: "repair", label: "repair — " + (lang === "ru" ? "Ремонт" : "Repair") },
-    { value: "playtime", label: "playtime — " + (lang === "ru" ? "Время в игре" : "Playtime") },
-    { value: "pvpkill", label: "pvpkill — " + (lang === "ru" ? "PvP убийство" : "PvP kill") },
-    { value: "pvpdeath", label: "pvpdeath — " + (lang === "ru" ? "PvP смерть" : "PvP death") },
-    { value: "eat", label: "eat — " + (lang === "ru" ? "Еда" : "Eat") },
-    { value: "drink", label: "drink — " + (lang === "ru" ? "Напитки" : "Drink") },
-    { value: "sleep", label: "sleep — " + (lang === "ru" ? "Сон" : "Sleep") },
-    { value: "mount", label: "mount — " + (lang === "ru" ? "Верхом" : "Mount") },
-    { value: "interact", label: "interact — " + (lang === "ru" ? "Взаимодействие" : "Interact") },
-    { value: "transmog", label: "transmog — " + (lang === "ru" ? "Трансмог" : "Transmog") },
-    { value: "leaderrank", label: "leaderrank — " + (lang === "ru" ? "Ранг лидера" : "Leader rank") },
-    { value: "duel", label: "duel — " + (lang === "ru" ? "Дуэль" : "Duel") },
-    { value: "reputation", label: "reputation — " + (lang === "ru" ? "Репутация" : "Reputation") },
-    { value: "rune", label: "rune — " + (lang === "ru" ? "Экипировка руны" : "Rune equip") },
-    { value: "runelevel", label: "runelevel — " + (lang === "ru" ? "Уровень руны" : "Rune level") },
-    { value: "encounter", label: "encounter — " + (lang === "ru" ? "Энкаунтер" : "Encounter") },
-  ];
+  const triggerEvents = $derived([
+    { value: "quest", label: "quest — " + (t("achievements.questCompletion", lang)) },
+    { value: "bosskill", label: "bosskill — " + (t("achievements.bossKill", lang)) },
+    { value: "bosskillgroup", label: "bosskillgroup — " + (t("achievements.bossKillGroup", lang)) },
+    { value: "trialkill", label: "trialkill — " + (t("achievements.trialBossKill", lang)) },
+    { value: "kill", label: "kill — " + (t("achievements.mobKill", lang)) },
+    { value: "collect", label: "collect — " + (t("achievements.collectItems", lang)) },
+    { value: "craft", label: "craft — " + (t("achievements.craft", lang)) },
+    { value: "explore", label: "explore — " + (t("achievements.explore", lang)) },
+    { value: "blockbreak", label: "blockbreak — " + (t("achievements.blockBreak", lang)) },
+    { value: "blockplace", label: "blockplace — " + (t("achievements.blockPlace", lang)) },
+    { value: "death", label: "death — " + (t("achievements.deaths", lang)) },
+    { value: "travel", label: "travel — " + (t("achievements.travel", lang)) },
+    { value: "login", label: "login — " + (t("achievements.login", lang)) },
+    { value: "trade", label: "trade — " + (t("achievements.trade", lang)) },
+    { value: "harvest", label: "harvest — " + (t("achievements.harvest", lang)) },
+    { value: "tame", label: "tame — " + (t("achievements.tame", lang)) },
+    { value: "reroll", label: "reroll — " + (t("achievements.reroll", lang)) },
+    { value: "repair", label: "repair — " + (t("achievements.repair", lang)) },
+    { value: "playtime", label: "playtime — " + (t("achievements.playtime", lang)) },
+    { value: "pvpkill", label: "pvpkill — " + (t("achievements.pvpKill", lang)) },
+    { value: "pvpdeath", label: "pvpdeath — " + (t("achievements.pvpDeath", lang)) },
+    { value: "eat", label: "eat — " + (t("achievements.eat", lang)) },
+    { value: "drink", label: "drink — " + (t("achievements.drink", lang)) },
+    { value: "sleep", label: "sleep — " + (t("achievements.sleep", lang)) },
+    { value: "mount", label: "mount — " + (t("achievements.mount", lang)) },
+    { value: "interact", label: "interact — " + (t("achievements.interact", lang)) },
+    { value: "transmog", label: "transmog — " + (t("achievements.transmog", lang)) },
+    { value: "leaderrank", label: "leaderrank — " + (t("achievements.leaderRank", lang)) },
+    { value: "duel", label: "duel — " + (t("achievements.duel", lang)) },
+    { value: "reputation", label: "reputation — " + (t("achievements.reputation", lang)) },
+    { value: "rune", label: "rune — " + (t("achievements.runeEquip", lang)) },
+    { value: "runelevel", label: "runelevel — " + (t("achievements.runeLevel", lang)) },
+    { value: "encounter", label: "encounter — " + (t("achievements.encounter", lang)) },
+  ]);
 
-  const rarities = [
-    { value: 0, label: "0 — " + (lang === "ru" ? "Обычное" : "Common") },
-    { value: 1, label: "1 — " + (lang === "ru" ? "Необычное" : "Uncommon") },
-    { value: 2, label: "2 — " + (lang === "ru" ? "Редкое" : "Rare") },
-    { value: 3, label: "3 — " + (lang === "ru" ? "Эпическое" : "Epic") },
-    { value: 4, label: "4 — " + (lang === "ru" ? "Легендарное" : "Legendary") },
-  ];
+  const rarities = $derived([
+    { value: 0, label: "0 — " + (t("achievements.common", lang)) },
+    { value: 1, label: "1 — " + (t("achievements.uncommon", lang)) },
+    { value: 2, label: "2 — " + (t("achievements.rare", lang)) },
+    { value: 3, label: "3 — " + (t("achievements.epic", lang)) },
+    { value: 4, label: "4 — " + (t("achievements.legendary", lang)) },
+  ]);
 
   function addAchievement() {
     const f = currentFile();
@@ -289,7 +295,7 @@
     if (!f) return;
     const ach = f.data.achievements[achIdx];
     if (!ach[field]) ach[field] = [];
-    const tag = prompt(lang === "ru" ? "Тег:" : "Tag:");
+    const tag = prompt(t("achievements.tag", lang));
     if (!tag) return;
     ach[field].push(tag);
     markChanged(); files = [...files];
@@ -396,11 +402,16 @@
 
   $effect(() => { if (modPath) load(); });
   $effect(() => onEditorSave(save));
+  $effect(() => onEditorHistory((entry, dir) => {
+    const data = snapshotFor(entry, dir, scopeKey());
+    if (data == null) return;
+    applySnapshot(data);
+  }));
 </script>
 
 <div class="h-full flex flex-col">
   <div class="flex items-center gap-3 px-6 py-3 border-b border-zinc-800 bg-zinc-950">
-    <h2 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><Trophy size={16} class="text-amber-400" />{lang === "ru" ? "Достижения" : "Achievements"}</h2>
+    <h2 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><Trophy size={16} class="text-amber-400" />{t("achievements.achievements", lang)}</h2>
     {#if files.length > 1}
       <div class="flex gap-1 ml-3">
         {#each files as f, i}
@@ -410,7 +421,7 @@
     {/if}
     <div class="flex items-center gap-2 ml-auto">
       <button onclick={load} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
-      {#if unsaved}<button onclick={save} class="flex items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{lang === "ru" ? "Сохранить" : "Save"}</button>{/if}
+      {#if unsaved}<button onclick={save} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("common.save", lang)}</button>{/if}
     </div>
   </div>
   {#if saveStatus}<div class="px-6 py-1.5 text-xs text-emerald-400 bg-emerald-500/5 border-b border-emerald-500/20">{saveStatus}</div>{/if}
@@ -420,34 +431,36 @@
     {@const f = currentFile()}
     {#if f}
       <div class="flex items-center gap-0.5 bg-zinc-900 border-b border-zinc-800 px-6 py-1">
-        <button onclick={() => tab = "achievements"} class="px-3 py-1 rounded text-xs font-medium transition-colors {tab === 'achievements' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{lang === "ru" ? "Достижения" : "Achievements"} ({(f.data.achievements || []).length})</button>
-        <button onclick={() => tab = "collections"} class="px-3 py-1 rounded text-xs font-medium transition-colors {tab === 'collections' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{lang === "ru" ? "Коллекции" : "Collections"} ({(f.data.collections || []).length})</button>
-        <button onclick={() => tab = "titles"} class="px-3 py-1 rounded text-xs font-medium transition-colors {tab === 'titles' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{lang === "ru" ? "Титулы" : "Titles"} ({titleFiles.reduce((s: number, tf: any) => s + (tf.data ? Object.keys(tf.data).length : 0), 0)})</button>
+        <button onclick={() => tab = "achievements"} class="px-3 py-1 rounded text-xs font-medium transition-colors {tab === 'achievements' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{t("achievements.achievements", lang)} ({(f.data.achievements || []).length})</button>
+        <button onclick={() => tab = "collections"} class="px-3 py-1 rounded text-xs font-medium transition-colors {tab === 'collections' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{t("achievements.collections", lang)} ({(f.data.collections || []).length})</button>
+        <button onclick={() => tab = "titles"} class="px-3 py-1 rounded text-xs font-medium transition-colors {tab === 'titles' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{t("achievements.titles", lang)} ({titleFiles.reduce((s: number, tf: any) => s + (tf.data ? Object.keys(tf.data).length : 0), 0)})</button>
       </div>
 
       <div class="flex-1 overflow-y-auto p-6">
         {#if tab === "achievements"}
           <div class="max-w-4xl space-y-3">
             <div class="flex items-center gap-3 bg-zinc-900 border border-zinc-800 rounded-lg px-4 py-2">
-              <BoolToggle value={f.data.broadcastUnlock ?? true} onchange={(v) => { f.data.broadcastUnlock = v; markChanged(); files = [...files]; }} label="Broadcast Unlock" description={lang === "ru" ? "Сообщать всем" : "Notify all players"} />
+              <BoolToggle value={f.data.broadcastUnlock ?? true} onchange={(v) => { f.data.broadcastUnlock = v; markChanged(); files = [...files]; }} label="Broadcast Unlock" description={t("achievements.notifyAllPlayers", lang)} />
               <div class="flex items-center gap-1.5">
                 <span class="text-[10px] text-zinc-500 uppercase">Unlock Sound</span>
                 <input type="text" value={f.data.unlockSound || ""} onchange={(e) => { f.data.unlockSound = (e.target as HTMLInputElement).value; markChanged(); files = [...files]; }} class="text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-300 w-48" placeholder="albase:sounds/..." />
               </div>
             </div>
             <div class="flex items-center justify-between">
-              <h3 class="text-base font-semibold text-zinc-100">{lang === "ru" ? "Достижения" : "Achievements"}</h3>
-              <button onclick={addAchievement} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {lang === "ru" ? "Добавить" : "Add"}</button>
+              <h3 class="text-base font-semibold text-zinc-100">{t("achievements.achievements", lang)}</h3>
+              <button onclick={addAchievement} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {t("common.add", lang)}</button>
             </div>
             {#each f.data.achievements || [] as ach, idx}
               <div class="border border-zinc-800 rounded-lg overflow-hidden">
+                <!-- svelte-ignore a11y_no_static_element_interactions -->
+                <!-- svelte-ignore a11y_click_events_have_key_events -->
                 <div class="flex items-center gap-2 px-4 py-2.5 bg-zinc-900/50 hover:bg-zinc-900 cursor-pointer transition-colors" onclick={() => toggleAch(idx)}>
                   {#if expandedAch.has(idx)}<ChevronDown size={13} class="text-zinc-500" />{:else}<ChevronRight size={13} class="text-zinc-500" />{/if}
                   <span class="text-lg">{ach.icon || "⭐"}</span>
                   <span class="text-sm text-zinc-100 font-semibold flex-1 truncate">{resolveLangKey(ach.title) || ach.id}</span>
                   <span class="text-[10px] font-mono text-zinc-500 truncate max-w-[200px]">{ach.id}</span>
                   {#if ach.rarity}
-                    <span class="text-[10px] px-1.5 py-0.5 rounded {ach.rarity === 4 ? 'bg-red-500/10 text-red-400' : ach.rarity === 3 ? 'bg-orange-500/10 text-orange-400' : ach.rarity === 2 ? 'bg-purple-500/10 text-purple-400' : 'bg-blue-500/10 text-blue-400'}">{["", "U", "R", "E", "L"][ach.rarity] || ""}</span>
+                    <span class="text-[10px] px-1.5 py-0.5 rounded {ach.rarity === 4 ? 'bg-red-500/10 text-red-400' : ach.rarity === 3 ? 'bg-orange-500/10 text-orange-400' : ach.rarity === 2 ? 'bg-purple-500/10 text-purple-400' : 'bg-amber-500/10 text-amber-400'}">{["", "U", "R", "E", "L"][ach.rarity] || ""}</span>
                   {/if}
                   {#if ach.collectionId}<span class="text-[10px] text-zinc-600 bg-zinc-800 px-1.5 py-0.5 rounded">{ach.collectionId}</span>{/if}
                   <button onclick={(e) => { e.stopPropagation(); removeAchievement(idx); }} class="p-1 text-zinc-500 hover:text-red-400 hover:bg-red-500/10 rounded"><Trash2 size={12} /></button>
@@ -456,34 +469,34 @@
                   <div class="p-4 space-y-4 bg-zinc-950/50">
                     <!-- Achievement Card Preview -->
                     <div class="bg-zinc-900/50 border border-zinc-800 rounded-lg p-2">
-                      <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-1">{lang === "ru" ? "Предпросмотр карточки" : "Card Preview"}</div>
+                      <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-1">{t("achievements.cardPreview", lang)}</div>
                       <AchievementCardPreview icon={ach.icon || ""} title={ach.title || ""} resolvedTitle={resolveLangKey(ach.title)} description={ach.description || ""} resolvedDescription={resolveLangKey(ach.description)} rarity={ach.rarity || 0} secret={ach.secret || false} unlocked={false} progress={0} threshold={ach.threshold || 0} {lang} />
                     </div>
                     <!-- Basic fields -->
                     <div class="grid grid-cols-2 lg:grid-cols-3 gap-3">
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[10px] text-zinc-500 uppercase font-semibold">ID</span>
-                        <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Уникальный идентификатор" : "Unique identifier"}</span>
+                        <span class="text-[9px] text-zinc-600 mb-0.5">{t("achievements.uniqueIdentifier", lang)}</span>
                         <input type="text" value={ach.id} onchange={(e) => { ach.id = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" />
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[10px] text-zinc-500 uppercase font-semibold">Title Lang Key</span>
-                        <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации названия" : "Localization key for title"}</span>
+                        <span class="text-[9px] text-zinc-600 mb-0.5">{t("achievements.localizationKeyForTitle", lang)}</span>
                         <LangKeySelect value={ach.title} {lang} {localizationData} onchange={(v) => { ach.title = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, ach.title || k).then(() => load()); }} />
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[10px] text-zinc-500 uppercase font-semibold">Description Lang Key</span>
-                        <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации описания" : "Localization key for description"}</span>
+                        <span class="text-[9px] text-zinc-600 mb-0.5">{t("common.localizationKeyForDescription", lang)}</span>
                         <LangKeySelect value={ach.description || ""} {lang} {localizationData} onchange={(v) => { ach.description = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[10px] text-zinc-500 uppercase font-semibold">Icon</span>
-                        <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Эмодзи или путь к иконке" : "Emoji or icon path"}</span>
+                        <span class="text-[9px] text-zinc-600 mb-0.5">{t("achievements.emojiOrIconPath", lang)}</span>
                         <input type="text" value={ach.icon || ""} onchange={(e) => { ach.icon = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs" />
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[10px] text-zinc-500 uppercase font-semibold">Category</span>
-                        <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Группировка в UI" : "Grouping in UI"}</span>
+                        <span class="text-[9px] text-zinc-600 mb-0.5">{t("achievements.groupingInUi", lang)}</span>
                         <select value={ach.category || ""} onchange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) ach.category = v; else delete ach.category; markChanged(); }} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300">
                           <option value="">—</option>
                           <option value="general">general</option>
@@ -500,29 +513,29 @@
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[10px] text-zinc-500 uppercase font-semibold">Sort Order</span>
-                        <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Порядок сортировки" : "Sort order"}</span>
+                        <span class="text-[9px] text-zinc-600 mb-0.5">{t("achievements.sortOrder", lang)}</span>
                         <input type="number" value={ach.sortOrder || 0} onchange={(e) => { ach.sortOrder = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" />
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[10px] text-zinc-500 uppercase font-semibold">Rarity</span>
-                        <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Редкость (0-4)" : "Rarity (0-4)"}</span>
+                        <span class="text-[9px] text-zinc-600 mb-0.5">{t("achievements.rarity04", lang)}</span>
                         <select value={ach.rarity || 0} onchange={(e) => { ach.rarity = parseInt((e.target as HTMLSelectElement).value) || 0; markChanged(); }} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300">
                           {#each rarities as r}<option value={r.value}>{r.label}</option>{/each}
                         </select>
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[10px] text-zinc-500 uppercase font-semibold">Collection</span>
-                        <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Коллекция" : "Collection"}</span>
+                        <span class="text-[9px] text-zinc-600 mb-0.5">{t("achievements.collection", lang)}</span>
                         <select value={ach.collectionId || ""} onchange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) ach.collectionId = v; else delete ach.collectionId; markChanged(); }} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300">
-                          <option value="">— {lang === "ru" ? "нет" : "none"} —</option>
+                          <option value="">— {t("achievements.none", lang)} —</option>
                           {#each allCollectionIds as colId}<option value={colId}>{colId}</option>{/each}
                         </select>
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[10px] text-zinc-500 uppercase font-semibold">Title Reward</span>
-                        <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Титул за выполнение" : "Title granted on completion"}</span>
+                        <span class="text-[9px] text-zinc-600 mb-0.5">{t("achievements.titleGrantedOnCompletion", lang)}</span>
                         <select value={ach.titleReward || ""} onchange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) ach.titleReward = v; else delete ach.titleReward; markChanged(); }} class="w-full text-xs font-mono bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300">
-                          <option value="">— {lang === "ru" ? "нет" : "none"} —</option>
+                          <option value="">— {t("achievements.none", lang)} —</option>
                           {#each allTitleIds as tid}<option value={tid}>{tid}</option>{/each}
                         </select>
                       </div>
@@ -530,7 +543,7 @@
 
                     <!-- Trigger fields -->
                     <div class="border-t border-zinc-800 pt-3">
-                      <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-2">{lang === "ru" ? "Триггер" : "Trigger"}</div>
+                      <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-2">{t("achievements.trigger", lang)}</div>
                       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
                         <div class="flex flex-col gap-0.5">
                           <span class="text-[10px] text-zinc-500 uppercase">Trigger Event</span>
@@ -555,21 +568,21 @@
 
                     <!-- Flags -->
                     <div class="border-t border-zinc-800 pt-3">
-                      <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-2">{lang === "ru" ? "Флаги" : "Flags"}</div>
+                      <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-2">{t("common.flags", lang)}</div>
                       <div class="flex flex-wrap gap-4">
-                        <BoolToggle value={ach.secret || false} onchange={(v) => { ach.secret = v; markChanged(); files = [...files]; }} label="Secret" description={lang === "ru" ? "Скрытое достижение" : "Hidden achievement"} />
-                        <BoolToggle value={ach.hideProgress || false} onchange={(v) => { ach.hideProgress = v; markChanged(); files = [...files]; }} label="Hide Progress" description={lang === "ru" ? "Скрыть прогресс" : "Hide progress bar"} />
-                        <BoolToggle value={ach.showRequiresProgress || false} onchange={(v) => { ach.showRequiresProgress = v; markChanged(); files = [...files]; }} label="Show Requires Progress" description={lang === "ru" ? "Показать прогресс зависимостей" : "Show sub-achievement progress"} />
-                        <BoolToggle value={ach.requireSolo || false} onchange={(v) => { ach.requireSolo = v; markChanged(); files = [...files]; }} label="Require Solo" description={lang === "ru" ? "Только соло" : "Solo only"} />
-                        <BoolToggle value={ach.isCommunity || false} onchange={(v) => { ach.isCommunity = v; markChanged(); files = [...files]; }} label="Community" description={lang === "ru" ? "Глобальное" : "Global progress"} />
-                        <BoolToggle value={ach.repeatable || false} onchange={(v) => { ach.repeatable = v; markChanged(); files = [...files]; }} label="Repeatable" description={lang === "ru" ? "Повторяемое" : "Can unlock multiple times"} />
-                        <BoolToggle value={ach.discoverable || false} onchange={(v) => { ach.discoverable = v; markChanged(); files = [...files]; }} label="Discoverable" description={lang === "ru" ? "Открываемое (видно только после выполнения условий)" : "Discoverable (visible only after conditions met)"} />
+                        <BoolToggle value={ach.secret || false} onchange={(v) => { ach.secret = v; markChanged(); files = [...files]; }} label="Secret" description={t("achievements.hiddenAchievement", lang)} />
+                        <BoolToggle value={ach.hideProgress || false} onchange={(v) => { ach.hideProgress = v; markChanged(); files = [...files]; }} label="Hide Progress" description={t("achievements.hideProgressBar", lang)} />
+                        <BoolToggle value={ach.showRequiresProgress || false} onchange={(v) => { ach.showRequiresProgress = v; markChanged(); files = [...files]; }} label="Show Requires Progress" description={t("achievements.showSubAchievementProgress", lang)} />
+                        <BoolToggle value={ach.requireSolo || false} onchange={(v) => { ach.requireSolo = v; markChanged(); files = [...files]; }} label="Require Solo" description={t("achievements.soloOnly", lang)} />
+                        <BoolToggle value={ach.isCommunity || false} onchange={(v) => { ach.isCommunity = v; markChanged(); files = [...files]; }} label="Community" description={t("achievements.globalProgress", lang)} />
+                        <BoolToggle value={ach.repeatable || false} onchange={(v) => { ach.repeatable = v; markChanged(); files = [...files]; }} label="Repeatable" description={t("achievements.canUnlockMultipleTimes", lang)} />
+                        <BoolToggle value={ach.discoverable || false} onchange={(v) => { ach.discoverable = v; markChanged(); files = [...files]; }} label="Discoverable" description={t("achievements.discoverableVisibleOnlyAfterConditions", lang)} />
                       </div>
                     </div>
 
                     <!-- Challenge conditions -->
                     <div class="border-t border-zinc-800 pt-3">
-                      <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-2">{lang === "ru" ? "Условия испытания" : "Challenge Conditions"}</div>
+                      <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-2">{t("achievements.challengeConditions", lang)}</div>
                       <div class="grid grid-cols-2 lg:grid-cols-3 gap-3">
                         <div class="flex flex-col gap-0.5">
                           <span class="text-[10px] text-zinc-500 uppercase">Min Group Size</span>
@@ -624,7 +637,7 @@
                     <!-- Requires (sub-achievements) -->
                     <div class="border-t border-zinc-800 pt-3">
                       <div class="flex items-center justify-between mb-2">
-                        <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Зависимости" : "Requires (sub-achievements)"}</span>
+                        <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("achievements.requiresSubAchievements", lang)}</span>
                         <button onclick={() => addRequire(idx)} class="text-[10px] text-emerald-400 hover:text-emerald-300">+ add</button>
                       </div>
                       <div class="space-y-1">
@@ -645,7 +658,7 @@
                     <!-- Tiers -->
                     <div class="border-t border-zinc-800 pt-3">
                       <div class="flex items-center justify-between mb-2">
-                        <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Уровни (tiers)" : "Tiers"}</span>
+                        <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("achievements.tiers", lang)}</span>
                         <button onclick={() => addTier(idx)} class="text-[10px] text-emerald-400 hover:text-emerald-300">+ add</button>
                       </div>
                       <div class="space-y-1.5">
@@ -672,7 +685,7 @@
                     <!-- Conditions (multi-condition) -->
                     <div class="border-t border-zinc-800 pt-3">
                       <div class="flex items-center justify-between mb-2">
-                        <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Мульти-условия" : "Conditions (multi)"}</span>
+                        <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("achievements.conditionsMulti", lang)}</span>
                         <button onclick={() => addCondition(idx)} class="text-[10px] text-emerald-400 hover:text-emerald-300">+ add</button>
                       </div>
                       <div class="space-y-1.5">
@@ -692,21 +705,21 @@
 
                     <!-- Availability -->
                     <div class="border-t border-zinc-800 pt-3">
-                      <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-2">{lang === "ru" ? "Доступность" : "Availability"}</div>
+                      <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-2">{t("achievements.availability", lang)}</div>
                       <div class="grid grid-cols-2 lg:grid-cols-3 gap-3">
                         <div class="flex flex-col gap-0.5">
                           <span class="text-[10px] text-zinc-500 uppercase">Available From</span>
-                          <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Unix timestamp" : "Unix timestamp"}</span>
+                          <span class="text-[9px] text-zinc-600 mb-0.5">{t("achievements.unixTimestamp", lang)}</span>
                           <input type="number" value={ach.availableFrom ?? ""} onchange={(e) => { const v = (e.target as HTMLInputElement).value; if (v) ach.availableFrom = parseInt(v); else delete ach.availableFrom; markChanged(); }} class="w-full text-xs font-mono" placeholder="—" />
                         </div>
                         <div class="flex flex-col gap-0.5">
                           <span class="text-[10px] text-zinc-500 uppercase">Available Until</span>
-                          <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Unix timestamp" : "Unix timestamp"}</span>
+                          <span class="text-[9px] text-zinc-600 mb-0.5">{t("achievements.unixTimestamp", lang)}</span>
                           <input type="number" value={ach.availableUntil ?? ""} onchange={(e) => { const v = (e.target as HTMLInputElement).value; if (v) ach.availableUntil = parseInt(v); else delete ach.availableUntil; markChanged(); }} class="w-full text-xs font-mono" placeholder="—" />
                         </div>
                         <div class="flex flex-col gap-0.5">
                           <span class="text-[10px] text-zinc-500 uppercase">Seasonal Months</span>
-                          <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Месяцы (1-12), через запятую" : "Months (1-12), comma-separated"}</span>
+                          <span class="text-[9px] text-zinc-600 mb-0.5">{t("achievements.months112CommaSeparated", lang)}</span>
                           <input type="text" value={(ach.seasonalMonths || []).join(",")} onchange={(e) => { const v = (e.target as HTMLInputElement).value; if (v.trim()) ach.seasonalMonths = v.split(",").map((s: string) => parseInt(s.trim())).filter((n: number) => !isNaN(n) && n >= 1 && n <= 12); else delete ach.seasonalMonths; markChanged(); }} class="w-full text-xs font-mono" placeholder="1,2,12" />
                         </div>
                       </div>
@@ -755,16 +768,18 @@
         {:else if tab === "collections"}
           <div class="max-w-4xl space-y-3">
             <div class="flex items-center justify-between">
-              <h3 class="text-base font-semibold text-zinc-100">{lang === "ru" ? "Коллекции" : "Collections"}</h3>
+              <h3 class="text-base font-semibold text-zinc-100">{t("achievements.collections", lang)}</h3>
               <div class="flex items-center gap-2">
-                <button onclick={addSeal} class="flex items-center gap-1 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {lang === "ru" ? "Добавить печать" : "Add Seal"}</button>
-                <button onclick={addCollection} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {lang === "ru" ? "Добавить коллекцию" : "Add Collection"}</button>
+                <button onclick={addSeal} class="flex items-center gap-1 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {t("achievements.addSeal", lang)}</button>
+                <button onclick={addCollection} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {t("achievements.addCollection", lang)}</button>
               </div>
             </div>
             {#each allCollections as col, gIdx}
               {@const fileIdx = files.indexOf(col.file)}
               {@const cIdx = col.idx}
               <div class="border border-zinc-800 rounded-lg overflow-hidden">
+                <!-- svelte-ignore a11y_no_static_element_interactions -->
+                <!-- svelte-ignore a11y_click_events_have_key_events -->
                 <div class="flex items-center gap-2 px-4 py-2.5 bg-zinc-900/50 hover:bg-zinc-900 cursor-pointer transition-colors" onclick={() => toggleCol(gIdx)}>
                   {#if expandedCol.has(gIdx)}<ChevronDown size={13} class="text-zinc-500" />{:else}<ChevronRight size={13} class="text-zinc-500" />{/if}
                   <span class="text-lg">{col.data.icon || "📜"}</span>
@@ -774,7 +789,7 @@
                     <SealIconPreview sealIcon={col.data.sealIcon} size={28} />
                     <span class="text-[10px] bg-amber-500/10 text-amber-400 px-1.5 py-0.5 rounded border border-amber-500/20">Seal</span>
                   {/if}
-                  <span class="text-[10px] text-zinc-600">{(col.data.achievements || []).length} {lang === "ru" ? "ачивок" : "ach"}</span>
+                  <span class="text-[10px] text-zinc-600">{(col.data.achievements || []).length} {t("achievements.ach", lang)}</span>
                   <button onclick={(e) => { e.stopPropagation(); removeCollection(fileIdx, cIdx); }} class="p-1 text-zinc-500 hover:text-red-400 hover:bg-red-500/10 rounded"><Trash2 size={12} /></button>
                 </div>
                 {#if expandedCol.has(gIdx)}
@@ -782,32 +797,32 @@
                     <div class="grid grid-cols-2 lg:grid-cols-3 gap-3">
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[10px] text-zinc-500 uppercase font-semibold">ID</span>
-                        <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Уникальный идентификатор" : "Unique identifier"}</span>
+                        <span class="text-[9px] text-zinc-600 mb-0.5">{t("achievements.uniqueIdentifier", lang)}</span>
                         <input type="text" value={col.data.id} onchange={(e) => { col.data.id = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" />
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[10px] text-zinc-500 uppercase font-semibold">Title Lang Key</span>
-                        <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации названия" : "Localization key for title"}</span>
+                        <span class="text-[9px] text-zinc-600 mb-0.5">{t("achievements.localizationKeyForTitle", lang)}</span>
                         <LangKeySelect value={col.data.title} {lang} {localizationData} onchange={(v) => { col.data.title = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, col.data.title || k).then(() => load()); }} />
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[10px] text-zinc-500 uppercase font-semibold">Description Lang Key</span>
-                        <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации описания" : "Localization key for description"}</span>
+                        <span class="text-[9px] text-zinc-600 mb-0.5">{t("common.localizationKeyForDescription", lang)}</span>
                         <LangKeySelect value={col.data.description || ""} {lang} {localizationData} onchange={(v) => { col.data.description = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[10px] text-zinc-500 uppercase font-semibold">Icon</span>
-                        <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Эмодзи или путь к иконке" : "Emoji or icon path"}</span>
+                        <span class="text-[9px] text-zinc-600 mb-0.5">{t("achievements.emojiOrIconPath", lang)}</span>
                         <input type="text" value={col.data.icon || ""} onchange={(e) => { col.data.icon = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs" />
                       </div>
                       <div class="flex flex-col gap-0.5 col-span-2">
                         <div class="flex items-center gap-2">
                           <span class="text-[10px] text-zinc-500 uppercase font-semibold">Seal Icon</span>
-                          <span class="text-[9px] text-zinc-600">{lang === "ru" ? "Иконка печати (если isSeal)" : "Seal icon (if isSeal)"}</span>
+                          <span class="text-[9px] text-zinc-600">{t("achievements.sealIconIfIsseal", lang)}</span>
                           <button
                             onclick={() => toggleSealIconPicker(gIdx)}
                             class="ml-auto text-[10px] text-amber-400 hover:text-amber-300 px-2 py-0.5 border border-amber-500/30 rounded hover:bg-amber-500/10"
-                          >{lang === "ru" ? "Выбрать" : "Pick"}</button>
+                          >{t("achievements.pick", lang)}</button>
                         </div>
                         <div class="flex items-center gap-3 bg-zinc-900 border border-zinc-800 rounded-md p-2">
                           <SealIconPreview sealIcon={col.data.sealIcon} size={56} />
@@ -828,30 +843,30 @@
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[10px] text-zinc-500 uppercase font-semibold">Sort Order</span>
-                        <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Порядок сортировки (по умолч. 100)" : "Sort order (default 100)"}</span>
+                        <span class="text-[9px] text-zinc-600 mb-0.5">{t("achievements.sortOrderDefault100", lang)}</span>
                         <input type="number" value={col.data.sortOrder ?? 100} onchange={(e) => { col.data.sortOrder = parseInt((e.target as HTMLInputElement).value) || 100; markChanged(); }} class="w-full text-xs" />
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[10px] text-zinc-500 uppercase font-semibold">Bonus Points</span>
-                        <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Бонусные очки за завершение" : "Bonus points for completion"}</span>
+                        <span class="text-[9px] text-zinc-600 mb-0.5">{t("achievements.bonusPointsForCompletion", lang)}</span>
                         <input type="number" value={col.data.bonusPoints || 0} onchange={(e) => { col.data.bonusPoints = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" />
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[10px] text-zinc-500 uppercase font-semibold">Title Reward</span>
-                        <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации награды-титула" : "Title reward lang key"}</span>
+                        <span class="text-[9px] text-zinc-600 mb-0.5">{t("achievements.titleRewardLangKey", lang)}</span>
                         <select value={col.data.titleReward || ""} onchange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) col.data.titleReward = v; else delete col.data.titleReward; markChanged(); }} class="w-full text-xs font-mono bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300">
-                          <option value="">— {lang === "ru" ? "нет" : "none"} —</option>
+                          <option value="">— {t("achievements.none", lang)} —</option>
                           {#each allTitleIds as tid}<option value={tid}>{tid}</option>{/each}
                         </select>
                       </div>
                       <div class="flex items-end pb-1">
-                        <BoolToggle value={col.data.isSeal || false} onchange={(v) => { col.data.isSeal = v; markChanged(); files = [...files]; }} label="Is Seal" description={lang === "ru" ? "Является печатью" : "Is a seal collection"} />
+                        <BoolToggle value={col.data.isSeal || false} onchange={(v) => { col.data.isSeal = v; markChanged(); files = [...files]; }} label="Is Seal" description={t("achievements.isASealCollection", lang)} />
                       </div>
                     </div>
                     <div class="border-t border-zinc-800 pt-3">
                       <div class="flex items-center justify-between mb-2">
-                        <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Достижения в коллекции" : "Achievements in collection"} ({(col.data.achievements || []).length})</span>
-                        <button onclick={() => addCollectionAchievement(fileIdx, cIdx)} class="flex items-center gap-1 text-[10px] text-emerald-400 hover:text-emerald-300"><Plus size={10} /> {lang === "ru" ? "Добавить" : "Add"}</button>
+                        <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("achievements.achievementsInCollection", lang)} ({(col.data.achievements || []).length})</span>
+                        <button onclick={() => addCollectionAchievement(fileIdx, cIdx)} class="flex items-center gap-1 text-[10px] text-emerald-400 hover:text-emerald-300"><Plus size={10} /> {t("common.add", lang)}</button>
                       </div>
                       <div class="space-y-1">
                         {#each col.data.achievements || [] as achId, aIdx}
@@ -866,14 +881,14 @@
                           </div>
                         {/each}
                         {#if (col.data.achievements || []).length === 0}
-                          <div class="text-xs text-zinc-600 italic py-2 text-center">{lang === "ru" ? "Пусто — добавьте достижения из списка" : "Empty — add achievements from the list"}</div>
+                          <div class="text-xs text-zinc-600 italic py-2 text-center">{t("achievements.emptyAddAchievementsFromThe", lang)}</div>
                         {/if}
                       </div>
                     </div>
                     <!-- Required Tiers -->
                     <div class="border-t border-zinc-800 pt-3">
                       <div class="flex items-center justify-between mb-2">
-                        <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Минимальные уровни (requiredTiers)" : "Required Tiers"}</span>
+                        <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("achievements.requiredTiers", lang)}</span>
                         <button onclick={() => { if (!col.data.requiredTiers) col.data.requiredTiers = {}; col.data.requiredTiers[allAchievementIdsGlobal[0] || 'domain:ach-id'] = 0; markChanged(); files = [...files]; }} class="text-[10px] text-emerald-400 hover:text-emerald-300">+ add</button>
                       </div>
                       <div class="space-y-1">
@@ -888,7 +903,7 @@
                           </div>
                         {/each}
                         {#if !col.data.requiredTiers || Object.keys(col.data.requiredTiers).length === 0}
-                          <div class="text-xs text-zinc-600 italic py-1 text-center">{lang === "ru" ? "Не задано — достаточно любого уровня" : "None set — any tier is sufficient"}</div>
+                          <div class="text-xs text-zinc-600 italic py-1 text-center">{t("achievements.noneSetAnyTierIs", lang)}</div>
                         {/if}
                       </div>
                     </div>
@@ -901,14 +916,14 @@
               </div>
             {/each}
             {#if allCollections.length === 0}
-              <div class="text-sm text-zinc-600 italic py-4 text-center">{lang === "ru" ? "Нет коллекций — нажмите «Добавить коллекцию»" : "No collections — click \"Add Collection\""}</div>
+              <div class="text-sm text-zinc-600 italic py-4 text-center">{t("achievements.noCollectionsClickAddCollection", lang)}</div>
             {/if}
           </div>
         {:else if tab === "titles"}
           <div class="max-w-4xl space-y-3">
             <div class="flex items-center justify-between">
-              <h3 class="text-base font-semibold text-zinc-100">{lang === "ru" ? "Титулы" : "Titles"}</h3>
-              <button onclick={addTitle} class="flex items-center gap-1 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {lang === "ru" ? "Добавить титул" : "Add Title"}</button>
+              <h3 class="text-base font-semibold text-zinc-100">{t("achievements.titles", lang)}</h3>
+              <button onclick={addTitle} class="flex items-center gap-1 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {t("achievements.addTitle", lang)}</button>
             </div>
             {#if titleFiles.length > 1}
               <div class="flex gap-1 mb-2">
@@ -936,12 +951,12 @@
                     </div>
                     <div class="flex flex-col gap-0.5">
                       <span class="text-[10px] text-zinc-500 uppercase font-semibold">Title Key</span>
-                      <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации" : "Localization key"}</span>
+                      <span class="text-[9px] text-zinc-600 mb-0.5">{t("achievements.localizationKey", lang)}</span>
                       <LangKeySelect value={title.titleKey || titleId} {lang} {localizationData} onchange={(v) => updateTitleField(titleId, "titleKey", v)} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, title.titleKey || k).then(() => load()); }} />
                     </div>
                     <div class="flex flex-col gap-0.5">
                       <span class="text-[10px] text-zinc-500 uppercase font-semibold">Description Key</span>
-                      <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации описания" : "Description key"}</span>
+                      <span class="text-[9px] text-zinc-600 mb-0.5">{t("achievements.descriptionKey", lang)}</span>
                       <LangKeySelect value={title.descriptionKey || ""} {lang} {localizationData} onchange={(v) => updateTitleField(titleId, "descriptionKey", v)} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
                     </div>
                     <div class="flex flex-col gap-0.5">
@@ -976,16 +991,16 @@
                 </div>
               {/each}
               {#if Object.keys(ctf.data).length === 0}
-                <div class="text-sm text-zinc-600 italic py-4 text-center">{lang === "ru" ? "Нет титулов — нажмите «Добавить титул»" : "No titles — click \"Add Title\""}</div>
+                <div class="text-sm text-zinc-600 italic py-4 text-center">{t("achievements.noTitlesClickAddTitle", lang)}</div>
               {/if}
             {:else}
-              <div class="text-sm text-zinc-600 italic py-4 text-center">{lang === "ru" ? "Файлы титулов не найдены" : "No title files found"}</div>
+              <div class="text-sm text-zinc-600 italic py-4 text-center">{t("achievements.noTitleFilesFound", lang)}</div>
             {/if}
           </div>
         {/if}
       </div>
     {/if}
   {:else}
-    <div class="flex-1 flex items-center justify-center text-sm text-zinc-500 italic">{lang === "ru" ? "Файлы достижений не найдены" : "No achievement files found"}</div>
+    <div class="flex-1 flex items-center justify-center text-sm text-zinc-500 italic">{t("achievements.noAchievementFilesFound", lang)}</div>
   {/if}
 </div>

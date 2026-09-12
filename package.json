@@ -7,7 +7,10 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "sync-framework": "node tools/gen-framework-catalog.mjs",
+    "sync-schemas": "node tools/gen-schema-types.mjs",
+    "lint:i18n": "node tools/check-i18n.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
@@ -15,11 +18,12 @@
     "@tauri-apps/plugin-fs": "^2"
   },
   "devDependencies": {
-    "@sveltejs/vite-plugin-svelte": "^7.1.2",
-    "@tauri-apps/cli": "^2",
-    "@tailwindcss/vite": "^4.3.0",
     "@lucide/svelte": "^1.16.0",
+    "@sveltejs/vite-plugin-svelte": "^7.1.2",
+    "@tailwindcss/vite": "^4.3.0",
+    "@tauri-apps/cli": "^2",
     "esbuild": "^0.28.0",
+    "json-schema-to-typescript": "^15.0.4",
     "svelte": "^5.55.8",
     "tailwindcss": "^4.3.0",
     "typescript": "^6.0.3",

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { RefreshCw, Save, Plus, X, AlertCircle, Map, Trash2, FolderOpen, Search, TrendingUp } from "@lucide/svelte";
   import { saveJsonFile, api, openFolderDialog } from "../lib/fileService";
+  import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
   import { t, type Lang } from "../lib/i18n";
   import { onEditorSave } from "../lib/useSaveShortcut";
   import ItemPicker from "./ItemPicker.svelte";
@@ -42,18 +43,23 @@
         }
       }
       localizationData = locMap;
+      seedSnapshot(scopeKey(), snapshot());
     } catch (e: any) { error = e?.message || e; }
     loading = false;
   }
 
-  function markChanged() { unsaved = true; }
+  const scopeKey = () => `${modPath}::miscconfigs`;
+  const snapshot = () => ({ questlandConfigs, progressionFiles });
+  function markChanged() { unsaved = true; recordChange(scopeKey(), "config", "miscconfigs", snapshot()); }
+  function applySnapshot(d: any) { questlandConfigs = d.questlandConfigs; progressionFiles = d.progressionFiles; unsaved = true; }
 
   async function save() {
     saveStatus = "...";
     try {
       for (const ql of questlandConfigs) await saveJsonFile(ql.path, ql.data, false);
       for (const pf of progressionFiles) await saveJsonFile(pf.path, pf.data, false);
-      unsaved = false; saveStatus = lang === "ru" ? "Сохранено" : "Saved";
+      markSaved(scopeKey(), snapshot());
+      unsaved = false; saveStatus = t("common.saved", lang);
       setTimeout(() => saveStatus = "", 3000);
     } catch (e: any) { saveStatus = `Error: ${e?.message || e}`; }
   }
@@ -142,18 +148,23 @@
 
   $effect(() => { if (modPath) load(); });
   $effect(() => onEditorSave(save));
+  $effect(() => onEditorHistory((entry, dir) => {
+    const data = snapshotFor(entry, dir, scopeKey());
+    if (data == null) return;
+    applySnapshot(data);
+  }));
 </script>
 
 <div class="h-full flex flex-col">
   <div class="flex items-center gap-3 px-6 py-3 border-b border-zinc-800 bg-zinc-950">
-    <h2 class="text-sm font-semibold text-zinc-100">{lang === "ru" ? "Конфиги" : "Configs"}</h2>
+    <h2 class="text-sm font-semibold text-zinc-100">{t("miscconfigs.configs", lang)}</h2>
     <div class="flex items-center gap-0.5 bg-zinc-900 border border-zinc-800 rounded-md p-0.5 ml-3">
       <button onclick={() => tab = "questland"} class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'questland' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Map size={12} />QuestLand</button>
-      <button onclick={() => tab = "progression"} class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'progression' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><TrendingUp size={12} />{lang === "ru" ? "Прогрессия" : "Progress"}</button>
+      <button onclick={() => tab = "progression"} class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'progression' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><TrendingUp size={12} />{t("miscconfigs.progress", lang)}</button>
     </div>
     <div class="ml-auto flex items-center gap-2">
       <button onclick={load} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
-      {#if unsaved}<button onclick={save} class="flex items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{lang === "ru" ? "Сохранить" : "Save"}</button>{/if}
+      {#if unsaved}<button onclick={save} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("common.save", lang)}</button>{/if}
     </div>
   </div>
   {#if saveStatus}<div class="px-6 py-1.5 text-xs text-emerald-400 bg-emerald-500/5 border-b border-emerald-500/20">{saveStatus}</div>{/if}
@@ -166,7 +177,7 @@
       <div class="max-w-3xl space-y-4">
         <div class="flex items-center justify-between">
           <h3 class="text-base font-semibold text-zinc-100 flex items-center gap-2"><Map size={18} class="text-emerald-400" />Quest Lands ({questlandConfigs.length})</h3>
-          <button onclick={createNewQuestland} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {lang === "ru" ? "Новый регион" : "New Region"}</button>
+          <button onclick={createNewQuestland} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {t("miscconfigs.newRegion", lang)}</button>
         </div>
 
         {#if questlandConfigs.length > 1}
@@ -185,7 +196,7 @@
             <div class="border border-zinc-800 rounded-lg p-4 space-y-4">
               <div class="flex items-center justify-between">
                 <span class="text-xs font-mono text-zinc-500">{ql.path.split(/[\\/]/).pop()}</span>
-                <button onclick={() => deleteQuestland(selectedQuestland)} class="text-xs text-zinc-600 hover:text-red-400 flex items-center gap-1"><Trash2 size={12} />{lang === "ru" ? "Удалить" : "Delete"}</button>
+                <button onclick={() => deleteQuestland(selectedQuestland)} class="text-xs text-zinc-600 hover:text-red-400 flex items-center gap-1"><Trash2 size={12} />{t("miscconfigs.delete", lang)}</button>
               </div>
 
               <div>
@@ -252,7 +263,7 @@
             </div>
           {/if}
         {:else}
-          <p class="text-sm text-zinc-500">{lang === "ru" ? "Нет конфигов QuestLand. Создайте первый регион." : "No QuestLand configs. Create your first region."}</p>
+          <p class="text-sm text-zinc-500">{t("miscconfigs.noQuestlandConfigsCreateYour", lang)}</p>
         {/if}
       </div>
 
@@ -261,8 +272,8 @@
       {#if progressionFiles.length > 0}
         <div class="max-w-4xl space-y-3">
           <div class="flex items-center justify-between">
-            <h3 class="text-base font-semibold text-zinc-100 flex items-center gap-2"><TrendingUp size={18} class="text-emerald-400" />{lang === "ru" ? "Определения прогрессии" : "Progression Definitions"}</h3>
-            <button onclick={addProgressionDef} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {lang === "ru" ? "Добавить" : "Add"}</button>
+            <h3 class="text-base font-semibold text-zinc-100 flex items-center gap-2"><TrendingUp size={18} class="text-emerald-400" />{t("miscconfigs.progressionDefinitions", lang)}</h3>
+            <button onclick={addProgressionDef} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {t("common.add", lang)}</button>
           </div>
           {#each progressionFiles[0].data.definitions || [] as def, idx}
             <div class="border border-zinc-800 rounded-lg p-4 space-y-3">
@@ -292,11 +303,11 @@
           {/each}
         </div>
       {:else}
-        <div class="text-sm text-zinc-500 italic">{lang === "ru" ? "Файлы прогрессии не найдены" : "No progression files found"}</div>
+        <div class="text-sm text-zinc-500 italic">{t("miscconfigs.noProgressionFilesFound", lang)}</div>
       {/if}
 
     {:else}
-      <div class="text-sm text-zinc-500 italic">{lang === "ru" ? "Конфиг не найден" : "Config not found"}</div>
+      <div class="text-sm text-zinc-500 italic">{t("miscconfigs.configNotFound", lang)}</div>
     {/if}
   </div>
 </div>

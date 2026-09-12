@@ -5,6 +5,7 @@
   import { ATTRIBUTE_NAMES, PERCENT_ATTRIBUTES, attrToDisplay, attrFromDisplay, attrSuffix, EFFECT_TYPES, EFFECT_TYPE_CODES, EFFECT_TRIGGERS, EFFECT_TRIGGER_CODES, type ActionItem, type ItemConfigFile, type ItemEffect } from "../lib/types";
   import { t, type Lang } from "../lib/i18n";
   import { onEditorSave } from "../lib/useSaveShortcut";
+  import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
   import ItemPreview from "./ItemPreview.svelte";
   import LangKeySelect from "./LangKeySelect.svelte";
   import BoolToggle from "./BoolToggle.svelte";
@@ -111,6 +112,10 @@
         }
       }
       items = newItems;
+      // Seed one baseline per FILE (several action items can share a file)
+      const byPathSeed = new Map<string, ActionItem[]>();
+      for (const { path, item } of items) { (byPathSeed.get(path) ?? byPathSeed.set(path, []).get(path)!).push(item); }
+      for (const [p, list] of byPathSeed) seedSnapshot(p, { actionItems: list });
       const locMap: Record<string, Record<string, string>> = {};
       for (const l of loc) {
         if (!locMap[l.locale]) locMap[l.locale] = {};
@@ -142,10 +147,15 @@
     }
   });
 
+  function fileDataFor(path: string) {
+    return { actionItems: items.filter(i => i.path === path).map(i => i.item) };
+  }
+
   function markChanged() {
     if (!currentItem) return;
     unsavedChanges.add(currentItem.path);
     unsavedChanges = new Set(unsavedChanges);
+    recordChange(currentItem.path, "item", currentItem.item.id, fileDataFor(currentItem.path));
     items = [...items];
   }
 
@@ -391,9 +401,9 @@
         byPath.get(path)!.push(item);
       }
       for (const path of unsavedChanges) {
-        if (path === qualityPath && qualityConfig) { await saveJsonFile(qualityPath, qualityConfig); continue; }
+        if (path === qualityPath && qualityConfig) { await saveJsonFile(qualityPath, qualityConfig); markSaved(qualityPath, qualityConfig); continue; }
         const fileItems = byPath.get(path);
-        if (fileItems) await saveJsonFile(path, { actionItems: fileItems } as ItemConfigFile);
+        if (fileItems) { await saveJsonFile(path, { actionItems: fileItems } as ItemConfigFile); markSaved(path, { actionItems: fileItems }); }
       }
       unsavedChanges = new Set();
       saveStatus = t("items.saved", lang);
@@ -506,6 +516,7 @@
     }
     unsavedChanges.add(entry.path);
     unsavedChanges = new Set(unsavedChanges);
+    recordChange(entry.path, "item", entry.item.id, fileDataFor(entry.path));
     items = [...items];
     editingCell = null;
   }
@@ -534,6 +545,7 @@
       if (result) {
         qualityPath = result[0];
         qualityConfig = result[1] as QualityConfig;
+        seedSnapshot(qualityPath, qualityConfig);
         if (qualityConfig.qualities.length > 0) selectedQuality = 0;
       }
     } catch { /* quality config not found */ }
@@ -542,6 +554,7 @@
   function markQualityChanged() {
     if (qualityPath) {
       unsavedChanges.add(qualityPath);
+      recordChange(qualityPath, "quality", "quality", qualityConfig);
       unsavedChanges = new Set(unsavedChanges);
     }
     qualityConfig = { ...qualityConfig! };
@@ -591,6 +604,21 @@
   $effect(() => { if (modPath) loadItems(); });
   $effect(() => { if (modPath) loadQuality(); });
   $effect(() => onEditorSave(saveAll));
+  $effect(() => onEditorHistory((entry, dir) => {
+    const data = snapshotFor(entry, dir, entry.filePath);
+    if (data == null) return;
+    if (entry.filePath === qualityPath) {
+      qualityConfig = data as any;
+      unsavedChanges.add(entry.filePath); unsavedChanges = new Set(unsavedChanges);
+      return;
+    }
+    const list = (data as any)?.actionItems as ActionItem[] | undefined;
+    if (!list) return;
+    items = items.filter(i => i.path !== entry.filePath)
+      .concat(list.map(item => ({ path: entry.filePath, item })));
+    unsavedChanges.add(entry.filePath); unsavedChanges = new Set(unsavedChanges);
+    items = [...items];
+  }));
 </script>
 
 <div class="h-full flex flex-col">
@@ -620,7 +648,7 @@
         class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors {viewMode === 'quality' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"
       >
         <Gem size={12} />
-        {lang === "ru" ? "Качество" : "Quality"}
+        {t("item.quality", lang)}
       </button>
     </div>
 
@@ -634,7 +662,7 @@
         {t("items.refresh", lang)}
       </button>
       {#if unsavedChanges.size > 0}
-        <button onclick={saveAll} class="flex items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
+        <button onclick={saveAll} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
           <Save size={13} />
           {t("items.save", lang)} ({unsavedChanges.size})
         </button>
@@ -773,7 +801,7 @@
         <div class="flex-1 flex overflow-hidden">
           <div class="w-56 border-r border-zinc-800 bg-zinc-950 flex flex-col overflow-y-auto p-2 space-y-0.5">
             {#each qualityConfig.qualities as tier, idx}
-              <button onclick={() => selectedQuality = idx} class="w-full flex items-center gap-2 px-3 py-2 rounded-md text-xs transition-colors {selectedQuality === idx ? 'bg-blue-500/10 text-blue-400 border border-blue-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'}">
+              <button onclick={() => selectedQuality = idx} class="w-full flex items-center gap-2 px-3 py-2 rounded-md text-xs transition-colors {selectedQuality === idx ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'}">
                 <div class="w-3 h-3 rounded-full shrink-0" style="background-color: {tier.color}"></div>
                 <span class="truncate font-medium">{tier.name}</span>
                 <span class="text-[10px] text-zinc-600 ml-auto">{(tier.chance * 100).toFixed(0)}%</span>
@@ -797,17 +825,17 @@
                   <div><span class="text-[10px] text-zinc-500 uppercase">ID</span><input type="text" value={currentQuality.id} onchange={(e) => updateQualityField("id", (e.target as HTMLInputElement).value)} class="w-full text-sm font-mono mt-0.5" /></div>
                   <div><span class="text-[10px] text-zinc-500 uppercase">Name</span><input type="text" value={currentQuality.name} onchange={(e) => updateQualityField("name", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
                   <div><span class="text-[10px] text-zinc-500 uppercase">Color</span><div class="flex gap-2 mt-0.5"><input type="color" value={currentQuality.color} oninput={(e) => updateQualityField("color", (e.target as HTMLInputElement).value)} class="w-10 h-8 rounded border border-zinc-700 cursor-pointer bg-transparent p-0.5" /><input type="text" value={currentQuality.color} onchange={(e) => updateQualityField("color", (e.target as HTMLInputElement).value)} class="flex-1 text-sm font-mono" /></div></div>
-                  <div><span class="text-[10px] text-zinc-500 uppercase flex items-center gap-1">Chance <InfoTooltip text={lang === "ru" ? "Шанс выпадения этого качества (0.1 = 10%). Сумма всех шансов должна быть ≤ 1.0" : "Drop chance for this quality (0.1 = 10%). Sum of all chances should be ≤ 1.0"} size={10} /></span><input type="number" step="0.01" value={currentQuality.chance} onchange={(e) => updateQualityField("chance", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
+                  <div><span class="text-[10px] text-zinc-500 uppercase flex items-center gap-1">Chance <InfoTooltip text={t("item.dropChanceForThisQuality", lang)} size={10} /></span><input type="number" step="0.01" value={currentQuality.chance} onchange={(e) => updateQualityField("chance", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
                   <div><span class="text-[10px] text-zinc-500 uppercase">Min Bonus %</span><input type="number" value={currentQuality.minBonusPercent} onchange={(e) => updateQualityField("minBonusPercent", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
                   <div><span class="text-[10px] text-zinc-500 uppercase">Max Bonus %</span><input type="number" value={currentQuality.maxBonusPercent} onchange={(e) => updateQualityField("maxBonusPercent", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
-                  <div><span class="text-[10px] text-zinc-500 uppercase flex items-center gap-1">Bonus Mode <InfoTooltip text={lang === "ru" ? "Какие атрибуты затрагивать: all — все, buffs — только положительные, debuffs — только отрицательные (уменьшаются)" : "Which attributes to affect: all = everything, buffs = positive only, debuffs = negative only (reduced)"} size={10} /></span><select value={currentQuality.bonusMode} onchange={(e) => updateQualityField("bonusMode", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="all">all</option><option value="buffs">buffs</option><option value="debuffs">debuffs</option></select></div>
-                  <div><span class="text-[10px] text-zinc-500 uppercase flex items-center gap-1">Per Attribute <InfoTooltip text={lang === "ru" ? "Если true — каждый атрибут получает свой случайный процент бонуса. Если false — один процент для всех атрибутов." : "If true — each attribute gets its own random bonus %. If false — one % rolled for all attributes."} size={10} /></span><select value={currentQuality.perAttribute ? "true" : "false"} onchange={(e) => updateQualityField("perAttribute", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
-                  <div><span class="text-[10px] text-zinc-500 uppercase flex items-center gap-1">Exclusive <InfoTooltip text={lang === "ru" ? "Если true — только один тип качества может быть на предмете. Если false — качества могут складываться (не рекомендуется)." : "If true — only one quality can be applied to an item. If false — multiple qualities can stack (not recommended)."} size={10} /></span><select value={currentQuality.exclusive ? "true" : "false"} onchange={(e) => updateQualityField("exclusive", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
+                  <div><span class="text-[10px] text-zinc-500 uppercase flex items-center gap-1">Bonus Mode <InfoTooltip text={t("item.whichAttributesToAffectAll", lang)} size={10} /></span><select value={currentQuality.bonusMode} onchange={(e) => updateQualityField("bonusMode", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="all">all</option><option value="buffs">buffs</option><option value="debuffs">debuffs</option></select></div>
+                  <div><span class="text-[10px] text-zinc-500 uppercase flex items-center gap-1">Per Attribute <InfoTooltip text={t("item.ifTrueEachAttributeGets", lang)} size={10} /></span><select value={currentQuality.perAttribute ? "true" : "false"} onchange={(e) => updateQualityField("perAttribute", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
+                  <div><span class="text-[10px] text-zinc-500 uppercase flex items-center gap-1">Exclusive <InfoTooltip text={t("item.ifTrueOnlyOneQuality", lang)} size={10} /></span><select value={currentQuality.exclusive ? "true" : "false"} onchange={(e) => updateQualityField("exclusive", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
                 </div>
 
                 <div class="border border-zinc-800 rounded-lg p-4">
                   <div class="flex items-center justify-between mb-3">
-                    <h4 class="text-sm font-semibold text-zinc-100 flex items-center gap-1.5">Applicable Items <InfoTooltip text={lang === "ru" ? "Список ID предметов (action items), к которым применяется это качество" : "List of item IDs (action items) this quality can be applied to"} size={12} /> <span class="text-zinc-500 font-normal">({currentQuality.applicableItems.length})</span></h4>
+                    <h4 class="text-sm font-semibold text-zinc-100 flex items-center gap-1.5">Applicable Items <InfoTooltip text={t("item.listOfItemIdsAction", lang)} size={12} /> <span class="text-zinc-500 font-normal">({currentQuality.applicableItems.length})</span></h4>
                     <button onclick={addQualityItem} class="flex items-center gap-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 px-2 py-1 rounded text-xs"><Plus size={11} /></button>
                   </div>
                   <div class="space-y-1.5 max-h-60 overflow-y-auto">
@@ -821,12 +849,12 @@
                 </div>
               </div>
             {:else}
-              <div class="h-full flex items-center justify-center text-zinc-500 text-sm">{lang === "ru" ? "Выберите тир качества" : "Select a quality tier"}</div>
+              <div class="h-full flex items-center justify-center text-zinc-500 text-sm">{t("item.selectAQualityTier", lang)}</div>
             {/if}
           </div>
         </div>
       {:else}
-        <div class="flex-1 flex items-center justify-center text-zinc-500 text-sm">{lang === "ru" ? "qualityconfig.json не найден" : "qualityconfig.json not found"}</div>
+        <div class="flex-1 flex items-center justify-center text-zinc-500 text-sm">{t("item.qualityconfigJsonNotFound", lang)}</div>
       {/if}
     {:else}
       <!-- CARDS MODE -->
@@ -845,7 +873,7 @@
               {@const idx = items.indexOf(entry)}
               <button
                 onclick={() => (selectedItem = idx)}
-                class="w-full text-left px-3 py-2 rounded-md text-xs transition-colors {selectedItem === idx ? 'bg-blue-500/10 text-blue-400 border border-blue-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'} {unsavedChanges.has(entry.path) ? '!border-emerald-500/40' : ''}"
+                class="w-full text-left px-3 py-2 rounded-md text-xs transition-colors {selectedItem === idx ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'} {unsavedChanges.has(entry.path) ? '!border-emerald-500/40' : ''}"
               >
                 <div class="text-[11px] truncate" style="color: {getDisplayColor(entry.item) || '#d4d4d8'}">{getDisplayName(entry.item) || entry.item.id}</div>
                 <div class="font-mono text-[9px] text-zinc-600 truncate mt-0.5">{entry.item.id}</div>
@@ -866,7 +894,7 @@
                   {@const entry = items[idx]}
                   <button
                     onclick={() => (selectedItem = idx)}
-                    class="w-full text-left px-3 py-2 rounded-md text-xs transition-colors ml-2 {selectedItem === idx ? 'bg-blue-500/10 text-blue-400 border border-blue-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'} {unsavedChanges.has(entry.path) ? '!border-emerald-500/40' : ''}"
+                    class="w-full text-left px-3 py-2 rounded-md text-xs transition-colors ml-2 {selectedItem === idx ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'} {unsavedChanges.has(entry.path) ? '!border-emerald-500/40' : ''}"
                   >
                     <div class="text-[11px] truncate" style="color: {getDisplayColor(entry.item) || '#d4d4d8'}">{getDisplayName(entry.item) || entry.item.id}</div>
                     <div class="font-mono text-[9px] text-zinc-600 truncate mt-0.5">{entry.item.id}</div>
@@ -1026,7 +1054,7 @@
               <div class="flex items-center justify-between mb-3">
                 <h4 class="text-sm font-semibold text-zinc-100 flex items-center gap-1.5">
                   <Zap size={13} class="text-amber-400" />
-                  {lang === "ru" ? "Эффекты" : "Effects"}
+                  {t("item.effects", lang)}
                   <span class="text-zinc-500 font-normal">({currentItem.item.effects?.length || 0})</span>
                 </h4>
                 <button
@@ -1034,7 +1062,7 @@
                   class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
                 >
                   <Plus size={13} />
-                  {lang === "ru" ? "Добавить эффект" : "Add Effect"}
+                  {t("item.addEffect", lang)}
                 </button>
               </div>
 
@@ -1115,7 +1143,7 @@
                                 <button
                                   onclick={() => removeEffectArg(effIdx, argKey)}
                                   class="text-zinc-600 hover:text-red-400 shrink-0"
-                                  title={lang === "ru" ? "Удалить" : "Remove"}
+                                  title={t("item.remove", lang)}
                                 ><X size={9} /></button>
                               </div>
                               {#if schema?.type === "boolean" || typeof effect.args[argKey] === "boolean"}
@@ -1150,7 +1178,7 @@
                       <div class="flex items-center gap-1.5 pt-2 border-t border-zinc-800">
                         <input
                           type="text"
-                          placeholder={lang === "ru" ? "ключ..." : "key..."}
+                          placeholder={t("item.key", lang)}
                           class="flex-1 text-[10px] font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1"
                           value={newEffectArgKey[effIdx]?.key ?? ""}
                           oninput={(e) => {
@@ -1160,7 +1188,7 @@
                         />
                         <input
                           type="text"
-                          placeholder={lang === "ru" ? "значение..." : "value..."}
+                          placeholder={t("item.value", lang)}
                           class="flex-1 text-[10px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1"
                           value={newEffectArgKey[effIdx]?.value ?? ""}
                           oninput={(e) => {
@@ -1194,14 +1222,14 @@
                   </div>
                 {/each}
                 {#if !currentItem.item.effects || currentItem.item.effects.length === 0}
-                  <div class="text-xs text-zinc-600 italic py-2 text-center">{lang === "ru" ? "Нет эффектов" : "No effects"}</div>
+                  <div class="text-xs text-zinc-600 italic py-2 text-center">{t("item.noEffects", lang)}</div>
                 {/if}
               </div>
             </div>
 
             <!-- Block Fields -->
             <div>
-              <h4 class="text-xs font-semibold text-zinc-400 mb-2">{lang === "ru" ? "Ограничения" : "Restrictions"}</h4>
+              <h4 class="text-xs font-semibold text-zinc-400 mb-2">{t("item.restrictions", lang)}</h4>
               <div class="grid grid-cols-2 md:grid-cols-3 gap-2">
                 {#each ["blockMove", "blockEquip", "blockDrop", "blockDeath", "blockGroundStorage"] as field}
                   <button
@@ -1217,8 +1245,8 @@
 
             <!-- Show Attributes -->
             <div>
-              <h4 class="text-xs font-semibold text-zinc-400 mb-2">{lang === "ru" ? "Видимые атрибуты (showAttributes)" : "Show Attributes"}</h4>
-              <p class="text-[10px] text-zinc-600 mb-2">{lang === "ru" ? "Какие кастомные атрибуты показывать в тултипе. Пусто = ничего не показывается." : "Which custom attributes to show in tooltip. Empty = show nothing."}</p>
+              <h4 class="text-xs font-semibold text-zinc-400 mb-2">{t("item.showAttributes", lang)}</h4>
+              <p class="text-[10px] text-zinc-600 mb-2">{t("item.whichCustomAttributesToShow", lang)}</p>
               <div class="flex flex-wrap gap-1.5">
                 {#each Object.keys(currentItem.item.attributes) as attr}
                   <button
@@ -1229,15 +1257,15 @@
                   </button>
                 {/each}
                 {#if Object.keys(currentItem.item.attributes).length === 0}
-                  <span class="text-[10px] text-zinc-600 italic">{lang === "ru" ? "Нет атрибутов" : "No attributes"}</span>
+                  <span class="text-[10px] text-zinc-600 italic">{t("item.noAttributes", lang)}</span>
                 {/if}
               </div>
             </div>
 
             <!-- Hide Vanilla Tooltips -->
             <div>
-              <h4 class="text-xs font-semibold text-zinc-400 mb-2">{lang === "ru" ? "Скрыть ванильные тултипы (hideVanillaTooltips)" : "Hide Vanilla Tooltips"}</h4>
-              <p class="text-[10px] text-zinc-600 mb-2">{lang === "ru" ? "Какие секции ванильного тултипа скрыть. Пусто = показывать все." : "Which vanilla tooltip sections to hide. Empty = show all."}</p>
+              <h4 class="text-xs font-semibold text-zinc-400 mb-2">{t("item.hideVanillaTooltips", lang)}</h4>
+              <p class="text-[10px] text-zinc-600 mb-2">{t("item.whichVanillaTooltipSectionsTo", lang)}</p>
               <div class="flex flex-wrap gap-1.5">
                 {#each ["durability", "miningspeed", "storage", "nutrition", "attackpower", "combustible", "grinding", "crushing", "temperature", "modsource"] as vtip}
                   <button

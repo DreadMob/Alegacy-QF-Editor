@@ -33,6 +33,9 @@
   const innerS = 31;
 </script>
 
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<!-- svelte-ignore a11y_click_events_have_key_events -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
   class="seal-preview {selected ? 'selected' : ''}"
   style="width: {size}px; height: {size}px;"

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { RefreshCw, Save, Plus, Search, X, AlertCircle, BookOpen, Trash2 } from "@lucide/svelte";
   import { api, saveJsonFile } from "../lib/fileService";
+  import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
+  import { onEditorSave } from "../lib/useSaveShortcut";
   import { t, type Lang } from "../lib/i18n";
 
   interface Props { modPath: string; lang: Lang; }
@@ -43,6 +45,7 @@
       ]);
 
       langFiles = locFiles.map((f: any) => ({ path: f.path, locale: f.locale, data: f.data }));
+      for (const f of langFiles) seedSnapshot(f.path, f.data);
 
       // Build a map of all lang keys
       const allKeys = new Map<string, Record<string, string>>();
@@ -119,12 +122,14 @@
     if (file) {
       file.data[entry.key] = value;
       unsavedChanges.add(file.path);
+      recordChange(file.path, "localization", entry.key, file.data);
     } else {
       // Key doesn't exist yet in any file for this locale — add to first file of that locale
       const targetFile = langFiles.find(f => f.locale === locale);
       if (targetFile) {
         targetFile.data[entry.key] = value;
         unsavedChanges.add(targetFile.path);
+        recordChange(targetFile.path, "localization", entry.key, targetFile.data);
       }
     }
     unsavedChanges = new Set(unsavedChanges);
@@ -136,25 +141,42 @@
     try {
       for (const path of unsavedChanges) {
         const file = langFiles.find(f => f.path === path);
-        if (file) await saveJsonFile(file.path, file.data, false);
+        if (file) { await saveJsonFile(file.path, file.data, false); markSaved(file.path, file.data); }
       }
       unsavedChanges = new Set();
-      saveStatus = lang === "ru" ? "Сохранено" : "Saved";
+      saveStatus = t("common.saved", lang);
       setTimeout(() => saveStatus = "", 3000);
     } catch (e: any) { saveStatus = `Error: ${e?.message || e}`; }
   }
 
   $effect(() => { if (modPath) load(); });
+  $effect(() => onEditorHistory((entry, dir) => {
+    const idx = langFiles.findIndex(f => f.path === entry.filePath);
+    if (idx < 0) return;
+    const data = snapshotFor(entry, dir, langFiles[idx].path);
+    if (data == null) return;
+    langFiles[idx] = { ...langFiles[idx], data: data as Record<string, string> };
+    unsavedChanges.add(entry.filePath); unsavedChanges = new Set(unsavedChanges);
+    // Sync aggregated entries with the applied file state
+    const locale = langFiles[idx].locale;
+    for (const e of entries) {
+      const v = langFiles[idx].data[e.key];
+      if (typeof v === "string") e.text[locale] = v;
+    }
+    entries = [...entries];
+    langFiles = [...langFiles];
+  }));
+  $effect(() => onEditorSave(save));
 </script>
 
 <div class="h-full flex flex-col">
   <div class="flex items-center gap-3 px-6 py-3 border-b border-zinc-800 bg-zinc-950">
-    <h2 class="text-sm font-semibold text-zinc-100">{lang === "ru" ? "Журнал" : "Journal"}</h2>
-    <span class="text-xs text-zinc-500">{entries.length} {lang === "ru" ? "записей" : "entries"}</span>
+    <h2 class="text-sm font-semibold text-zinc-100">{t("journal.journal", lang)}</h2>
+    <span class="text-xs text-zinc-500">{entries.length} {t("journal.entries", lang)}</span>
     <div class="ml-auto flex items-center gap-2">
       <button onclick={load} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
       {#if unsavedChanges.size > 0}
-        <button onclick={save} class="flex items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{lang === "ru" ? "Сохранить" : "Save"} ({unsavedChanges.size})</button>
+        <button onclick={save} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("common.save", lang)} ({unsavedChanges.size})</button>
       {/if}
     </div>
   </div>
@@ -168,7 +190,7 @@
     <div class="px-6 py-3 border-b border-zinc-800">
       <div class="relative w-80">
         <Search size={13} class="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" />
-        <input type="text" placeholder={lang === "ru" ? "Поиск по ключу, квесту, тексту..." : "Search by key, quest, text..."} bind:value={filter} class="pl-8 pr-3 py-1.5 w-full text-xs" />
+        <input type="text" placeholder={t("journal.searchByKeyQuestText", lang)} bind:value={filter} class="pl-8 pr-3 py-1.5 w-full text-xs" />
       </div>
     </div>
 
@@ -182,7 +204,7 @@
               <BookOpen size={13} class="text-amber-400 shrink-0" />
               <span class="font-mono text-xs text-amber-400/80">{entry.key}</span>
               <span class="text-[10px] text-zinc-600">←</span>
-              <span class="text-[10px] text-blue-400/70 font-mono">{entry.source}</span>
+              <span class="text-[10px] text-amber-400/70 font-mono">{entry.source}</span>
               <span class="text-[10px] text-zinc-600 bg-zinc-800 px-1.5 py-0.5 rounded">{entry.trigger}</span>
             </div>
             <!-- Text per locale -->
@@ -194,7 +216,7 @@
                     value={entry.text[locale] || ""}
                     onchange={(e) => updateText(idx, locale, (e.target as HTMLTextAreaElement).value)}
                     class="flex-1 text-xs text-zinc-300 bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 resize-y min-h-[28px] {!entry.text[locale] ? 'border-amber-500/30 bg-amber-500/5' : ''}"
-                    placeholder={!entry.text[locale] ? (lang === "ru" ? "⚠ Не переведено" : "⚠ Missing") : ""}
+                    placeholder={!entry.text[locale] ? (t("journal.missing", lang)) : ""}
                     rows={entry.text[locale]?.length > 80 ? 3 : 1}
                   ></textarea>
                 </div>
@@ -209,9 +231,9 @@
     <div class="px-6 py-2 border-t border-zinc-800 text-[10px] text-zinc-600 flex items-center gap-4">
       <span>{filteredEntries.length} / {entries.length}</span>
       <span>{locales.join(", ")}</span>
-      <span class="ml-auto">{lang === "ru" ? "Записи журнала из квестов (actions: addjournal)" : "Journal entries from quests (actions: addjournal)"}</span>
+      <span class="ml-auto">{t("journal.journalEntriesFromQuestsActions", lang)}</span>
     </div>
   {:else}
-    <div class="flex-1 flex items-center justify-center text-zinc-600 text-sm">{lang === "ru" ? "Записи журнала не найдены" : "No journal entries found"}</div>
+    <div class="flex-1 flex items-center justify-center text-zinc-600 text-sm">{t("journal.noJournalEntriesFound", lang)}</div>
   {/if}
 </div>

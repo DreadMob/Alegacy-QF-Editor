@@ -40,7 +40,7 @@
   function handleSubmit() {
     error = "";
     if (!packName || packName.length > 64) {
-      error = lang === "ru" ? "Имя: 1-64 символа" : "Name: 1-64 characters";
+      error = t("createpackdialog.name164Characters", lang);
       return;
     }
     if (FORBIDDEN_CHARS.test(packName)) {
@@ -93,8 +93,8 @@
       onclick={(e) => e.stopPropagation()}
     >
       <div class="flex items-center gap-3 px-5 py-4 border-b border-zinc-800">
-        <div class="bg-blue-500/10 p-2 rounded-md">
-          <Package size={18} class="text-blue-400" />
+        <div class="bg-amber-500/10 p-2 rounded-md">
+          <Package size={18} class="text-amber-400" />
         </div>
         <h3 class="text-sm font-semibold text-zinc-100 flex-1">{t("createPack.title", lang)}</h3>
         <button onclick={handleCancel} class="p-1 text-zinc-500 hover:text-zinc-300 rounded transition-colors">
@@ -121,28 +121,28 @@
             <input type="checkbox" bind:checked={withTemplate} class="w-4 h-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500/30" />
             <div class="flex items-center gap-1.5">
               <Sparkles size={12} class="text-emerald-400" />
-              <span class="text-xs font-medium text-zinc-200">{lang === "ru" ? "Создать с шаблонным контентом" : "Create with template content"}</span>
+              <span class="text-xs font-medium text-zinc-200">{t("createpackdialog.createWithTemplateContent", lang)}</span>
             </div>
           </label>
-          <span class="text-[10px] text-zinc-600 block">{lang === "ru" ? "Создаст квестгивера с диалогом и базовый квест — всё готово к работе" : "Will create a quest giver with dialogue and a basic quest — ready to go"}</span>
+          <span class="text-[10px] text-zinc-600 block">{t("createpackdialog.willCreateAQuestGiver", lang)}</span>
 
           {#if withTemplate}
             <div class="space-y-2 pt-1">
               <div>
-                <label class="block text-[10px] text-zinc-500 uppercase font-semibold mb-0.5" for="npc-code-input">{lang === "ru" ? "Код NPC" : "NPC Code"}</label>
+                <label class="block text-[10px] text-zinc-500 uppercase font-semibold mb-0.5" for="npc-code-input">{t("createpackdialog.npcCode", lang)}</label>
                 <input id="npc-code-input" type="text" bind:value={npcCode} placeholder="questgiver" class="w-full text-xs font-mono" maxlength={64} />
               </div>
               <div>
-                <label class="block text-[10px] text-zinc-500 uppercase font-semibold mb-0.5" for="npc-name-input">{lang === "ru" ? "Имя NPC" : "NPC Name"}</label>
-                <input id="npc-name-input" type="text" bind:value={npcName} placeholder={lang === "ru" ? "Гид" : "Guide"} class="w-full text-xs" />
+                <label class="block text-[10px] text-zinc-500 uppercase font-semibold mb-0.5" for="npc-name-input">{t("createpackdialog.npcName", lang)}</label>
+                <input id="npc-name-input" type="text" bind:value={npcName} placeholder={t("createpackdialog.guide", lang)} class="w-full text-xs" />
               </div>
               <div>
-                <label class="block text-[10px] text-zinc-500 uppercase font-semibold mb-0.5" for="quest-id-input">{lang === "ru" ? "ID квеста" : "Quest ID"}</label>
+                <label class="block text-[10px] text-zinc-500 uppercase font-semibold mb-0.5" for="quest-id-input">{t("createpackdialog.questId", lang)}</label>
                 <input id="quest-id-input" type="text" bind:value={questId} placeholder="first-quest" class="w-full text-xs font-mono" maxlength={64} />
               </div>
               <div>
-                <label class="block text-[10px] text-zinc-500 uppercase font-semibold mb-0.5" for="quest-title-input">{lang === "ru" ? "Название квеста" : "Quest Title"}</label>
-                <input id="quest-title-input" type="text" bind:value={questTitle} placeholder={lang === "ru" ? "Первый квест" : "First Quest"} class="w-full text-xs" />
+                <label class="block text-[10px] text-zinc-500 uppercase font-semibold mb-0.5" for="quest-title-input">{t("createpackdialog.questTitle", lang)}</label>
+                <input id="quest-title-input" type="text" bind:value={questTitle} placeholder={t("createpackdialog.firstQuest", lang)} class="w-full text-xs" />
               </div>
             </div>
           {/if}
@@ -163,7 +163,7 @@
         <button onclick={handleCancel} class="px-4 py-2 text-xs font-medium text-zinc-400 hover:text-zinc-200 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 rounded-md transition-colors">
           {t("common.cancel", lang)}
         </button>
-        <button onclick={handleSubmit} disabled={!isValid} class="px-4 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-500 rounded-md transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+        <button onclick={handleSubmit} disabled={!isValid} class="px-4 py-2 text-xs font-medium text-white bg-amber-600 hover:bg-amber-500 rounded-md transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
           {t("common.create", lang)}
         </button>
       </div>

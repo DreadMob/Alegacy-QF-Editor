@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Lang } from "../lib/i18n";
+  import { t, type  Lang  } from "../lib/i18n";
 
   interface Props {
     definitionId?: string;
@@ -75,7 +75,7 @@
 
     <!-- Current step indicator -->
     <div class="flex items-center justify-between text-[10px]">
-      <span class="text-zinc-500">{lang === "ru" ? "Текущий шаг" : "Current step"}</span>
+      <span class="text-zinc-500">{t("progressionpreview.currentStep", lang)}</span>
       <span class="font-mono text-amber-400 font-bold">{currentStep} / {maxSteps}</span>
     </div>
   </div>
@@ -83,7 +83,7 @@
   <!-- Bonus preview per step -->
   {#if bonusKeys.length > 0}
     <div class="bg-zinc-900/50 border border-zinc-800 rounded-lg p-3 space-y-2">
-      <div class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Бонусы по шагам" : "Bonuses per step"}</div>
+      <div class="text-[10px] text-zinc-500 uppercase font-semibold">{t("progressionpreview.bonusesPerStep", lang)}</div>
       <div class="overflow-x-auto">
         <table class="w-full text-[10px]">
           <thead>

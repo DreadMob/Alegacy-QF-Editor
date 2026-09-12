@@ -3,7 +3,9 @@
   import { saveJsonFile, api } from "../lib/fileService";
   import { createNpcTemplate, createDialogueTemplate, type NpcTemplateType } from "../lib/templates";
   import { t, type Lang } from "../lib/i18n";
+  import { resolveDisplayName } from "../lib/displayNames";
   import { onEditorSave } from "../lib/useSaveShortcut";
+  import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
   import { ENTITY_CLASSES, ENTITY_CLASS_CODES, ENTITY_SHAPES, ENTITY_SHAPE_CODES, ENTITY_TEXTURES, ENTITY_TEXTURE_CODES } from "../lib/types";
   import LangKeyInput from "./LangKeyInput.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
@@ -12,8 +14,8 @@
   import AutocompleteInput from "./AutocompleteInput.svelte";
   import { loadShapes, groupShapesByCategory, type ShapeEntry, type ShapeGroup } from "../lib/shapeStore";
 
-  interface Props { modPath: string; lang: Lang; }
-  let { modPath, lang }: Props = $props();
+  interface Props { modPath: string; lang: Lang; initialFilter?: string; }
+  let { modPath, lang, initialFilter = "" }: Props = $props();
 
   interface QuestGiverBehavior { code: string; quests?: string[]; alwaysquests?: string[]; priorityquests?: string[]; rotationpool?: string[]; reputationnpc?: string; singlequestatatime?: boolean; chaincooldowndays?: number; maxavailablequests?: number; bosshuntactiveonly?: boolean; trialactiveonly?: boolean; [key: string]: any; }
   interface NpcEntity { code: string; class?: string; server?: { behaviors?: any[]; [key: string]: any }; client?: { behaviors?: any[]; [key: string]: any }; [key: string]: any; }
@@ -211,10 +213,20 @@
       }
       // Load rank files
       rankFiles = rankResult.map((r: any) => ({ path: r.path, data: r.data }));
+      // Seed history baselines once everything is assigned
+      for (const n of npcs) seedSnapshot(n.path, n.data);
+      for (const d of dialogues) seedSnapshot(d.path, d.data);
+      for (const r of rankFiles) seedSnapshot(r.path, r.data);
+      if (reputationPath && reputationConfig) seedSnapshot(reputationPath, reputationConfig);
       if (npcs.length > 0 && selected < 0) selected = 0;
-      if (npcs.length === 0) error = lang === "ru" ? "NPC не найдены" : "No NPCs found";
+      if (npcs.length === 0) error = t("npc.noNpcsFound", lang);
     } catch (e: any) { error = e?.message || e; }
     loading = false;
+    // Validation/search navigation wins over the saved selection.
+    if (initialFilter) {
+      const idx = npcs.findIndex(n => n.data.code === initialFilter);
+      if (idx >= 0) { selected = idx; return; }
+    }
     // Restore last selected NPC
     const savedCode = localStorage.getItem("alegacy-npc-selected");
     if (savedCode) {
@@ -222,6 +234,13 @@
       if (idx >= 0) selected = idx;
     }
   }
+
+  // Re-apply navigation target when it changes while already on this view.
+  $effect(() => {
+    if (!initialFilter || npcs.length === 0) return;
+    const idx = npcs.findIndex(n => n.data.code === initialFilter);
+    if (idx >= 0) selected = idx;
+  });
 
   // Persist selected NPC
   $effect(() => {
@@ -247,9 +266,20 @@
     }
   }
 
+  function dataForPath(p: string): unknown {
+    if (p === reputationPath) return reputationConfig;
+    return npcs.find(n => n.path === p)?.data
+        ?? dialogues.find(d => d.path === p)?.data
+        ?? rankFiles.find(r => r.path === p)?.data;
+  }
+
   function markChanged(path?: string) {
     const p = path || current?.path;
-    if (p) { unsavedChanges.add(p); unsavedChanges = new Set(unsavedChanges); }
+    if (p) {
+      unsavedChanges.add(p); unsavedChanges = new Set(unsavedChanges);
+      const data = dataForPath(p);
+      if (data != null) recordChange(p, "npc", npcs.find(n => n.path === p)?.data?.code ?? p.split("/").pop() ?? "", data);
+    }
     npcs = [...npcs];
   }
 
@@ -367,14 +397,15 @@
       for (const path of unsavedChanges) {
         if (path === reputationPath && reputationConfig) {
           await saveJsonFile(reputationPath, reputationConfig);
+          markSaved(reputationPath, reputationConfig);
           continue;
         }
         const rankFile = rankFiles.find(rf => rf.path === path);
-        if (rankFile) { await saveJsonFile(rankFile.path, rankFile.data); continue; }
+        if (rankFile) { await saveJsonFile(rankFile.path, rankFile.data); markSaved(rankFile.path, rankFile.data); continue; }
         const npc = npcs.find(n => n.path === path);
-        if (npc) { syncQuestGiverToData(npc); await saveJsonFile(npc.path, npc.data); continue; }
+        if (npc) { syncQuestGiverToData(npc); await saveJsonFile(npc.path, npc.data); markSaved(npc.path, npc.data); continue; }
         const dlg = dialogues.find(d => d.path === path);
-        if (dlg) { await saveJsonFile(dlg.path, dlg.data); }
+        if (dlg) { await saveJsonFile(dlg.path, dlg.data); markSaved(dlg.path, dlg.data); }
       }
       unsavedChanges = new Set(); saveStatus = t("bosses.saved", lang); setTimeout(() => saveStatus = "", 3000);
     } catch (e: any) { saveStatus = `Error: ${e?.message || e}`; }
@@ -385,6 +416,7 @@
     if (reputationPath) {
       unsavedChanges.add(reputationPath);
       unsavedChanges = new Set(unsavedChanges);
+      recordChange(reputationPath, "npc", "reputation", reputationConfig);
     }
     reputationConfig = { ...reputationConfig! };
   }
@@ -477,6 +509,22 @@
 
   $effect(() => { if (modPath) load(); });
   $effect(() => onEditorSave(save));
+  $effect(() => onEditorHistory((entry, dir) => {
+    const data = snapshotFor(entry, dir, entry.filePath);
+    if (data == null) return;
+    let touched = false;
+    const ni = npcs.findIndex(n => n.path === entry.filePath);
+    if (ni >= 0) { npcs[ni] = { ...npcs[ni], data: data as any }; touched = true; }
+    const di = dialogues.findIndex(d => d.path === entry.filePath);
+    if (di >= 0) { dialogues[di] = { ...dialogues[di], data: data as any }; dialogues = [...dialogues]; touched = true; }
+    const ri = rankFiles.findIndex(r => r.path === entry.filePath);
+    if (ri >= 0) { rankFiles[ri] = { ...rankFiles[ri], data }; rankFiles = [...rankFiles]; touched = true; }
+    if (entry.filePath === reputationPath) { reputationConfig = data as any; touched = true; }
+    if (touched) {
+      unsavedChanges.add(entry.filePath); unsavedChanges = new Set(unsavedChanges);
+      npcs = [...npcs];
+    }
+  }));
 </script>
 
 <div class="h-full flex flex-col">
@@ -487,7 +535,7 @@
       <button onclick={() => showCreateNpc = !showCreateNpc} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("create.npc", lang)}</button>
       <button onclick={load} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
       {#if current}<button onclick={() => showDeleteNpc = true} class="flex items-center gap-1.5 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><X size={13} /></button>{/if}
-      {#if unsavedChanges.size > 0}<button onclick={save} class="flex items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("quests.save", lang)}</button>{/if}
+      {#if unsavedChanges.size > 0}<button onclick={save} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("quests.save", lang)}</button>{/if}
     </div>
   </div>
   {#if showCreateNpc}
@@ -498,21 +546,21 @@
           <input type="text" bind:value={newNpcCode} placeholder="my-npc-name" class="w-full mt-0.5 text-sm font-mono bg-zinc-900 border border-zinc-700 rounded px-2 py-1.5 text-zinc-200 placeholder:text-zinc-600 focus:border-emerald-500/50 focus:outline-none" />
         </div>
         <div class="flex flex-col gap-1">
-          <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Тип NPC" : "NPC Type"}</span>
+          <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("npc.npcType", lang)}</span>
           <select bind:value={newNpcTemplate} class="text-xs bg-zinc-900 border border-zinc-700 rounded px-2 py-1.5 text-zinc-200">
-            <option value="questgiver">{lang === "ru" ? "Квестодатель" : "Quest Giver"}</option>
-            <option value="bosshunter">{lang === "ru" ? "Босс-хантер" : "Boss Hunter"}</option>
-            <option value="trader">{lang === "ru" ? "Торговец" : "Trader"}</option>
-            <option value="plain">{lang === "ru" ? "Обычный" : "Plain"}</option>
+            <option value="questgiver">{t("npc.questGiver", lang)}</option>
+            <option value="bosshunter">{t("npc.bossHunter", lang)}</option>
+            <option value="trader">{t("npc.trader", lang)}</option>
+            <option value="plain">{t("npc.plain", lang)}</option>
           </select>
         </div>
         <div class="flex flex-col gap-1">
-          <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Шаблон диалога" : "Dialogue Preset"}</span>
+          <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("npc.dialoguePreset", lang)}</span>
           <select bind:value={newDialoguePreset} disabled={!newNpcIsQuestGiver} class="text-xs bg-zinc-900 border border-zinc-700 rounded px-2 py-1.5 text-zinc-200 disabled:opacity-40">
-            <option value="blank">{lang === "ru" ? "Пустой" : "Blank"}</option>
-            <option value="greeting">{lang === "ru" ? "Приветствие" : "Greeting"}</option>
-            <option value="quest">{lang === "ru" ? "Квест-диалог" : "Quest Dialog"}</option>
-            <option value="shop">{lang === "ru" ? "Магазин" : "Shop"}</option>
+            <option value="blank">{t("common.blank", lang)}</option>
+            <option value="greeting">{t("npc.greeting", lang)}</option>
+            <option value="quest">{t("npc.questDialog", lang)}</option>
+            <option value="shop">{t("npc.shop", lang)}</option>
           </select>
         </div>
         <label class="flex items-center gap-2 cursor-pointer mt-5">
@@ -535,9 +583,10 @@
       <!-- NPC list -->
       <div class="w-48 border-r border-zinc-800 bg-zinc-950 flex flex-col overflow-y-auto p-2 space-y-0.5">
         {#each npcs as npc, idx}
-          <button onclick={() => { selected = idx; selectedComp = 0; }} class="w-full flex items-center gap-2 px-3 py-2 rounded-md text-xs transition-colors {selected === idx ? 'bg-blue-500/10 text-blue-400 border border-blue-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'}">
+          <button onclick={() => { selected = idx; selectedComp = 0; }} class="w-full flex items-center gap-2 px-3 py-2 rounded-md text-xs transition-colors {selected === idx ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'}">
             <Users size={13} class="shrink-0 {npc.questGiver ? 'text-emerald-400' : 'text-zinc-600'}" />
-            <span class="truncate font-mono text-[11px]">{npc.data.code}</span>
+            <span class="truncate text-[11px] text-zinc-200">{resolveDisplayName("npc", npc.data.code, localizationData, lang) || npc.data.code}</span>
+            <span class="truncate font-mono text-[9px] text-zinc-600 ml-auto">{npc.data.code.split(":").pop()}</span>
           </button>
         {/each}
       </div>
@@ -548,7 +597,8 @@
           <div class="max-w-4xl space-y-4">
             <div class="flex items-center gap-3 pb-3 border-b border-zinc-800">
               <Users size={20} class="text-emerald-400" />
-              <h3 class="text-lg font-semibold text-zinc-100 font-mono">{current.data.code}</h3>
+              <h3 class="text-lg font-semibold text-zinc-100">{resolveDisplayName("npc", current.data.code, localizationData, lang) || current.data.code}</h3>
+              <span class="text-[10px] font-mono text-zinc-500">{current.data.code}</span>
               {#if current.questGiver?.bosshuntactiveonly}<span class="text-[10px] bg-amber-500/10 text-amber-400 px-2 py-0.5 rounded border border-amber-500/20">Boss Hunt</span>{/if}
               {#if current.questGiver?.trialactiveonly}<span class="text-[10px] bg-purple-500/10 text-purple-400 px-2 py-0.5 rounded border border-purple-500/20">Trial</span>{/if}
             </div>
@@ -556,10 +606,10 @@
             <!-- Tabs -->
             <div class="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-md p-0.5 w-fit">
               <button onclick={() => tab = "config"} class="px-3 py-1.5 rounded text-xs font-medium transition-colors {tab === 'config' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><ScrollText size={12} class="inline mr-1.5" />Quest Giver</button>
-              <button onclick={() => tab = "appearance"} class="px-3 py-1.5 rounded text-xs font-medium transition-colors {tab === 'appearance' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Bot size={12} class="inline mr-1.5" />{lang === "ru" ? "Внешний вид" : "Appearance"}</button>
+              <button onclick={() => tab = "appearance"} class="px-3 py-1.5 rounded text-xs font-medium transition-colors {tab === 'appearance' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Bot size={12} class="inline mr-1.5" />{t("boss.appearance", lang)}</button>
               <button onclick={() => tab = "dialogue"} class="px-3 py-1.5 rounded text-xs font-medium transition-colors {tab === 'dialogue' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><MessageSquare size={12} class="inline mr-1.5" />Dialogue {currentDialogue ? `(${currentDialogue.data.components.length})` : ""}</button>
-              <button onclick={() => tab = "preview"} class="px-3 py-1.5 rounded text-xs font-medium transition-colors {tab === 'preview' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><MessageSquare size={12} class="inline mr-1.5" />{lang === "ru" ? "Превью" : "Preview"}</button>
-              <button onclick={() => tab = "reputation"} class="px-3 py-1.5 rounded text-xs font-medium transition-colors {tab === 'reputation' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Star size={12} class="inline mr-1.5" />{lang === "ru" ? "Репутация" : "Reputation"}</button>
+              <button onclick={() => tab = "preview"} class="px-3 py-1.5 rounded text-xs font-medium transition-colors {tab === 'preview' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><MessageSquare size={12} class="inline mr-1.5" />{t("npc.preview", lang)}</button>
+              <button onclick={() => tab = "reputation"} class="px-3 py-1.5 rounded text-xs font-medium transition-colors {tab === 'reputation' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Star size={12} class="inline mr-1.5" />{t("achievements.reputation", lang)}</button>
             </div>
 
             {#if tab === "config" && current.questGiver}
@@ -568,43 +618,43 @@
                 <div class="grid grid-cols-2 gap-3">
                   <div class="flex flex-col gap-0.5">
                     <span class="text-[10px] text-zinc-500 uppercase font-semibold">Reputation NPC</span>
-                    <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "ID NPC для репутации" : "NPC ID for reputation"}</span>
+                    <span class="text-[9px] text-zinc-600 mb-0.5">{t("npc.npcIdForReputation", lang)}</span>
                     <AutocompleteInput value={current.questGiver.reputationnpc || ""} suggestions={npcCodes} placeholder="none" className="w-full text-sm font-mono mt-0.5" onchange={(v) => updateQgField("reputationnpc", v)} />
                   </div>
                   <div class="flex flex-col gap-0.5">
                     <span class="text-[10px] text-zinc-500 uppercase font-semibold">Max Available</span>
-                    <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Макс. одновременных квестов" : "Max simultaneous quests"}</span>
+                    <span class="text-[9px] text-zinc-600 mb-0.5">{t("npc.maxSimultaneousQuests", lang)}</span>
                     <input type="number" value={current.questGiver.maxavailablequests ?? 1} onchange={(e) => updateQgField("maxavailablequests", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" />
                   </div>
                   <div class="flex flex-col gap-0.5">
                     <span class="text-[10px] text-zinc-500 uppercase font-semibold">Chain Cooldown (days)</span>
-                    <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Кулдаун цепочки (дни)" : "Chain cooldown (days)"}</span>
+                    <span class="text-[9px] text-zinc-600 mb-0.5">{t("npc.chainCooldownDays", lang)}</span>
                     <input type="number" value={current.questGiver.chaincooldowndays ?? 0} onchange={(e) => updateQgField("chaincooldowndays", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" />
                   </div>
                   <div class="flex items-end pb-1">
-                    <BoolToggle value={current.questGiver.singlequestatatime ?? false} onchange={(v) => updateQgField("singlequestatatime", v ? "true" : "false")} label="Single Quest at a Time" description={lang === "ru" ? "Только один квест одновременно" : "Only one quest at a time"} />
+                    <BoolToggle value={current.questGiver.singlequestatatime ?? false} onchange={(v) => updateQgField("singlequestatatime", v ? "true" : "false")} label="Single Quest at a Time" description={t("npc.onlyOneQuestAtA", lang)} />
                   </div>
                 </div>
                 <div class="flex flex-col gap-0.5">
                   <span class="text-[10px] text-zinc-500 uppercase font-semibold">Always Quests</span>
-                  <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Квесты, всегда доступные (через запятую)" : "Always-available quests (comma-separated)"}</span>
+                  <span class="text-[9px] text-zinc-600 mb-0.5">{t("npc.alwaysAvailableQuestsCommaSeparated", lang)}</span>
                   <AutocompleteInput value={(current.questGiver.alwaysquests || []).join(", ")} suggestions={questIds} placeholder="quest-id" className="w-full text-xs font-mono mt-0.5" onchange={(v) => updateQuestList("alwaysquests", v)} />
                 </div>
                 <div class="flex flex-col gap-0.5">
                   <span class="text-[10px] text-zinc-500 uppercase font-semibold">Priority Quests</span>
-                  <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Приоритетные квесты (через запятую)" : "Priority quests (comma-separated)"}</span>
+                  <span class="text-[9px] text-zinc-600 mb-0.5">{t("npc.priorityQuestsCommaSeparated", lang)}</span>
                   <AutocompleteInput value={(current.questGiver.priorityquests || []).join(", ")} suggestions={questIds} placeholder="quest-id" className="w-full text-xs font-mono mt-0.5" onchange={(v) => updateQuestList("priorityquests", v)} />
                 </div>
                 <div class="flex flex-col gap-0.5">
                   <span class="text-[10px] text-zinc-500 uppercase font-semibold">Rotation Pool</span>
-                  <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Пул ротации — выберите квесты" : "Rotation pool — select quests"}</span>
+                  <span class="text-[9px] text-zinc-600 mb-0.5">{t("npc.rotationPoolSelectQuests", lang)}</span>
                   <div class="flex items-center gap-2 mb-1.5">
-                    <input type="text" placeholder={lang === "ru" ? "Фильтр квестов..." : "Filter quests..."} bind:value={questFilter} class="flex-1 text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1" />
-                    <span class="text-[10px] text-zinc-500">{(current.questGiver.rotationpool || []).length} {lang === "ru" ? "выбрано" : "selected"}</span>
+                    <input type="text" placeholder={t("npc.filterQuests", lang)} bind:value={questFilter} class="flex-1 text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1" />
+                    <span class="text-[10px] text-zinc-500">{(current.questGiver.rotationpool || []).length} {t("npc.selected", lang)}</span>
                   </div>
                   <div class="border border-zinc-800 rounded-md p-2 max-h-48 overflow-y-auto space-y-0.5 bg-zinc-950">
                     {#if questIds.length === 0}
-                      <div class="text-[10px] text-zinc-600 italic px-2 py-1">{lang === "ru" ? "Квесты не найдены" : "No quests found"}</div>
+                      <div class="text-[10px] text-zinc-600 italic px-2 py-1">{t("npc.noQuestsFound", lang)}</div>
                     {:else}
                       {#each questIds.filter(q => !questFilter || q.toLowerCase().includes(questFilter.toLowerCase())) as qid}
                         <button
@@ -614,7 +664,8 @@
                           <span class="w-3 h-3 rounded border shrink-0 flex items-center justify-center {(current.questGiver.rotationpool || []).includes(qid) ? 'bg-emerald-500 border-emerald-500' : 'border-zinc-600'}">
                             {#if (current.questGiver.rotationpool || []).includes(qid)}<span class="text-[8px] text-white">✓</span>{/if}
                           </span>
-                          <span class="font-mono truncate">{qid}</span>
+                          <span class="truncate">{resolveDisplayName("quest", qid, localizationData, lang) || qid}</span>
+                          <span class="font-mono text-[9px] text-zinc-600 truncate ml-auto">{qid}</span>
                         </button>
                       {/each}
                     {/if}
@@ -622,25 +673,25 @@
                 </div>
                 <div class="flex flex-col gap-0.5">
                   <span class="text-[10px] text-zinc-500 uppercase font-semibold">Fixed Quests</span>
-                  <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Фиксированные квесты (через запятую)" : "Fixed quests (comma-separated)"}</span>
+                  <span class="text-[9px] text-zinc-600 mb-0.5">{t("npc.fixedQuestsCommaSeparated", lang)}</span>
                   <AutocompleteInput value={(current.questGiver.quests || []).join(", ")} suggestions={questIds} placeholder="quest-id" className="w-full text-xs font-mono mt-0.5" onchange={(v) => updateQuestList("quests", v)} />
                 </div>
                 <div class="flex gap-6 pt-2">
-                  <BoolToggle value={current.questGiver.bosshuntactiveonly ?? false} onchange={(v) => updateQgField("bosshuntactiveonly", v ? "true" : "false")} label="Boss Hunt Only" description={lang === "ru" ? "Активен только во время охоты на босса" : "Active only during boss hunt"} />
-                  <BoolToggle value={current.questGiver.trialactiveonly ?? false} onchange={(v) => updateQgField("trialactiveonly", v ? "true" : "false")} label="Trial Only" description={lang === "ru" ? "Активен только во время испытания" : "Active only during trial"} />
+                  <BoolToggle value={current.questGiver.bosshuntactiveonly ?? false} onchange={(v) => updateQgField("bosshuntactiveonly", v ? "true" : "false")} label="Boss Hunt Only" description={t("npc.activeOnlyDuringBossHunt", lang)} />
+                  <BoolToggle value={current.questGiver.trialactiveonly ?? false} onchange={(v) => updateQgField("trialactiveonly", v ? "true" : "false")} label="Trial Only" description={t("npc.activeOnlyDuringTrial", lang)} />
                 </div>
               </div>
             {:else if tab === "config" && !current.questGiver}
-              <div class="text-sm text-zinc-500 italic">{lang === "ru" ? "Этот NPC не является квестгивером" : "Not a quest giver"}</div>
+              <div class="text-sm text-zinc-500 italic">{t("npc.notAQuestGiver", lang)}</div>
             {/if}
 
             {#if tab === "appearance"}
               <!-- Entity Appearance -->
-              <div class="border border-blue-500/20 bg-blue-500/5 rounded-lg p-4 space-y-4">
+              <div class="border border-amber-500/20 bg-amber-500/5 rounded-lg p-4 space-y-4">
                 <!-- Entity Class -->
                 <div class="flex flex-col gap-0.5">
-                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Класс сущности" : "Entity Class"}</span>
-                  <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Тип NPC (Agent, Trader, PlayerBot)" : "NPC type (Agent, Trader, PlayerBot)"}</span>
+                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("boss.entityClass", lang)}</span>
+                  <span class="text-[9px] text-zinc-600 mb-0.5">{t("npc.npcTypeAgentTraderPlayerbot", lang)}</span>
                   <select value={current.data.class || "EntityAgent"} onchange={(e) => updateEntityField("class", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
                     {#each ENTITY_CLASS_CODES as code}
                       <option value={code}>{ENTITY_CLASSES[code]?.[lang] || ENTITY_CLASSES[code]?.["en"] || code}</option>
@@ -650,18 +701,18 @@
 
                 <!-- Shape -->
                 <div class="flex flex-col gap-0.5">
-                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Модель" : "Shape"}</span>
-                  <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "3D-модель сущности" : "Entity 3D model"}</span>
+                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("boss.shape", lang)}</span>
+                  <span class="text-[9px] text-zinc-600 mb-0.5">{t("npc.entity3dModel", lang)}</span>
                   <div class="flex flex-col gap-1 mt-0.5">
                     <div class="flex gap-2">
                       <select value={current.data.client?.shape?.base || ""} onchange={(e) => updateClientShape((e.target as HTMLSelectElement).value)} class="flex-1 text-sm bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
-                        <option value="">— {lang === "ru" ? "не выбрано" : "none"} —</option>
+                        <option value="">— {t("boss.none", lang)} —</option>
                         {#if shapeGroups.length === 0}
                           {#each ENTITY_SHAPE_CODES as code}
                             <option value={code}>{ENTITY_SHAPES[code]?.[lang] || ENTITY_SHAPES[code]?.["en"] || code}</option>
                           {/each}
                         {:else}
-                          <optgroup label="{lang === "ru" ? "Быстрый доступ" : "Quick access"}">
+                          <optgroup label="{t("boss.quickAccess", lang)}">
                             {#each ENTITY_SHAPE_CODES as code}
                               <option value={code}>{ENTITY_SHAPES[code]?.[lang] || ENTITY_SHAPES[code]?.["en"] || code}</option>
                             {/each}
@@ -678,18 +729,18 @@
                       <input type="text" value={current.data.client?.shape?.base || ""} onchange={(e) => updateClientShape((e.target as HTMLInputElement).value)} class="w-64 text-xs font-mono bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-zinc-400" placeholder="custom:path/to/shape" />
                     </div>
                     {#if shapeGroups.length > 0}
-                      <input type="text" bind:value={shapeFilter} placeholder={lang === "ru" ? "Фильтр шейпов..." : "Filter shapes..."} class="w-full text-[10px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-500" />
+                      <input type="text" bind:value={shapeFilter} placeholder={t("boss.filterShapes", lang)} class="w-full text-[10px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-500" />
                     {/if}
                   </div>
                 </div>
 
                 <!-- Texture -->
                 <div class="flex flex-col gap-0.5">
-                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Текстура" : "Texture"}</span>
-                  <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Текстура скинницы сущности" : "Entity skin texture"}</span>
+                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("boss.texture", lang)}</span>
+                  <span class="text-[9px] text-zinc-600 mb-0.5">{t("npc.entitySkinTexture", lang)}</span>
                   <div class="flex gap-2 mt-0.5">
                     <select value={current.data.client?.texture?.base || ""} onchange={(e) => updateClientTexture((e.target as HTMLSelectElement).value)} class="flex-1 text-sm bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
-                      <option value="">— {lang === "ru" ? "не выбрано" : "none"} —</option>
+                      <option value="">— {t("boss.none", lang)} —</option>
                       {#each ENTITY_TEXTURE_CODES as code}
                         <option value={code}>{ENTITY_TEXTURES[code]?.[lang] || ENTITY_TEXTURES[code]?.["en"] || code}</option>
                       {/each}
@@ -701,8 +752,8 @@
                 <!-- Size & Hitbox -->
                 <div class="grid grid-cols-3 gap-3">
                   <div class="flex flex-col gap-0.5">
-                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Размер" : "Size"}</span>
-                    <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Масштаб модели" : "Model scale"}</span>
+                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("boss.size", lang)}</span>
+                    <span class="text-[9px] text-zinc-600 mb-0.5">{t("npc.modelScale", lang)}</span>
                     <input type="number" step="0.05" value={current.data.client?.size ?? 1.0} onchange={(e) => updateClientField("size", parseFloat((e.target as HTMLInputElement).value) || 1.0)} class="w-full text-sm mt-0.5" />
                   </div>
                   <div class="flex flex-col gap-0.5">
@@ -717,13 +768,13 @@
 
                 <!-- Name (nametag) -->
                 <div class="flex flex-col gap-0.5">
-                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Имя NPC" : "NPC Name"}</span>
-                  <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Отображаемое имя (из nametag behavior)" : "Display name (from nametag behavior)"}</span>
+                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("createpackdialog.npcName", lang)}</span>
+                  <span class="text-[9px] text-zinc-600 mb-0.5">{t("npc.displayNameFromNametagBehavior", lang)}</span>
                   <input type="text" value={getNametagName()} onchange={(e) => updateNametagName((e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" placeholder="NPC name" />
                 </div>
 
                 <!-- CanClimb -->
-                <BoolToggle value={current.data.canClimb ?? true} onchange={(v) => updateEntityField("canClimb", v)} label={lang === "ru" ? "Может лазить" : "Can Climb"} description={lang === "ru" ? "Разрешить NPC забираться на блоки" : "Allow NPC to climb blocks"} />
+                <BoolToggle value={current.data.canClimb ?? true} onchange={(v) => updateEntityField("canClimb", v)} label={t("boss.canClimb", lang)} description={t("npc.allowNpcToClimbBlocks", lang)} />
 
                 <!-- Renderer -->
                 <div class="flex flex-col gap-0.5">
@@ -751,8 +802,8 @@
                   <div class="w-48 space-y-0.5 shrink-0">
                     <div class="flex items-center justify-between mb-2"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Nodes</span><button onclick={addDialogueComp} class="p-1 text-zinc-500 hover:text-emerald-400 rounded"><Plus size={12} /></button></div>
                     {#each currentDialogue.data.components as comp, idx}
-                      <button onclick={() => selectedComp = idx} class="w-full flex items-center gap-1.5 px-2 py-1.5 rounded text-[11px] transition-colors {selectedComp === idx ? 'bg-blue-500/10 text-blue-400 border border-blue-500/30' : 'text-zinc-400 hover:bg-zinc-900 border border-transparent'}">
-                        {#if comp.owner === "npc"}<Bot size={10} class="text-amber-400 shrink-0" />{:else}<User size={10} class="text-blue-400 shrink-0" />{/if}
+                      <button onclick={() => selectedComp = idx} class="w-full flex items-center gap-1.5 px-2 py-1.5 rounded text-[11px] transition-colors {selectedComp === idx ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30' : 'text-zinc-400 hover:bg-zinc-900 border border-transparent'}">
+                        {#if comp.owner === "npc"}<Bot size={10} class="text-amber-400 shrink-0" />{:else}<User size={10} class="text-amber-400 shrink-0" />{/if}
                         <span class="truncate font-mono">{comp.code}</span>
                         {#if comp.jumpTo}<ArrowRight size={8} class="text-zinc-600 shrink-0" />{/if}
                       </button>
@@ -838,7 +889,7 @@
                   {/if}
                 </div>
               {:else}
-                <div class="text-sm text-zinc-500 italic">{lang === "ru" ? "Р”РёР°Р»РѕРі РЅРµ РЅР°Р№РґРµРЅ РґР»СЏ СЌС‚РѕРіРѕ NPC" : "No dialogue found for this NPC"}</div>
+                <div class="text-sm text-zinc-500 italic">{t("npc.noDialogueFoundForThis", lang)}</div>
               {/if}
             {/if}
 
@@ -847,8 +898,8 @@
                 <div class="border border-zinc-800 rounded-lg overflow-hidden">
                   <div class="px-4 py-2.5 bg-zinc-900/50 border-b border-zinc-800 flex items-center gap-2">
                     <MessageSquare size={14} class="text-zinc-400" />
-                    <span class="text-xs font-semibold text-zinc-200">{lang === "ru" ? "Структура диалога" : "Dialogue Flow"}</span>
-                    <span class="text-[10px] text-zinc-600 ml-auto">{lang === "ru" ? "Поток сообщений и выборов" : "Message and choice flow"}</span>
+                    <span class="text-xs font-semibold text-zinc-200">{t("npc.dialogueFlow", lang)}</span>
+                    <span class="text-[10px] text-zinc-600 ml-auto">{t("npc.messageAndChoiceFlow", lang)}</span>
                   </div>
                   <div class="p-4 max-h-[500px] overflow-y-auto bg-zinc-950/50">
                     {#snippet renderNode(node: PreviewNode)}
@@ -861,11 +912,11 @@
                           {#if node.comp.owner === "npc"}
                             <span class="text-zinc-500">{current.data.code}</span>
                           {:else}
-                            <span class="text-blue-500/70">{lang === "ru" ? "Игрок" : "Player"}</span>
+                            <span class="text-amber-500/70">{t("npc.player", lang)}</span>
                           {/if}
                           <span class="text-zinc-700 font-mono">[{node.comp.code}]</span>
                           {#if node.comp.owner === "player" && node.comp.text.length > 1}
-                            <span class="text-amber-500/50 text-[8px]">{node.comp.text.length} {lang === "ru" ? "вариантов" : "choices"}</span>
+                            <span class="text-amber-500/50 text-[8px]">{node.comp.text.length} {t("npc.choices", lang)}</span>
                           {/if}
                         </div>
                         <!-- Messages -->
@@ -873,8 +924,8 @@
                           <!-- Player: show all text entries as choices -->
                           {#each node.comp.text as entry, tIdx}
                             {@const translated = getTranslatedText(entry.value)}
-                            <div class="rounded-lg px-3 py-1.5 text-xs leading-relaxed mb-0.5 bg-blue-500/10 text-blue-200/90 border border-blue-500/15 rounded-br-sm">
-                              <span class="text-[8px] text-blue-500/50 mr-1">{tIdx + 1}.</span>
+                            <div class="rounded-lg px-3 py-1.5 text-xs leading-relaxed mb-0.5 bg-amber-500/10 text-amber-200/90 border border-amber-500/15 rounded-br-sm">
+                              <span class="text-[8px] text-amber-500/50 mr-1">{tIdx + 1}.</span>
                               {#if translated}{translated}{:else}<span class="font-mono text-zinc-500 text-[10px]">{entry.value}</span>{/if}
                               {#if entry.jumpTo}<span class="text-[8px] text-zinc-600 ml-1">→ {entry.jumpTo}</span>{/if}
                               {#if entry.trigger}<span class="text-[8px] text-amber-500/70 block mt-0.5">⚡ {entry.trigger}</span>{/if}
@@ -907,27 +958,27 @@
                       {@render renderNode(node)}
                     {/each}
                     {#if previewTree.length === 0}
-                      <div class="text-center text-sm text-zinc-500 italic">{lang === "ru" ? "Нет компонентов диалога" : "No dialogue components"}</div>
+                      <div class="text-center text-sm text-zinc-500 italic">{t("npc.noDialogueComponents", lang)}</div>
                     {/if}
                   </div>
                 </div>
               {:else}
-                <div class="text-sm text-zinc-500 italic">{lang === "ru" ? "Диалог не найден" : "No dialogue found"}</div>
+                <div class="text-sm text-zinc-500 italic">{t("npc.noDialogueFound", lang)}</div>
               {/if}
             {/if}
 
             {#if tab === "reputation"}
               <div class="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-md p-0.5 w-fit mb-4">
-                <button onclick={() => repSubTab = "npc"} class="px-3 py-1.5 rounded text-xs font-medium transition-colors {repSubTab === 'npc' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{lang === "ru" ? "Репутация NPC" : "NPC Reputation"}</button>
-                <button onclick={() => repSubTab = "ranks"} class="px-3 py-1.5 rounded text-xs font-medium transition-colors {repSubTab === 'ranks' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{lang === "ru" ? "Ранги" : "Rank Definitions"}</button>
+                <button onclick={() => repSubTab = "npc"} class="px-3 py-1.5 rounded text-xs font-medium transition-colors {repSubTab === 'npc' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{t("npc.npcReputation", lang)}</button>
+                <button onclick={() => repSubTab = "ranks"} class="px-3 py-1.5 rounded text-xs font-medium transition-colors {repSubTab === 'ranks' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{t("npc.rankDefinitions", lang)}</button>
               </div>
 
               {#if repSubTab === "ranks"}
                 {#if rankFiles.length > 0}
                   <div class="max-w-3xl space-y-4">
                     <div class="flex items-center justify-between">
-                      <h3 class="text-base font-semibold text-zinc-100">{lang === "ru" ? "Ранги репутации" : "Reputation Ranks"}</h3>
-                      <button onclick={addRankFile} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {lang === "ru" ? "Добавить" : "Add"}</button>
+                      <h3 class="text-base font-semibold text-zinc-100">{t("npc.reputationRanks", lang)}</h3>
+                      <button onclick={addRankFile} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {t("common.add", lang)}</button>
                     </div>
                     <div>
                       <span class="text-[10px] text-zinc-500 uppercase block mb-1">Reputation Key</span>
@@ -941,21 +992,22 @@
                       </div>
                     {/each}
                     {#if (rankFiles[0].data.ranks || []).length === 0}
-                      <div class="text-sm text-zinc-600 italic py-2 text-center">{lang === "ru" ? "Нет рангов — нажмите «Добавить»" : "No ranks — click \"Add\""}</div>
+                      <div class="text-sm text-zinc-600 italic py-2 text-center">{t("npc.noRanksClickAdd", lang)}</div>
                     {/if}
                   </div>
                 {:else}
-                  <div class="text-sm text-zinc-500 italic">{lang === "ru" ? "Файлы рангов не найдены" : "No rank files found"}</div>
+                  <div class="text-sm text-zinc-500 italic">{t("npc.noRankFilesFound", lang)}</div>
                 {/if}
               {:else}
               {#if !reputationConfig}
-                <div class="text-sm text-zinc-500 italic">{lang === "ru" ? "reputation.json не найден" : "reputation.json not found"}</div>
+                <div class="text-sm text-zinc-500 italic">{t("npc.reputationJsonNotFound", lang)}</div>
               {:else if currentNpcReputation}
                 <div class="max-w-3xl space-y-5">
                   <div class="flex items-center gap-3">
                     <Star size={20} class="text-amber-400" />
-                    <h3 class="text-lg font-semibold text-zinc-100 font-mono">{current.data.code}</h3>
-                    <span class="text-xs text-zinc-500">{currentNpcReputation.ranks.length} {lang === "ru" ? "рангов" : "ranks"}</span>
+                    <h3 class="text-lg font-semibold text-zinc-100">{resolveDisplayName("npc", current.data.code, localizationData, lang) || current.data.code}</h3>
+                    <span class="text-[10px] font-mono text-zinc-500">{current.data.code}</span>
+                    <span class="text-xs text-zinc-500">{currentNpcReputation.ranks.length} {t("npc.ranks", lang)}</span>
                   </div>
 
                   <div>
@@ -1029,10 +1081,10 @@
               {:else}
                 <div class="flex flex-col items-center gap-4 py-12">
                   <Star size={32} class="text-zinc-700" />
-                  <div class="text-sm text-zinc-500">{lang === "ru" ? "У этого NPC нет конфигурации репутации" : "This NPC has no reputation config"}</div>
+                  <div class="text-sm text-zinc-500">{t("npc.thisNpcHasNoReputation", lang)}</div>
                   <button onclick={createReputationForCurrent} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-4 py-2 rounded-md text-xs font-medium transition-colors">
                     <Plus size={13} />
-                    {lang === "ru" ? "Создать репутацию" : "Create reputation"}
+                    {t("npc.createReputation", lang)}
                   </button>
                 </div>
               {/if}
@@ -1047,8 +1099,8 @@
   {/if}
 <ConfirmDialog
   open={showDeleteNpc}
-  title={lang === "ru" ? "Удалить NPC" : "Delete NPC"}
-  message={lang === "ru" ? `Удалить NPC "${current?.data.code}" и его диалог?` : `Delete NPC "${current?.data.code}" and its dialogue?`}
+  title={t("npc.deleteNpc", lang)}
+  message={t("npc.deleteNpc0AndIts", lang, [current?.data.code])}
   {lang}
   onconfirm={deleteNpc}
   oncancel={() => showDeleteNpc = false}

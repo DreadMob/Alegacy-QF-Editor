@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ZoomIn, ZoomOut, Maximize2 } from "@lucide/svelte";
-  import type { Lang } from "../lib/i18n";
+  import { t, type  Lang  } from "../lib/i18n";
 
   interface TextEntry { value: string; jumpTo?: string; trigger?: string; }
   interface DialogueComponent { code: string; owner: string; type: string; text: TextEntry[]; jumpTo?: string; trigger?: string; }
@@ -133,8 +133,8 @@
 
 <div class="h-full flex flex-col bg-[#0d1117] rounded-lg border border-zinc-800 overflow-hidden">
   <div class="flex items-center gap-2 px-3 py-2 border-b border-zinc-800/50 shrink-0">
-    <span class="text-xs font-semibold text-zinc-300">{lang === "ru" ? "Дерево диалога" : "Dialogue Tree"}</span>
-    <span class="text-[10px] text-zinc-600">{layout.nodes.length} {lang === "ru" ? "нод" : "nodes"} · {layout.edges.length} {lang === "ru" ? "связей" : "edges"}</span>
+    <span class="text-xs font-semibold text-zinc-300">{t("dialogueflowchart.dialogueTree", lang)}</span>
+    <span class="text-[10px] text-zinc-600">{layout.nodes.length} {t("dialogueflowchart.nodes", lang)} · {layout.edges.length} {t("dialogueflowchart.edges", lang)}</span>
     <div class="ml-auto flex items-center gap-1">
       <button onclick={() => zoom = Math.max(0.3, zoom * 0.8)} class="p-1 bg-zinc-900/80 hover:bg-zinc-800 border border-zinc-800/50 rounded text-zinc-400"><ZoomOut size={12} /></button>
       <span class="text-[10px] text-zinc-600 w-8 text-center">{Math.round(zoom*100)}%</span>

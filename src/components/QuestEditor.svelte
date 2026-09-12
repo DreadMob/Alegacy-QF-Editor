@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { RefreshCw, Save, Plus, Search, X, AlertCircle, ScrollText, Target, Gift, Play, Trash2, ChevronDown, ChevronRight, Layers, Clock, MapPin, Sword, Eye, Zap, Copy, GitBranch, LayoutList } from "@lucide/svelte";
+  import { RefreshCw, Save, Plus, Search, X, AlertCircle, ScrollText, Target, Gift, Play, Trash2, ChevronDown, ChevronRight, Layers, Clock, MapPin, Sword, Eye, Zap, Copy, GitBranch, LayoutList, Shield } from "@lucide/svelte";
   import { loadQuestConfigs, saveJsonFile, api } from "../lib/fileService";
-  import { createQuestTemplate, type QuestTemplateType } from "../lib/templates";
+  import { createQuestTemplate, QUEST_TEMPLATES, type QuestTemplateType } from "../lib/templates";
   import { t, type Lang } from "../lib/i18n";
   import { onEditorSave } from "../lib/useSaveShortcut";
-  import { QUEST_OBJECTIVES, QUEST_OBJECTIVE_CODES, QUEST_ACTIONS, QUEST_ACTION_CODES } from "../lib/types";
+  import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
+  import { QUEST_OBJECTIVES, QUEST_OBJECTIVE_CODES, QUEST_ACTIONS, QUEST_ACTION_CODES, QUEST_TRACKER_TYPES } from "../lib/types";
   import LangKeyInput from "./LangKeyInput.svelte";
   import AutocompleteInput from "./AutocompleteInput.svelte";
   import ItemPicker from "./ItemPicker.svelte";
@@ -14,27 +15,39 @@
   interface Props { modPath: string; lang: Lang; initialFilter?: string; }
   let { modPath, lang, initialFilter = "" }: Props = $props();
 
-  interface QuestConfig {
-    id: string; cooldown?: number; perPlayer?: boolean; predecessor?: string;
-    killObjectives?: { validCodes: string[]; demand: number }[];
-    actionObjectives?: { id: string; objectiveId?: string; args: string[]; onCompleteActions?: string }[];
-    gatherObjectives?: { validCodes: string[]; demand: number }[];
-    itemRewards?: { itemCode: string; amount: number }[];
-    randomItemRewards?: { selectAmount: number; items: { itemCode: string; minAmount: number; maxAmount: number }[] };
-    actionRewards?: { id: string; args: string[] }[];
-    onAcceptedActions?: { id: string; args: string[] }[];
-    onFailedActions?: { id: string; args: string[] }[];
+  // Types derived from the framework's JSON schema (docs/schemas/quest.schema.json)
+  // — regenerated via `npm run sync-schemas`; editor-only strictness via intersections.
+  import type {
+    Quest as SchemaQuest, Objective as SchemaObjective, Stage as SchemaStage,
+    Action as SchemaAction, CustomObjective as SchemaCustomObjective,
+  } from "../lib/generated/questSchema";
+
+  interface Objective extends SchemaObjective { demand: number; [key: string]: any; }
+  interface CustomObjective extends SchemaCustomObjective { demand: number; type: string; [key: string]: any; }
+  type ActionDef = SchemaAction & { args: string[]; [key: string]: any };
+  type QuestConfig = Omit<SchemaQuest, "stages" | "actionObjectives" | "customObjectives" | "killObjectives" | "gatherObjectives" | "blockBreakObjectives" | "blockPlaceObjectives" | "interactObjectives"> & {
+    killObjectives?: Objective[];
+    gatherObjectives?: Objective[];
+    blockBreakObjectives?: Objective[];
+    blockPlaceObjectives?: Objective[];
+    interactObjectives?: Objective[];
+    customObjectives?: CustomObjective[];
+    actionObjectives?: ActionDef[];
     stages?: Stage[];
     [key: string]: any;
-  }
-
-  interface Stage {
-    stageTitleLangKey: string;
-    gatherObjectives?: { validCodes: string[]; demand: number }[];
-    killObjectives?: { validCodes: string[]; demand: number }[];
-    actionObjectives?: { id: string; objectiveId?: string; args: string[]; onCompleteActions?: string }[];
-    onStageCompleteActions?: { id: string; args: string[] }[];
-  }
+  };
+  type Stage = Omit<SchemaStage, "actionObjectives" | "customObjectives" | "killObjectives" | "gatherObjectives" | "blockBreakObjectives" | "blockPlaceObjectives" | "interactObjectives" | "onStageCompleteActions"> & {
+    stageTitleLangKey?: string;
+    killObjectives?: Objective[];
+    gatherObjectives?: Objective[];
+    blockBreakObjectives?: Objective[];
+    blockPlaceObjectives?: Objective[];
+    interactObjectives?: Objective[];
+    customObjectives?: CustomObjective[];
+    actionObjectives?: ActionDef[];
+    onStageCompleteActions?: ActionDef[];
+    [key: string]: any;
+  };
 
   let quests = $state<{ path: string; data: QuestConfig; category: string }[]>([]);
   let loading = $state(false);
@@ -48,6 +61,7 @@
   let saveStatus = $state("");
   let expandedSections = $state<Set<string>>(new Set(["meta","killObj","actionObj","itemRewards","actionRewards","onAccepted","stages","gatherObj","randomRewards"]));
   let selectedStage = $state<number>(0);
+  let customDataError = $state("");
 
   let showCreateForm = $state(false);
   let showDeleteDialog = $state(false);
@@ -73,6 +87,78 @@
     }
   }
 
+  // Field-level validation for the selected quest: unknown action/objective
+  // ids (vs the generated framework catalog) and missing lang keys.
+  let questIssues = $derived.by(() => {
+    const issues: { severity: "error" | "warning"; text: string }[] = [];
+    const q = currentQuest?.data;
+    if (!q) return issues;
+
+    const checkAction = (a: { id?: string }, where: string) => {
+      if (a?.id && !QUEST_ACTION_CODES.includes(a.id))
+        issues.push({ severity: "warning", text: `${where}: unknown action id "${a.id}"` });
+    };
+    const checkObjective = (o: { id?: string }, where: string) => {
+      if (o?.id && !QUEST_OBJECTIVE_CODES.includes(o.id))
+        issues.push({ severity: "warning", text: `${where}: unknown objective id "${o.id}"` });
+    };
+    const checkLangKey = (key: string | undefined, where: string) => {
+      if (!key) return;
+      const bare = key.includes(":") ? key : `${q.id.split(":")[0]}:${key}`;
+      const found = Object.values(localizationData).some(l => l && (bare in l || key in l));
+      if (!found) issues.push({ severity: "warning", text: `${where}: lang key "${key}" not found in any locale` });
+    };
+
+    // Own-domain reference checks against the pack index (itemCodes / entityCodes /
+    // allQuestIds). Vanilla "game:" codes and wildcards are skipped.
+    const packDomain = (q.id ?? "").split(":")[0] || "";
+    const isCheckable = (code?: string) =>
+      !!code && code.includes(":") && !code.startsWith("game:") && !code.includes("*");
+    const checkItemRef = (code: string | undefined, where: string) => {
+      if (!isCheckable(code)) return;
+      // check the full pack asset index (itemtypes/action-items) — skips foreign domains
+      if (code!.startsWith(packDomain + ":") && !entityCodes.includes(code!) && !itemCodes.includes(code!))
+        issues.push({ severity: "warning", text: `${where}: itemCode "${code}" not found in pack` });
+    };
+    const checkEntityRef = (code: string | undefined, where: string) => {
+      if (!isCheckable(code)) return;
+      if (code!.startsWith(packDomain + ":") && !entityCodes.includes(code!) && !itemCodes.includes(code!))
+        issues.push({ severity: "warning", text: `${where}: "${code}" not found in pack entities/items` });
+    };
+    const checkPredecessor = (id: string | undefined, where: string) => {
+      if (id && !allQuestIds.includes(id))
+        issues.push({ severity: "warning", text: `${where}: predecessor quest "${id}" not found` });
+    };
+
+    q.actionRewards?.forEach((a: SchemaAction) => checkAction(a, "actionRewards"));
+    q.onAcceptedActions?.forEach((a: SchemaAction) => checkAction(a, "onAcceptedActions"));
+    q.onFailedActions?.forEach((a: SchemaAction) => checkAction(a, "onFailedActions"));
+    checkPredecessor(q.predecessor, "predecessor");
+    (q.predecessors ?? []).forEach((p: string) => checkPredecessor(p, "predecessors"));
+    (q.itemRewards ?? []).forEach((r: { itemCode?: string }) => checkItemRef(r.itemCode, "itemRewards"));
+    (q.randomItemRewards?.items ?? []).forEach((r: { itemCode?: string }) => checkItemRef(r.itemCode, "randomItemRewards"));
+    const stages: (Stage | QuestConfig)[] = q.stages?.length ? q.stages : [q];
+    stages.forEach((s, i) => {
+      const where = q.stages?.length ? `stage ${i + 1}` : "root";
+      s.actionObjectives?.forEach(o => checkObjective(o, `${where}.actionObjectives`));
+      s.customObjectives?.forEach((o: CustomObjective) => {
+        if (o.type && !QUEST_TRACKER_TYPES.includes(o.type))
+          issues.push({ severity: "warning", text: `${where}.customObjectives: unknown tracker type "${o.type}"` });
+      });
+      s.onStageCompleteActions?.forEach((a: ActionDef) => checkAction(a, `${where}.onStageCompleteActions`));
+      // validCodes reference checks (entity-ish for kill/interact, item-ish otherwise)
+      const codeLists: [Objective[] | undefined, string][] = [
+        [s.killObjectives, "killObjectives"], [s.interactObjectives, "interactObjectives"],
+        [s.gatherObjectives, "gatherObjectives"], [s.blockBreakObjectives, "blockBreakObjectives"],
+        [s.blockPlaceObjectives, "blockPlaceObjectives"],
+      ];
+      for (const [list, name] of codeLists)
+        list?.forEach(o => o.validCodes?.forEach(c => checkEntityRef(c, `${where}.${name}`)));
+    });
+    checkLangKey(q.descriptionLangKey, "descriptionLangKey");
+    return issues;
+  });
+
   let categories = $derived.by(() => { const cats = new Set<string>(); for (const q of quests) cats.add(q.category); return Array.from(cats).sort(); });
   let allQuestIds = $derived.by(() => quests.map(q => q.data.id));
   let filteredQuests = $derived.by(() => { if (!filter) return quests; const f = filter.toLowerCase(); return quests.filter(q => q.data.id.toLowerCase().includes(f) || q.category.toLowerCase().includes(f)); });
@@ -81,21 +167,38 @@
   let currentStage = $derived.by(() => hasStages && currentQuest?.data.stages?.[selectedStage] ? currentQuest.data.stages[selectedStage] : null);
 
   function toggleSection(id: string) { if (expandedSections.has(id)) expandedSections.delete(id); else expandedSections.add(id); expandedSections = new Set(expandedSections); }
-  function markChanged() { if (!currentQuest) return; unsavedChanges.add(currentQuest.path); unsavedChanges = new Set(unsavedChanges); quests = [...quests]; }
+  function markChanged() {
+    if (!currentQuest) return;
+    unsavedChanges.add(currentQuest.path); unsavedChanges = new Set(unsavedChanges);
+    recordChange(currentQuest.path, "quest", currentQuest.data.id, currentQuest.data);
+    quests = [...quests];
+  }
 
   async function loadQuests() {
     if (!modPath) { error = t("quests.selectFolder", lang); return; }
     loading = true; error = "";
     try {
-      const [results, langResult, bosses, items] = await Promise.all([
+      const [results, langResult, bosses, items, npcs, assetCodes] = await Promise.all([
         loadQuestConfigs(modPath),
         api.loadLocalization(modPath),
         api.loadBosses(modPath).catch(() => []),
         api.loadItems(modPath).catch(() => []),
+        api.loadNpcs(modPath).catch(() => []),
+        api.listAssetCodes(modPath).catch(() => [] as string[]),
       ]);
-      entityCodes = [...new Set(bosses.map((b: any) => b.data?.entityCode).filter((c: any): c is string => typeof c === "string" && c.length > 0))].sort();
+      // entity codes for validCodes checks: boss entityCode + npc code + all
+      // entity asset codes (itemtypes/blocktypes/entities) from the pack index
+      const packDomains = new Set(results.map(r => (r.data?.id ?? "").split(":")[0]).filter(Boolean));
+      const rawNpc = npcs.map((n: any) => n.data?.code ?? n.code).filter((c: any): c is string => typeof c === "string" && c.length > 0);
+      entityCodes = [...new Set([
+        ...bosses.map((b: any) => b.data?.entityCode),
+        ...rawNpc,
+        ...rawNpc.filter(c => !c.includes(":")).flatMap(c => [...packDomains].map(d => `${d}:${c}`)),
+        ...assetCodes,
+      ].filter((c: any): c is string => typeof c === "string" && c.length > 0))].sort();
       itemCodes = [...new Set(items.map((i: any) => i.item?.itemCode).filter((c: any): c is string => typeof c === "string" && c.length > 0))].sort();
       quests = results.map(r => ({ path: r.path, data: r.data as QuestConfig, category: r.category }));
+      for (const q of quests) seedSnapshot(q.path, q.data);
       // Build localization lookup
       const langObj: Record<string, Record<string, string>> = {};
       for (const lf of langResult) {
@@ -128,7 +231,14 @@
     else if (field === "maxCharges") { const n = parseInt(value); currentQuest.data.maxCharges = isNaN(n) || n < 1 ? 1 : n; }
     else if (field === "chargeCooldown") { const n = parseInt(value); currentQuest.data.chargeCooldown = isNaN(n) ? 0 : n; }
     else if (field === "perPlayer") currentQuest.data.perPlayer = value === "true";
+    else if (field === "notifyOnComplete") currentQuest.data.notifyOnComplete = value === "" ? undefined : value === "true";
     else if (field === "predecessor") currentQuest.data.predecessor = value || undefined;
+    else if (field === "predecessors") currentQuest.data.predecessors = value.split(",").map(s => s.trim()).filter(Boolean);
+    else if (field === "descriptionLangKey") currentQuest.data.descriptionLangKey = value || undefined;
+    else if (field === "ambientActiveBoss") currentQuest.data.ambientActiveBoss = value || undefined;
+    else if (field === "killObjectiveCompleteSound") currentQuest.data.killObjectiveCompleteSound = value || undefined;
+    else if (field === "killObjectiveCompleteSoundPitch") { const n = parseFloat(value); currentQuest.data.killObjectiveCompleteSoundPitch = isNaN(n) ? undefined : n; }
+    else if (field === "killObjectiveCompleteSoundVolume") { const n = parseFloat(value); currentQuest.data.killObjectiveCompleteSoundVolume = isNaN(n) ? undefined : n; }
     else if (field === "id") currentQuest.data.id = value;
     markChanged();
   }
@@ -149,6 +259,18 @@
     const arr = target ? (target.gatherObjectives ??= []) : (currentQuest!.data.gatherObjectives ??= []);
     arr.push({ validCodes: ["game:item-code"], demand: 1 }); markChanged();
   }
+  function addObjectiveList(field: "blockBreakObjectives" | "blockPlaceObjectives" | "interactObjectives" | "customObjectives", target?: Stage) {
+    const scope: any = target ?? currentQuest!.data;
+    const arr = (scope[field] ??= []);
+    if (field === "customObjectives") arr.push({ type: QUEST_TRACKER_TYPES[0] ?? "escort", validCodes: [], demand: 1 });
+    else arr.push({ validCodes: ["game:block-code"], demand: 1 });
+    markChanged();
+  }
+  function addReputationRequirement() {
+    if (!currentQuest) return;
+    (currentQuest.data.reputationRequirements ??= []).push({ scope: "", id: "", minValue: 0, rankLangKey: "" });
+    markChanged();
+  }
   function addActionObj(type: string, target?: Stage) {
     const arr = target ? (target.actionObjectives ??= []) : (currentQuest!.data.actionObjectives ??= []);
     arr.push({ id: type, args: [currentQuest!.data.id] }); markChanged();
@@ -168,7 +290,7 @@
   function addRandomRewardItem() {
     if (!currentQuest) return;
     if (!currentQuest.data.randomItemRewards) currentQuest.data.randomItemRewards = { selectAmount: 2, items: [] };
-    currentQuest.data.randomItemRewards.items.push({ itemCode: "game:item", minAmount: 1, maxAmount: 3 }); markChanged();
+    currentQuest.data.randomItemRewards.items?.push({ itemCode: "game:item", minAmount: 1, maxAmount: 3 }); markChanged();
   }
 
   // Stages
@@ -193,27 +315,36 @@
     selectedStage = newIdx;
     markChanged();
   }
+  const OBJECTIVE_LIST_FIELDS = ["killObjectives", "gatherObjectives", "blockBreakObjectives", "blockPlaceObjectives", "interactObjectives", "customObjectives", "actionObjectives"] as const;
+
   function convertToStaged() {
     if (!currentQuest || hasStages) return;
-    const stage: Stage = { stageTitleLangKey: `${currentQuest.data.id}-stage1-title`, killObjectives: currentQuest.data.killObjectives, gatherObjectives: currentQuest.data.gatherObjectives, actionObjectives: currentQuest.data.actionObjectives };
+    const stage: Stage = { stageTitleLangKey: `${currentQuest.data.id}-stage1-title` };
+    for (const f of OBJECTIVE_LIST_FIELDS) {
+      const v = currentQuest.data[f];
+      if (v?.length) (stage as any)[f] = v;
+    }
     currentQuest.data.stages = [stage];
-    delete currentQuest.data.killObjectives; delete currentQuest.data.gatherObjectives; delete currentQuest.data.actionObjectives;
+    for (const f of OBJECTIVE_LIST_FIELDS) delete (currentQuest.data as any)[f];
     selectedStage = 0; markChanged();
   }
 
-  // Duplicate quest
+  // Duplicate quest — new id AND new file path so saving never clobbers the source.
   function duplicateQuest() {
     if (!currentQuest) return;
     const newData = JSON.parse(JSON.stringify(currentQuest.data));
     newData.id = newData.id + "-copy";
-    quests = [...quests, { path: currentQuest.path, data: newData, category: currentQuest.category }];
-    unsavedChanges.add(currentQuest.path); unsavedChanges = new Set(unsavedChanges);
+    const dir = currentQuest.path.replace(/[\\/][^\\/]+$/, "");
+    const newPath = `${dir}/${newData.id.split(":").pop()}.json`;
+    quests = [...quests, { path: newPath, data: newData, category: currentQuest.category }];
+    seedSnapshot(newPath, newData);
+    unsavedChanges.add(newPath); unsavedChanges = new Set(unsavedChanges);
     selectedQuest = quests.length - 1;
   }
 
   async function saveCurrentQuest() {
     if (!currentQuest) return; saveStatus = t("quests.saving", lang);
-    try { await saveJsonFile(currentQuest.path, currentQuest.data); unsavedChanges.delete(currentQuest.path); unsavedChanges = new Set(unsavedChanges); saveStatus = t("quests.saved", lang); setTimeout(() => saveStatus = "", 3000); }
+    try { await saveJsonFile(currentQuest.path, currentQuest.data); markSaved(currentQuest.path, currentQuest.data); unsavedChanges.delete(currentQuest.path); unsavedChanges = new Set(unsavedChanges); saveStatus = t("quests.saved", lang); setTimeout(() => saveStatus = "", 3000); }
     catch (e: any) { saveStatus = `Error: ${e?.message || e}`; }
   }
 
@@ -271,7 +402,32 @@
     if (!category) { createError = "Category is required"; return; }
 
     try {
-      await api.createQuestFile(modPath, category, id, createQuestTemplate(id, newQuestTemplate));
+      const data = createQuestTemplate(id, newQuestTemplate);
+      await api.createQuestFile(modPath, category, id, data);
+
+      // Lang stubs: <questId>-title / -desc auto-looked-up by the engine
+      const locStub = (k: string, v: string) =>
+        api.addLocalizationKey(modPath, k, v).catch(() => {});
+      const domain = id.includes(":") ? id.split(":")[0] : "";
+      const titleKey = `${id}-title`, descKey = `${id}-desc`;
+      await locStub(titleKey, "TODO: quest title");
+      await locStub(descKey, "TODO: quest description");
+      if (Array.isArray(data.stages))
+        for (const s of data.stages)
+          if (s.stageTitleLangKey) await locStub(s.stageTitleLangKey, "TODO: stage title");
+
+      // Encounter-linked template also creates the encounter stub + its name key
+      if (newQuestTemplate === "encounter") {
+        const encId = domain ? `${domain}:encounter:${id.split(":").pop()}` : id;
+        const encFile = `${modPath}/assets/${domain || modPath.split("/").pop()}/config/encounters/${id.split(":").pop()}.json`;
+        await api.createJsonFile(encFile, {
+          encounterId: encId,
+          nameKey: `${encId}-name`,
+          activationBlock: "",
+          ambient: { rotationDays: 7, activationRange: 160, respawnInGameHours: 24, bosses: [], spawnMode: "proximity" },
+        }).catch(() => {});
+        await locStub(`${encId}-name`, "TODO: encounter name");
+      }
 
       // Reload and select the new quest
       await loadQuests();
@@ -297,9 +453,19 @@
 
   $effect(() => { if (modPath) loadQuests(); });
   $effect(() => onEditorSave(saveCurrentQuest));
+  // Undo/redo: apply the stored snapshot back into the matching loaded quest.
+  $effect(() => onEditorHistory((entry, dir) => {
+    const idx = quests.findIndex(q => q.path === entry.filePath);
+    if (idx < 0) return;
+    const data = snapshotFor(entry, dir, quests[idx].path);
+    if (data == null) return;
+    quests[idx] = { ...quests[idx], data: data as QuestConfig };
+    unsavedChanges.add(entry.filePath); unsavedChanges = new Set(unsavedChanges);
+    quests = [...quests];
+  }));
 </script>
 
-{#snippet actionNode(action: {id: string; args: string[]}, onRemove: () => void, color: string)}
+{#snippet actionNode(action: {id: string; args?: string[]}, onRemove: () => void, color: string)}
   <div class="bg-zinc-950 border border-zinc-800 rounded-md p-2.5">
     <div class="flex items-center gap-2 mb-1.5">
       <span class="font-mono text-xs font-semibold" style="color: {color}">{action.id}</span>
@@ -307,10 +473,10 @@
       <button onclick={onRemove} class="p-0.5 text-zinc-600 hover:text-red-400 rounded"><X size={11} /></button>
     </div>
     <div class="flex flex-wrap gap-1 items-center">
-      {#each action.args as arg, argIdx}
-        <input type="text" value={arg} onchange={(e) => { action.args[argIdx] = (e.target as HTMLInputElement).value; markChanged(); }} class="text-[11px] font-mono w-28 px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded" />
+      {#each (action.args ?? []) as arg, argIdx}
+        <input type="text" value={arg} onchange={(e) => { if (!action.args) action.args = []; action.args[argIdx] = (e.target as HTMLInputElement).value; markChanged(); }} class="text-[11px] font-mono w-28 px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded" />
       {/each}
-      <button onclick={() => { action.args.push(""); markChanged(); }} class="text-[10px] text-zinc-600 hover:text-zinc-300 border border-dashed border-zinc-700 rounded px-1.5 py-0.5">+</button>
+      <button onclick={() => { if (!action.args) action.args = []; action.args.push(""); markChanged(); }} class="text-[10px] text-zinc-600 hover:text-zinc-300 border border-dashed border-zinc-700 rounded px-1.5 py-0.5">+</button>
     </div>
   </div>
 {/snippet}
@@ -319,7 +485,7 @@
   <div class="bg-zinc-950 border border-zinc-800 rounded-md p-2.5">
     <div class="flex items-center gap-2 mb-1.5">
       <span class="text-sm">{getObjIcon(obj.id)}</span>
-      <span class="font-mono text-xs text-blue-400 font-semibold">{obj.id}</span>
+      <span class="font-mono text-xs text-amber-400 font-semibold">{obj.id}</span>
       <span class="text-[10px] text-zinc-500 truncate flex-1">{QUEST_OBJECTIVES[obj.id]?.[lang] || QUEST_OBJECTIVES[obj.id]?.["en"] || ""}</span>
       <button onclick={onRemove} class="p-0.5 text-zinc-600 hover:text-red-400 rounded"><X size={11} /></button>
     </div>
@@ -338,19 +504,72 @@
   </div>
 {/snippet}
 
-{#snippet killGatherNode(obj: {validCodes: string[]; demand: number}, type: string, onRemove: () => void)}
-  <div class="flex items-center gap-2 bg-zinc-950 border border-zinc-800 rounded-md p-2">
-    <span class="text-sm">{type === "kill" ? "⚔️" : "📦"}</span>
-    {#if type === "kill"}
-      <AutocompleteInput value={obj.validCodes.join(", ")} suggestions={entityCodes} placeholder="entity-code" className="flex-1 text-xs font-mono" onchange={(v) => { obj.validCodes = v.split(",").map(s => s.trim()).filter(s => s); markChanged(); }} />
-    {:else}
-      <ItemPicker value={obj.validCodes.join(", ")} {modPath} {lang} placeholder="item-code" className="flex-1 text-xs font-mono" onchange={(v) => { obj.validCodes = v.split(",").map(s => s.trim()).filter(s => s); markChanged(); }} />
-    {/if}
-    <span class="text-[10px] text-zinc-500">×</span>
-    <input type="number" value={obj.demand} onchange={(e) => { const n = parseInt((e.target as HTMLInputElement).value); if (!isNaN(n)) obj.demand = n; markChanged(); }} class="w-12 text-xs text-center" />
-    <button onclick={onRemove} class="p-1 text-zinc-500 hover:text-red-400 rounded"><X size={11} /></button>
+{#snippet killGatherNode(obj: Objective, type: string, onRemove: () => void)}
+  <div class="bg-zinc-950 border border-zinc-800 rounded-md p-2 space-y-1">
+    <div class="flex items-center gap-2">
+      <span class="text-sm">{type === "kill" ? "⚔️" : type === "gather" ? "📦" : type === "break" ? "⛏️" : type === "place" ? "🧱" : type === "interact" ? "👆" : "📌"}</span>
+      {#if type === "kill" || type === "interact"}
+        <AutocompleteInput value={(obj.validCodes ?? []).join(", ")} suggestions={entityCodes} placeholder="entity-code" className="flex-1 text-xs font-mono" onchange={(v) => { obj.validCodes = v.split(",").map(s => s.trim()).filter(s => s); markChanged(); }} />
+      {:else}
+        <ItemPicker value={(obj.validCodes ?? []).join(", ")} {modPath} {lang} placeholder="item/block-code" className="flex-1 text-xs font-mono" onchange={(v) => { obj.validCodes = v.split(",").map(s => s.trim()).filter(s => s); markChanged(); }} />
+      {/if}
+      <span class="text-[10px] text-zinc-500">×</span>
+      <input type="number" value={obj.demand} onchange={(e) => { const n = parseInt((e.target as HTMLInputElement).value); if (!isNaN(n)) obj.demand = n; markChanged(); }} class="w-12 text-xs text-center" />
+      <button onclick={onRemove} class="p-1 text-zinc-500 hover:text-red-400 rounded"><X size={11} /></button>
+    </div>
+    <div class="flex items-center gap-2">
+      <input type="text" value={(obj.validTags ?? []).join(", ")} placeholder="validTags (optional)" onchange={(e) => { const v = (e.target as HTMLInputElement).value; obj.validTags = v ? v.split(",").map(s => s.trim()).filter(s => s) : undefined; markChanged(); }} class="flex-1 text-[10px] font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-400" />
+      <input type="text" value={obj.nameKey ?? ""} placeholder="nameKey (display override)" onchange={(e) => { obj.nameKey = (e.target as HTMLInputElement).value || undefined; markChanged(); }} class="flex-1 text-[10px] font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-400" />
+    </div>
+    <details class="group">
+      <summary class="text-[9px] text-zinc-600 cursor-pointer hover:text-zinc-400 select-none">{t("objective.advanced", lang)}</summary>
+      <div class="mt-1 space-y-1.5 border-l border-zinc-800 pl-2">
+        <input type="text" value={(obj.positions ?? []).join(", ")} placeholder={t("objective.positionsHint", lang)} onchange={(e) => { const v = (e.target as HTMLInputElement).value; obj.positions = v ? v.split(",").map(s => s.trim()).filter(s => s) : undefined; markChanged(); }} class="w-full text-[10px] font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-400" />
+        <div class="flex items-center gap-2">
+          <input type="text" value={obj.completeSound ?? ""} placeholder={t("objective.completeSoundHint", lang)} onchange={(e) => { obj.completeSound = (e.target as HTMLInputElement).value || undefined; markChanged(); }} class="flex-1 text-[10px] font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-400" />
+          <input type="number" step="0.1" value={obj.completePitch ?? ""} placeholder="pitch" onchange={(e) => { const v = (e.target as HTMLInputElement).value; obj.completePitch = v === "" ? undefined : parseFloat(v); markChanged(); }} class="w-14 text-[10px] px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-400" />
+          <input type="number" step="0.1" value={obj.completeVolume ?? ""} placeholder="vol" onchange={(e) => { const v = (e.target as HTMLInputElement).value; obj.completeVolume = v === "" ? undefined : parseFloat(v); markChanged(); }} class="w-14 text-[10px] px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-400" />
+          <label class="flex items-center gap-1 text-[9px] text-zinc-500 cursor-pointer whitespace-nowrap">
+            <input type="checkbox" checked={obj.removeAfterFinished ?? false} onchange={(e) => { obj.removeAfterFinished = (e.target as HTMLInputElement).checked || undefined; markChanged(); }} />
+            {t("objective.removeAfter", lang)}
+          </label>
+        </div>
+        <!-- per-objective action rewards -->
+        <div class="space-y-1">
+          <div class="flex items-center gap-1">
+            <span class="text-[9px] text-zinc-600 uppercase">{t("objective.actionRewards", lang)}</span>
+            <button onclick={() => { (obj.actionRewards ??= []).push({ id: "playsound", args: [] }); markChanged(); }} class="text-[9px] text-emerald-500 hover:text-emerald-400">+</button>
+          </div>
+          {#each (obj.actionRewards ?? []) as ar, arIdx}
+            <div class="flex items-center gap-1">
+              <AutocompleteInput value={ar.id} suggestions={QUEST_ACTION_CODES} placeholder="action-id" className="w-40 text-[10px] font-mono" onchange={(v) => { ar.id = v; markChanged(); }} />
+              <input type="text" value={(ar.args ?? []).join(" ")} placeholder="args" onchange={(e) => { ar.args = (e.target as HTMLInputElement).value ? (e.target as HTMLInputElement).value.split(" ").filter(s => s) : []; markChanged(); }} class="flex-1 text-[10px] font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-400" />
+              <button onclick={() => { obj.actionRewards?.splice(arIdx, 1); markChanged(); }} class="p-0.5 text-zinc-600 hover:text-red-400"><X size={9} /></button>
+            </div>
+          {/each}
+        </div>
+      </div>
+    </details>
   </div>
 {/snippet}
+
+{#snippet customObjNode(obj: CustomObjective, onRemove: () => void)}
+  <div class="bg-zinc-950 border border-zinc-800 rounded-md p-2 space-y-1">
+    <div class="flex items-center gap-2">
+      <span class="text-sm">🧩</span>
+      <select value={obj.type} onchange={(e) => { obj.type = (e.target as HTMLSelectElement).value; markChanged(); }} class="text-xs font-mono bg-zinc-900 border border-zinc-800 rounded px-1.5 py-0.5 text-emerald-400">
+        {#each QUEST_TRACKER_TYPES as tt}<option value={tt}>{tt}</option>{/each}
+        {#if obj.type && !QUEST_TRACKER_TYPES.includes(obj.type)}<option value={obj.type}>{obj.type} (custom)</option>{/if}
+      </select>
+      <span class="text-[10px] text-zinc-500">×</span>
+      <input type="number" value={obj.demand} onchange={(e) => { const n = parseInt((e.target as HTMLInputElement).value); if (!isNaN(n)) obj.demand = n; markChanged(); }} class="w-12 text-xs text-center" />
+      <button onclick={onRemove} class="p-1 text-zinc-500 hover:text-red-400 rounded"><X size={11} /></button>
+    </div>
+    <input type="text" value={(obj.validCodes ?? []).join(", ")} placeholder="validCodes / args (tracker-specific)" onchange={(e) => { const v = (e.target as HTMLInputElement).value; obj.validCodes = v ? v.split(",").map(s => s.trim()).filter(s => s) : undefined; markChanged(); }} class="w-full text-[10px] font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-400" />
+  </div>
+{/snippet}
+
+
 
 {#snippet sectionHeader(id: string, Icon: any, title: string, count: number, addFn?: () => void, selectFn?: (type: string) => void)}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -394,15 +613,15 @@
 
     <!-- View mode toggle -->
     <div class="flex items-center gap-0.5 bg-zinc-900 border border-zinc-800 rounded-md p-0.5 ml-3">
-      <button onclick={() => setViewMode("list")} class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors {viewMode === 'list' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><LayoutList size={12} />{lang === "ru" ? "Список" : "List"}</button>
-      <button onclick={() => setViewMode("graph")} class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors {viewMode === 'graph' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><GitBranch size={12} />{lang === "ru" ? "Граф" : "Graph"}</button>
+      <button onclick={() => setViewMode("list")} class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors {viewMode === 'list' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><LayoutList size={12} />{t("quest.list", lang)}</button>
+      <button onclick={() => setViewMode("graph")} class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors {viewMode === 'graph' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><GitBranch size={12} />{t("quest.graph", lang)}</button>
     </div>
 
     <div class="ml-auto flex items-center gap-2">
       <button onclick={() => showCreateForm = !showCreateForm} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("create.quest", lang)}</button>
       <button onclick={loadQuests} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
       {#if currentQuest}<button onclick={duplicateQuest} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Copy size={13} /></button><button onclick={() => showDeleteDialog = true} class="flex items-center gap-1.5 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Trash2 size={13} /></button>{/if}
-      {#if unsavedChanges.size > 0}<button onclick={saveCurrentQuest} class="flex items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("quests.save", lang)}</button>{/if}
+      {#if unsavedChanges.size > 0}<button onclick={saveCurrentQuest} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("quests.save", lang)}</button>{/if}
     </div>
   </div>
   {#if showCreateForm}
@@ -422,18 +641,30 @@
           <input type="text" bind:value={newQuestCategory} placeholder="new-category" class="bg-zinc-950 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-200 w-32 focus:border-emerald-500/50 focus:outline-none" />
         </div>
       </div>
-      <div class="flex flex-col gap-1">
-        <span class="text-xs text-zinc-400">{t("form.template", lang)}</span>
-        <select bind:value={newQuestTemplate} class="bg-zinc-950 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-200 focus:border-emerald-500/50 focus:outline-none">
-          <option value="blank">{lang === "ru" ? "Пустой" : "Blank"}</option>
-          <option value="kill">{lang === "ru" ? "Убить мобов" : "Kill mobs"}</option>
-          <option value="gather">{lang === "ru" ? "Собрать предметы" : "Gather items"}</option>
-          <option value="explore">{lang === "ru" ? "Дойти до точки" : "Reach waypoint"}</option>
-          <option value="staged">{lang === "ru" ? "Многоэтапный" : "Multi-stage"}</option>
-        </select>
-      </div>
       <button onclick={createQuest} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("common.create", lang)}</button>
       <button onclick={() => { showCreateForm = false; createError = ""; }} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><X size={13} /></button>
+    </div>
+    <!-- Template gallery -->
+    <div class="mt-3">
+      <div class="text-[10px] text-zinc-500 uppercase tracking-wider mb-1.5">{t("form.template", lang)}</div>
+      <div class="grid grid-cols-5 gap-1.5">
+        {#each (Object.keys(QUEST_TEMPLATES) as QuestTemplateType[]) as tpl}
+          {@const meta = QUEST_TEMPLATES[tpl]}
+          <button
+            onclick={() => newQuestTemplate = tpl}
+            class="flex flex-col items-start gap-0.5 rounded-md border px-2.5 py-2 text-left transition-colors {newQuestTemplate === tpl ? 'bg-emerald-500/10 border-emerald-500/40' : 'bg-zinc-950 border-zinc-800 hover:border-zinc-700'}"
+          >
+            <span class="text-sm leading-none">{meta.icon}</span>
+            <span class="text-[11px] font-medium {newQuestTemplate === tpl ? 'text-emerald-300' : 'text-zinc-300'}">{t(meta.nameKey, lang)}</span>
+            <span class="text-[9px] text-zinc-600 leading-tight line-clamp-2">{t(meta.descKey, lang)}</span>
+          </button>
+        {/each}
+      </div>
+      <!-- generated preview -->
+      <details class="mt-2">
+        <summary class="text-[10px] text-zinc-600 cursor-pointer hover:text-zinc-400">{t("tpl.preview", lang)}</summary>
+        <pre class="mt-1 text-[9px] font-mono text-zinc-500 bg-zinc-950 border border-zinc-800 rounded p-2 max-h-32 overflow-auto">{JSON.stringify(createQuestTemplate(newQuestId || "my-quest-id", newQuestTemplate), null, 1)}</pre>
+      </details>
     </div>
     {#if createError}<p class="mt-2 text-xs text-red-400">{createError}</p>{/if}
   </div>
@@ -458,7 +689,7 @@
               <div class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider px-2 mb-1">{cat}</div>
               {#each filteredQuests.filter(q => q.category === cat) as quest}
                 {@const idx = quests.indexOf(quest)}
-                <button onclick={() => { selectedQuest = idx; selectedStage = 0; }} class="w-full text-left px-3 py-1.5 rounded text-[11px] transition-colors {selectedQuest === idx ? 'bg-blue-500/10 text-blue-400 border border-blue-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'} {unsavedChanges.has(quest.path) ? '!border-emerald-500/40' : ''}">
+                <button onclick={() => { selectedQuest = idx; selectedStage = 0; }} class="w-full text-left px-3 py-1.5 rounded text-[11px] transition-colors {selectedQuest === idx ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'} {unsavedChanges.has(quest.path) ? '!border-emerald-500/40' : ''}">
                   {#if quest.data.stages?.length && getQuestTitle(quest.data.id)}
                     <div class="flex items-center gap-1.5">
                       <Layers size={10} class="text-purple-400 shrink-0" />
@@ -494,11 +725,20 @@
             <!-- Header -->
             <div class="flex items-center gap-3 pb-4 border-b border-zinc-800">
               <ScrollText size={20} class="text-zinc-400" />
-              <input type="text" value={currentQuest.data.id} onchange={(e) => updateMeta("id", (e.target as HTMLInputElement).value)} class="text-lg font-semibold text-zinc-100 font-mono bg-transparent border-b border-transparent hover:border-zinc-700 focus:border-blue-500 outline-none flex-1" />
+              <input type="text" value={currentQuest.data.id} onchange={(e) => updateMeta("id", (e.target as HTMLInputElement).value)} class="text-lg font-semibold text-zinc-100 font-mono bg-transparent border-b border-transparent hover:border-zinc-700 focus:border-amber-500 outline-none flex-1" />
               {#if hasStages}<span class="text-[10px] bg-purple-500/10 text-purple-400 px-2 py-0.5 rounded border border-purple-500/20">{currentQuest.data.stages?.length} stages</span>{/if}
-              {#if currentQuest.data.perPlayer}<span class="text-[10px] bg-blue-500/10 text-blue-400 px-2 py-0.5 rounded border border-blue-500/20">per-player</span>{/if}
+              {#if currentQuest.data.perPlayer}<span class="text-[10px] bg-amber-500/10 text-amber-400 px-2 py-0.5 rounded border border-amber-500/20">per-player</span>{/if}
               {#if (currentQuest.data.maxCharges ?? 1) > 1}<span class="text-[10px] bg-amber-500/10 text-amber-400 px-2 py-0.5 rounded border border-amber-500/20">{currentQuest.data.maxCharges} charges</span>{/if}
+              {#if questIssues.length}<span class="text-[10px] bg-yellow-500/10 text-yellow-400 px-2 py-0.5 rounded border border-yellow-500/30">⚠ {questIssues.length} issue{questIssues.length > 1 ? "s" : ""}</span>{/if}
             </div>
+
+            {#if questIssues.length}
+              <div class="bg-yellow-500/5 border border-yellow-500/20 rounded-md p-2.5 space-y-0.5">
+                {#each questIssues as issue}
+                  <div class="text-[11px] text-yellow-300/80 flex items-start gap-1.5"><span class="shrink-0">{issue.severity === "error" ? "🔴" : "🟡"}</span><span class="font-mono">{issue.text}</span></div>
+                {/each}
+              </div>
+            {/if}
 
             <!-- Meta -->
             <div class="grid grid-cols-4 gap-3">
@@ -515,8 +755,48 @@
                   onchange={(v) => updateMeta("predecessor", v)}
                 />
               </div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Predecessors</span>
+                <AutocompleteInput
+                  value={(currentQuest.data.predecessors ?? []).join(", ")}
+                  suggestions={allQuestIds}
+                  placeholder="quest-a, quest-b"
+                  className="w-full text-xs mt-0.5 font-mono"
+                  onchange={(v) => updateMeta("predecessors", v)}
+                />
+              </div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Notify On Complete</span>
+                <select value={currentQuest.data.notifyOnComplete === undefined ? "" : String(currentQuest.data.notifyOnComplete)} onchange={(e) => updateMeta("notifyOnComplete", (e.target as HTMLSelectElement).value)} class="w-full text-xs mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300">
+                  <option value="">default</option><option value="true">true</option><option value="false">false</option>
+                </select>
+              </div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Ambient Active Boss</span>
+                <AutocompleteInput value={currentQuest.data.ambientActiveBoss ?? ""} suggestions={entityCodes} placeholder="bossKey (gate by rotation)" className="w-full text-xs mt-0.5 font-mono" onchange={(v) => updateMeta("ambientActiveBoss", v)} />
+              </div>
               <div class="flex items-end">
-                {#if !hasStages}<button onclick={convertToStaged} class="w-full flex items-center justify-center gap-1.5 bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-purple-400 px-2 py-1.5 rounded text-xs transition-colors"><Layers size={12} />{lang === "ru" ? "→ Стадии" : "→ Stages"}</button>{/if}
+                {#if !hasStages}<button onclick={convertToStaged} class="w-full flex items-center justify-center gap-1.5 bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-purple-400 px-2 py-1.5 rounded text-xs transition-colors"><Layers size={12} />{t("quest.stages", lang)}</button>{/if}
+              </div>
+            </div>
+
+            <!-- Localization & sounds -->
+            <div class="grid grid-cols-4 gap-3">
+              <div><span class="text-[10px] text-zinc-500 uppercase">Description Lang Key</span>
+                <LangKeyInput
+                  value={currentQuest.data.descriptionLangKey ?? ""}
+                  {lang}
+                  {localizationData}
+                  placeholder="questId-desc (default)"
+                  onchange={(v) => updateMeta("descriptionLangKey", v)}
+                  oncreatekey={handleCreateLangKey}
+                />
+              </div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Kill Obj. Complete Sound</span>
+                <input type="text" value={currentQuest.data.killObjectiveCompleteSound ?? ""} placeholder="sounds/..." onchange={(e) => updateMeta("killObjectiveCompleteSound", (e.target as HTMLInputElement).value)} class="w-full text-xs mt-0.5 font-mono" />
+              </div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Sound Pitch</span>
+                <input type="number" step="0.05" value={currentQuest.data.killObjectiveCompleteSoundPitch ?? ""} placeholder="1.0" onchange={(e) => updateMeta("killObjectiveCompleteSoundPitch", (e.target as HTMLInputElement).value)} class="w-full text-xs mt-0.5" />
+              </div>
+              <div><span class="text-[10px] text-zinc-500 uppercase">Sound Volume</span>
+                <input type="number" step="0.05" value={currentQuest.data.killObjectiveCompleteSoundVolume ?? ""} placeholder="1.0" onchange={(e) => updateMeta("killObjectiveCompleteSoundVolume", (e.target as HTMLInputElement).value)} class="w-full text-xs mt-0.5" />
               </div>
             </div>
 
@@ -550,15 +830,30 @@
 
                 {#if currentStage}
                   <div class="space-y-3">
-                    <div><span class="text-[10px] text-zinc-500 uppercase">Stage Title Lang Key</span>
-                      <LangKeyInput
-                        value={currentStage.stageTitleLangKey}
-                        {lang}
-                        {localizationData}
-                        placeholder="quest-stage-title-key"
-                        onchange={(v) => { currentStage.stageTitleLangKey = v; markChanged(); }}
-                        oncreatekey={handleCreateLangKey}
-                      />
+                    <div class="grid grid-cols-3 gap-3">
+                      <div><span class="text-[10px] text-zinc-500 uppercase">Stage Title Lang Key</span>
+                        <LangKeyInput
+                          value={currentStage.stageTitleLangKey || ""}
+                          {lang}
+                          {localizationData}
+                          placeholder="quest-stage-title-key"
+                          onchange={(v) => { currentStage.stageTitleLangKey = v; markChanged(); }}
+                          oncreatekey={handleCreateLangKey}
+                        />
+                      </div>
+                      <div><span class="text-[10px] text-zinc-500 uppercase">Description Lang Key</span>
+                        <LangKeyInput
+                          value={currentStage.descriptionLangKey ?? ""}
+                          {lang}
+                          {localizationData}
+                          placeholder="questId-desc (fallback)"
+                          onchange={(v) => { currentStage.descriptionLangKey = v || undefined; markChanged(); }}
+                          oncreatekey={handleCreateLangKey}
+                        />
+                      </div>
+                      <div><span class="text-[10px] text-zinc-500 uppercase">Stage Complete Sound</span>
+                        <input type="text" value={currentStage.stageCompleteSound ?? ""} placeholder="sounds/..." onchange={(e) => { currentStage.stageCompleteSound = (e.target as HTMLInputElement).value || undefined; markChanged(); }} class="w-full text-xs mt-0.5 font-mono" />
+                      </div>
                     </div>
 
                     <!-- Stage Kill Objectives -->
@@ -587,6 +882,29 @@
                       </div>
                       {#each currentStage.actionObjectives || [] as obj, idx}
                         {@render objectiveNode(obj, () => { currentStage.actionObjectives?.splice(idx, 1); markChanged(); })}
+                      {/each}
+                    </div>
+
+                    <!-- Stage blockBreak / blockPlace / interact / custom -->
+                    {#each (["blockBreakObjectives", "blockPlaceObjectives", "interactObjectives"] as const) as field}
+                      <div class="space-y-1.5">
+                        <div class="flex items-center gap-2">
+                          <span class="text-[10px] text-zinc-500 uppercase font-semibold">{field === "blockBreakObjectives" ? (t("quest.breakBlocks", lang)) : field === "blockPlaceObjectives" ? (t("quest.placeBlocks", lang)) : (t("quest.interactObjectives", lang))}</span>
+                          <button onclick={() => addObjectiveList(field, currentStage!)} class="text-[10px] text-zinc-600 hover:text-emerald-400">+add</button>
+                        </div>
+                        {#each (currentStage[field] ?? []) as obj, idx}
+                          {@render killGatherNode(obj, field === "blockBreakObjectives" ? "break" : field === "blockPlaceObjectives" ? "place" : "interact", () => { currentStage![field]?.splice(idx, 1); markChanged(); })}
+                        {/each}
+                      </div>
+                    {/each}
+
+                    <div class="space-y-1.5">
+                      <div class="flex items-center gap-2">
+                        <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("quest.customObjectives", lang)}</span>
+                        <button onclick={() => addObjectiveList("customObjectives", currentStage!)} class="text-[10px] text-zinc-600 hover:text-emerald-400">+add</button>
+                      </div>
+                      {#each (currentStage.customObjectives ?? []) as obj, idx}
+                        {@render customObjNode(obj, () => { currentStage!.customObjectives?.splice(idx, 1); markChanged(); })}
                       {/each}
                     </div>
 
@@ -625,6 +943,34 @@
                   <div class="p-3 space-y-2 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.actionObjectives as obj, idx}{@render objectiveNode(obj, () => { currentQuest.data.actionObjectives?.splice(idx, 1); markChanged(); })}{/each}</div>
                 {/if}
               </div>
+
+              <div class="rounded-lg overflow-hidden border border-zinc-800">
+                {@render sectionHeader("blockBreak", Zap, t("quest.breakBlocks", lang), currentQuest.data.blockBreakObjectives?.length ?? 0, () => addObjectiveList("blockBreakObjectives"))}
+                {#if expandedSections.has("blockBreak") && currentQuest.data.blockBreakObjectives?.length}
+                  <div class="p-3 space-y-1.5 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.blockBreakObjectives as obj, idx}{@render killGatherNode(obj, "break", () => { currentQuest.data.blockBreakObjectives?.splice(idx, 1); markChanged(); })}{/each}</div>
+                {/if}
+              </div>
+
+              <div class="rounded-lg overflow-hidden border border-zinc-800">
+                {@render sectionHeader("blockPlace", Zap, t("quest.placeBlocks", lang), currentQuest.data.blockPlaceObjectives?.length ?? 0, () => addObjectiveList("blockPlaceObjectives"))}
+                {#if expandedSections.has("blockPlace") && currentQuest.data.blockPlaceObjectives?.length}
+                  <div class="p-3 space-y-1.5 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.blockPlaceObjectives as obj, idx}{@render killGatherNode(obj, "place", () => { currentQuest.data.blockPlaceObjectives?.splice(idx, 1); markChanged(); })}{/each}</div>
+                {/if}
+              </div>
+
+              <div class="rounded-lg overflow-hidden border border-zinc-800">
+                {@render sectionHeader("interact", Zap, t("quest.interactObjectives", lang), currentQuest.data.interactObjectives?.length ?? 0, () => addObjectiveList("interactObjectives"))}
+                {#if expandedSections.has("interact") && currentQuest.data.interactObjectives?.length}
+                  <div class="p-3 space-y-1.5 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.interactObjectives as obj, idx}{@render killGatherNode(obj, "interact", () => { currentQuest.data.interactObjectives?.splice(idx, 1); markChanged(); })}{/each}</div>
+                {/if}
+              </div>
+
+              <div class="rounded-lg overflow-hidden border border-zinc-800">
+                {@render sectionHeader("customObj", Zap, t("quest.customObjectives", lang), currentQuest.data.customObjectives?.length ?? 0, () => addObjectiveList("customObjectives"))}
+                {#if expandedSections.has("customObj") && currentQuest.data.customObjectives?.length}
+                  <div class="p-3 space-y-1.5 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.customObjectives as obj, idx}{@render customObjNode(obj, () => { currentQuest.data.customObjectives?.splice(idx, 1); markChanged(); })}{/each}</div>
+                {/if}
+              </div>
             {/if}
 
             <!-- Rewards (always shown) -->
@@ -656,7 +1002,7 @@
                       <input type="number" value={item.minAmount} onchange={(e) => { const n = parseInt((e.target as HTMLInputElement).value); if (!isNaN(n)) item.minAmount = n; markChanged(); }} class="w-10 text-xs text-center" title="min" />
                       <span class="text-[10px] text-zinc-600">-</span>
                       <input type="number" value={item.maxAmount} onchange={(e) => { const n = parseInt((e.target as HTMLInputElement).value); if (!isNaN(n)) item.maxAmount = n; markChanged(); }} class="w-10 text-xs text-center" title="max" />
-                      <button onclick={() => { currentQuest.data.randomItemRewards?.items.splice(idx, 1); markChanged(); }} class="p-1 text-zinc-500 hover:text-red-400 rounded"><X size={11} /></button>
+                      <button onclick={() => { currentQuest.data.randomItemRewards?.items?.splice(idx, 1); markChanged(); }} class="p-1 text-zinc-500 hover:text-red-400 rounded"><X size={11} /></button>
                     </div>
                   {/each}
                 </div>
@@ -679,6 +1025,47 @@
               {/if}
             </div>
 
+            <!-- Reputation Requirements -->
+            <div class="rounded-lg overflow-hidden border border-zinc-800">
+              {@render sectionHeader("repReq", Shield, t("quest.reputationRequirements", lang), currentQuest.data.reputationRequirements?.length ?? 0, addReputationRequirement)}
+              {#if expandedSections.has("repReq") && currentQuest.data.reputationRequirements?.length}
+                <div class="p-3 space-y-1.5 border-x border-b border-zinc-800 rounded-b-lg">
+                  {#each currentQuest.data.reputationRequirements as req, idx}
+                    <div class="flex items-center gap-2 bg-zinc-950 border border-zinc-800 rounded-md p-2">
+                      <input type="text" value={req.scope ?? ""} placeholder="scope (npc/faction)" onchange={(e) => { req.scope = (e.target as HTMLInputElement).value; markChanged(); }} class="w-36 text-xs font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded" />
+                      <input type="text" value={req.id ?? ""} placeholder="id" onchange={(e) => { req.id = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded" />
+                      <input type="number" value={req.minValue} onchange={(e) => { const n = parseInt((e.target as HTMLInputElement).value); if (!isNaN(n)) req.minValue = n; markChanged(); }} class="w-16 text-xs text-center" title="minValue" />
+                      <input type="text" value={req.rankLangKey ?? ""} placeholder="rankLangKey" onchange={(e) => { req.rankLangKey = (e.target as HTMLInputElement).value; markChanged(); }} class="w-40 text-xs font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded" />
+                      <button onclick={() => { currentQuest.data.reputationRequirements?.splice(idx, 1); markChanged(); }} class="p-1 text-zinc-500 hover:text-red-400 rounded"><X size={11} /></button>
+                    </div>
+                  {/each}
+                </div>
+              {/if}
+            </div>
+
+            <!-- Custom Data (encounter challenges, module extensions) -->
+            <div class="rounded-lg overflow-hidden border border-zinc-800">
+              <details class="group">
+                <summary class="flex items-center gap-2 px-4 py-2.5 bg-zinc-900/50 hover:bg-zinc-900 cursor-pointer border border-zinc-800 rounded-lg select-none">
+                  <Zap size={14} class="text-zinc-400" />
+                  <span class="text-sm font-semibold text-zinc-100">customData</span>
+                  <span class="text-zinc-500 text-xs">({Object.keys(currentQuest.data.customData ?? {}).length} keys)</span>
+                </summary>
+                <div class="p-3 border-x border-b border-zinc-800 rounded-b-lg">
+                  <p class="text-[10px] text-zinc-500 mb-2">{t("quest.arbitraryJsonForModuleExtensions", lang)}</p>
+                  <textarea
+                    class="w-full h-32 text-[11px] font-mono bg-zinc-950 border border-zinc-800 rounded p-2 text-zinc-300"
+                    value={JSON.stringify(currentQuest.data.customData ?? {}, null, 2)}
+                    onchange={(e) => {
+                      try { currentQuest.data.customData = JSON.parse((e.target as HTMLTextAreaElement).value || "{}"); customDataError = ""; markChanged(); }
+                      catch { customDataError = t("quest.invalidJson", lang); }
+                    }}
+                  ></textarea>
+                  {#if customDataError}<p class="text-[10px] text-red-400 mt-1">{customDataError}</p>{/if}
+                </div>
+              </details>
+            </div>
+
             <!-- Raw JSON -->
             <details class="border border-zinc-800 rounded-lg"><summary class="px-4 py-2 text-xs text-zinc-400 cursor-pointer hover:text-zinc-200 select-none">Raw JSON</summary><pre class="px-4 pb-4 text-[10px] font-mono text-zinc-500 overflow-auto max-h-96">{JSON.stringify(currentQuest.data, null, 2)}</pre></details>
           </div>
@@ -691,8 +1078,8 @@
 
 <ConfirmDialog
   open={showDeleteDialog}
-  title={lang === "ru" ? "Удалить квест" : "Delete Quest"}
-  message={lang === "ru" ? `Удалить квест "${currentQuest?.data.id}"?` : `Delete quest "${currentQuest?.data.id}"?`}
+  title={t("quest.deleteQuest", lang)}
+  message={t("quest.deleteQuest0", lang, [currentQuest?.data.id])}
   {lang}
   onconfirm={deleteQuest}
   oncancel={() => showDeleteDialog = false}

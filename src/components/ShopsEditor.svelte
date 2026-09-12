@@ -1,7 +1,9 @@
 <script lang="ts">
   import { RefreshCw, Save, Plus, X, AlertCircle, Trash2, Store, ChevronDown, ChevronRight, Package, Boxes, Shuffle, Ticket, HelpCircle, Gift } from "@lucide/svelte";
   import { saveJsonFile, api } from "../lib/fileService";
+  import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
   import { t, type Lang } from "../lib/i18n";
+  import { resolveDisplayName } from "../lib/displayNames";
   import { onEditorSave } from "../lib/useSaveShortcut";
   import LangKeySelect from "./LangKeySelect.svelte";
   import ItemPicker from "./ItemPicker.svelte";
@@ -79,11 +81,15 @@
       localizationData = locMap;
       questIds = quests.map((q: any) => q.data?.id).filter((id: any): id is string => typeof id === "string" && id.length > 0).sort();
       reputationKeys = npcs.map((n: any) => n.data?.code).filter((c: any): c is string => typeof c === "string" && c.length > 0).sort();
+      seedSnapshot(scopeKey(), snapshot());
     } catch (e: any) { error = e?.message || e; }
     loading = false;
   }
 
-  function markChanged() { unsaved = true; }
+  const scopeKey = () => `${modPath}::shops`;
+  const snapshot = () => ({ shopFiles, privateFiles, quizConfigs, rerollConfig, promoConfig });
+  function markChanged() { unsaved = true; recordChange(scopeKey(), "config", "shops", snapshot()); }
+  function applySnapshot(d: any) { shopFiles = d.shopFiles; privateFiles = d.privateFiles; quizConfigs = d.quizConfigs; rerollConfig = d.rerollConfig; promoConfig = d.promoConfig; unsaved = true; }
 
   async function save() {
     saveStatus = "...";
@@ -93,7 +99,8 @@
       if (rerollConfig && rerollPath) await saveJsonFile(rerollPath, rerollConfig, false);
       if (promoConfig && promoPath) await saveJsonFile(promoPath, promoConfig, false);
       for (const q of quizConfigs) await saveJsonFile(q.path, q.data, false);
-      unsaved = false; saveStatus = lang === "ru" ? "Сохранено" : "Saved";
+      markSaved(scopeKey(), snapshot());
+      unsaved = false; saveStatus = t("common.saved", lang);
       setTimeout(() => saveStatus = "", 3000);
     } catch (e: any) { saveStatus = `Error: ${e?.message || e}`; }
   }
@@ -161,7 +168,7 @@
     const c = f.data.shops[sIdx].cases;
     if (!c) return;
     if (!c.progression) c.progression = {};
-    const tier = prompt(lang === "ru" ? "Номер тира:" : "Tier number:");
+    const tier = prompt(t("shops.tierNumber", lang));
     if (!tier) return;
     c.progression[tier] = { shimmeringPerOpen: 0, shimmeringCap: 0, radiantPerOpen: 0, radiantCap: 0, abyssalPerOpen: 0, abyssalCap: 0 };
     markChanged(); shopFiles = [...shopFiles]; privateFiles = [...privateFiles];
@@ -216,14 +223,19 @@
 
   $effect(() => { if (modPath) load(); });
   $effect(() => onEditorSave(save));
+  $effect(() => onEditorHistory((entry, dir) => {
+    const data = snapshotFor(entry, dir, scopeKey());
+    if (data == null) return;
+    applySnapshot(data);
+  }));
 </script>
 
 <div class="h-full flex flex-col">
   <div class="flex items-center gap-3 px-6 py-3 border-b border-zinc-800 bg-zinc-950">
-    <h2 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><Store size={16} class="text-emerald-400" />{lang === "ru" ? "Магазины и Системы" : "Shops & Systems"}</h2>
+    <h2 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><Store size={16} class="text-emerald-400" />{t("shops.shopsSystems", lang)}</h2>
     <div class="flex items-center gap-0.5 bg-zinc-900 border border-zinc-800 rounded-md p-0.5 ml-3">
-      <button onclick={() => { tab = "shops"; selectedShop = 0; }} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'shops' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{lang === "ru" ? "Магазины" : "Shops"}</button>
-      <button onclick={() => { tab = "private"; selectedShop = 0; }} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'private' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{lang === "ru" ? "Приватные" : "Private"}</button>
+      <button onclick={() => { tab = "shops"; selectedShop = 0; }} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'shops' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{t("shops.shops", lang)}</button>
+      <button onclick={() => { tab = "private"; selectedShop = 0; }} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'private' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{t("shops.private", lang)}</button>
       <button onclick={() => { tab = "reroll"; }} class="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'reroll' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Shuffle size={12} />Reroll</button>
       <button onclick={() => { tab = "promo"; }} class="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'promo' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Ticket size={12} />Promo</button>
       <button onclick={() => { tab = "quiz"; }} class="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'quiz' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><HelpCircle size={12} />Quiz</button>
@@ -237,7 +249,7 @@
     {/if}
     <div class="flex items-center gap-2 ml-auto">
       <button onclick={load} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
-      {#if unsaved}<button onclick={save} class="flex items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{lang === "ru" ? "Сохранить" : "Save"}</button>{/if}
+      {#if unsaved}<button onclick={save} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("common.save", lang)}</button>{/if}
     </div>
   </div>
   {#if saveStatus}<div class="px-6 py-1.5 text-xs text-emerald-400 bg-emerald-500/5 border-b border-emerald-500/20">{saveStatus}</div>{/if}
@@ -261,7 +273,7 @@
                   {#if getTranslation(shop.nameKey || "")}
                     <span class="text-xs text-zinc-400 truncate">— {getTranslation(shop.nameKey || "")}</span>
                   {/if}
-                  <span class="text-[10px] text-zinc-600 ml-auto">{(shop.items || []).length} {lang === "ru" ? "товаров" : "items"}</span>
+                  <span class="text-[10px] text-zinc-600 ml-auto">{(shop.items || []).length} {t("shops.items", lang)}</span>
                   <button onclick={(e) => { e.stopPropagation(); removeShop(sIdx); }} class="text-zinc-500 hover:text-red-400 p-1"><Trash2 size={12} /></button>
                 </div>
 
@@ -274,7 +286,7 @@
                         <input type="text" value={shop.shopId} onchange={(e) => { shop.shopId = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" />
                       </div>
                       <div class="flex flex-col gap-0.5">
-                        <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Название" : "Name"}</span>
+                        <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("shops.name", lang)}</span>
                         <LangKeySelect value={shop.nameKey || ""} {lang} {localizationData} onchange={(v) => { shop.nameKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
                       </div>
                       <div class="flex flex-col gap-0.5">
@@ -305,8 +317,8 @@
                     <!-- Items -->
                     <div>
                       <div class="flex items-center justify-between mb-2">
-                        <span class="text-sm font-semibold text-zinc-200 flex items-center gap-1.5"><Boxes size={13} class="text-zinc-500" /> {lang === "ru" ? "Товары" : "Items"} ({(shop.items || []).length})</span>
-                        <button onclick={() => addShopItem(sIdx)} class="flex items-center gap-1 text-[10px] text-emerald-400 hover:text-emerald-300"><Plus size={11} /> {lang === "ru" ? "Добавить" : "Add"}</button>
+                        <span class="text-sm font-semibold text-zinc-200 flex items-center gap-1.5"><Boxes size={13} class="text-zinc-500" /> {t("shops.items2", lang)} ({(shop.items || []).length})</span>
+                        <button onclick={() => addShopItem(sIdx)} class="flex items-center gap-1 text-[10px] text-emerald-400 hover:text-emerald-300"><Plus size={11} /> {t("common.add", lang)}</button>
                       </div>
                       <div class="space-y-1.5">
                         {#each shop.items || [] as item, iIdx}
@@ -318,10 +330,11 @@
                             <div onclick={() => toggleItem(itemKey)} class="flex items-center gap-2 px-3 py-2 hover:bg-zinc-800/50 cursor-pointer transition-colors">
                               {#if expandedItems.has(itemKey)}<ChevronDown size={12} class="text-zinc-500" />{:else}<ChevronRight size={12} class="text-zinc-500" />{/if}
                               <Package size={12} class="text-zinc-500" />
-                              <span class="font-mono text-xs text-zinc-300 truncate flex-1">{item.itemCode}</span>
+                              <span class="text-xs text-zinc-200 truncate flex-1">{resolveDisplayName("item", item.itemCode, localizationData, lang) || item.itemCode}</span>
                               {#if getTranslation(item.nameKey || "")}
                                 <span class="text-[10px] text-zinc-500 truncate hidden sm:inline">{getTranslation(item.nameKey || "")}</span>
                               {/if}
+                              <span class="text-[9px] font-mono text-zinc-600 truncate max-w-24">{item.itemCode}</span>
                               <span class="text-[10px] text-emerald-400 font-mono shrink-0">{item.cost || 0}</span>
                               {#if item.caseTier}
                                 <span class="text-[9px] bg-amber-500/10 text-amber-400 px-1.5 py-0.5 rounded border border-amber-500/20 font-mono shrink-0">T{item.caseTier}</span>
@@ -336,7 +349,7 @@
                                     <ItemPicker value={item.itemCode} {modPath} {lang} onchange={(v) => { item.itemCode = v; markChanged(); }} className="w-full text-xs font-mono" />
                                   </div>
                                   <div class="flex flex-col gap-0.5">
-                                    <span class="text-[9px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Название" : "Name"}</span>
+                                    <span class="text-[9px] text-zinc-500 uppercase font-semibold">{t("shops.name", lang)}</span>
                                     <LangKeySelect value={item.nameKey || ""} {lang} {localizationData} onchange={(v) => { item.nameKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
                                   </div>
                                   <div class="flex flex-col gap-0.5">
@@ -383,7 +396,7 @@
                                 <!-- Case Pool toggle -->
                                 <div class="flex items-center gap-2">
                                   <button onclick={() => toggleCasePool(sIdx, iIdx)} class="text-[10px] {item.casePool ? 'text-amber-400 hover:text-amber-300' : 'text-zinc-500 hover:text-zinc-300'} flex items-center gap-1">
-                                    {#if item.casePool}<X size={10} /> {lang === "ru" ? "Убрать Case Pool" : "Remove Case Pool"}{:else}<Plus size={10} /> {lang === "ru" ? "Добавить Case Pool" : "Add Case Pool"}{/if}
+                                    {#if item.casePool}<X size={10} /> {t("shops.removeCasePool", lang)}{:else}<Plus size={10} /> {t("shops.addCasePool", lang)}{/if}
                                   </button>
                                 </div>
                                 {#if item.casePool}
@@ -402,7 +415,7 @@
                           </div>
                         {/each}
                         {#if (shop.items || []).length === 0}
-                          <div class="text-xs text-zinc-600 italic py-2 text-center">{lang === "ru" ? "Нет товаров" : "No items"}</div>
+                          <div class="text-xs text-zinc-600 italic py-2 text-center">{t("shops.noItems", lang)}</div>
                         {/if}
                       </div>
                     </div>
@@ -410,7 +423,7 @@
                     <!-- Case Settings toggle -->
                     <div class="border-t border-zinc-800 pt-3">
                       <button onclick={() => toggleCases(sIdx)} class="text-[10px] {shop.cases ? 'text-amber-400 hover:text-amber-300' : 'text-zinc-500 hover:text-zinc-300'} flex items-center gap-1">
-                        {#if shop.cases}<X size={10} /> {lang === "ru" ? "Убрать настройки кейсов" : "Remove Case Settings"}{:else}<Plus size={10} /> {lang === "ru" ? "Добавить настройки кейсов" : "Add Case Settings"}{/if}
+                        {#if shop.cases}<X size={10} /> {t("shops.removeCaseSettings", lang)}{:else}<Plus size={10} /> {t("shops.addCaseSettings", lang)}{/if}
                       </button>
                       {#if shop.cases}
                         <div class="grid grid-cols-2 gap-3 text-xs text-zinc-300 mt-2">
@@ -446,7 +459,7 @@
                             <span class="text-zinc-500 text-[10px] uppercase">Quality Name Keys</span>
                             <div class="flex gap-1 mt-1">
                               {#each shop.cases.qualityNameKeys as qnk, qnIdx}
-                                <input type="text" value={qnk} onchange={(e) => { shop.cases.qualityNameKeys[qnIdx] = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-[10px] font-mono bg-zinc-950 border border-zinc-800 rounded px-1" placeholder="quality {qnIdx + 1}" />
+                                <input type="text" value={qnk} onchange={(e) => { shop.cases.qualityNameKeys[qnIdx] = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-[10px] font-mono bg-zinc-950 border border-zinc-800 rounded px-1" placeholder={"quality " + (qnIdx + 1)} />
                               {/each}
                             </div>
                           </div>
@@ -488,7 +501,7 @@
                 {/if}
               </div>
             {/each}
-            <button onclick={addShop} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {lang === "ru" ? "Добавить магазин" : "Add Shop"}</button>
+            <button onclick={addShop} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {t("shops.addShop", lang)}</button>
           {:else}
             {#each privateFiles as pf}
               <div class="border border-zinc-800 rounded-lg p-4 space-y-4">
@@ -505,7 +518,7 @@
                     <input type="text" value={pf.data.id} onchange={(e) => { pf.data.id = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" />
                   </div>
                   <div class="flex flex-col gap-0.5">
-                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Заголовок" : "Title"}</span>
+                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("shops.title", lang)}</span>
                     <LangKeySelect value={pf.data.titleLangKey || ""} {lang} {localizationData} onchange={(v) => { pf.data.titleLangKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
                   </div>
                   <div class="flex flex-col gap-0.5">
@@ -539,14 +552,14 @@
                 </div>
                 {#if pf.data.customAllowance}
                   <div class="bg-zinc-900 border border-zinc-800 rounded-md p-3 space-y-2">
-                    <span class="text-xs font-semibold text-zinc-300">{lang === "ru" ? "Кастомный Allowance" : "Custom Allowance"}</span>
+                    <span class="text-xs font-semibold text-zinc-300">{t("shops.customAllowance", lang)}</span>
                     <div class="grid grid-cols-2 lg:grid-cols-3 gap-2">
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[9px] text-zinc-500 uppercase font-semibold">ID</span>
                         <input type="text" value={pf.data.customAllowance.id || ""} onchange={(e) => { pf.data.customAllowance.id = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" />
                       </div>
                       <div class="flex flex-col gap-0.5">
-                        <span class="text-[9px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Заголовок" : "Title"}</span>
+                        <span class="text-[9px] text-zinc-500 uppercase font-semibold">{t("shops.title", lang)}</span>
                         <LangKeySelect value={pf.data.customAllowance.titleLangKey || ""} {lang} {localizationData} onchange={(v) => { pf.data.customAllowance.titleLangKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
                       </div>
                       <div class="flex flex-col gap-0.5">
@@ -586,14 +599,14 @@
                 {/if}
                 {#if pf.data.customMaxAreas}
                   <div class="bg-zinc-900 border border-zinc-800 rounded-md p-3 space-y-2">
-                    <span class="text-xs font-semibold text-zinc-300">{lang === "ru" ? "Кастомные Max Areas" : "Custom Max Areas"}</span>
+                    <span class="text-xs font-semibold text-zinc-300">{t("shops.customMaxAreas", lang)}</span>
                     <div class="grid grid-cols-2 lg:grid-cols-3 gap-2">
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[9px] text-zinc-500 uppercase font-semibold">ID</span>
                         <input type="text" value={pf.data.customMaxAreas.id || ""} onchange={(e) => { pf.data.customMaxAreas.id = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" />
                       </div>
                       <div class="flex flex-col gap-0.5">
-                        <span class="text-[9px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Заголовок" : "Title"}</span>
+                        <span class="text-[9px] text-zinc-500 uppercase font-semibold">{t("shops.title", lang)}</span>
                         <LangKeySelect value={pf.data.customMaxAreas.titleLangKey || ""} {lang} {localizationData} onchange={(v) => { pf.data.customMaxAreas.titleLangKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
                       </div>
                       <div class="flex flex-col gap-0.5">
@@ -634,7 +647,7 @@
                 <!-- Categories -->
                 <div class="border border-zinc-800 rounded-md p-3 space-y-2">
                   <div class="flex items-center gap-2">
-                    <span class="text-xs font-semibold text-zinc-300">{lang === "ru" ? "Категории" : "Categories"}</span>
+                    <span class="text-xs font-semibold text-zinc-300">{t("shops.categories", lang)}</span>
                     <button onclick={() => { if (!pf.data.categories) pf.data.categories = []; pf.data.categories.push({ id: "cat-" + Date.now(), titleLangKey: "" }); markChanged(); privateFiles = [...privateFiles]; }} class="text-emerald-400 hover:text-emerald-300"><Plus size={12} /></button>
                   </div>
                   {#each pf.data.categories || [] as cat, cIdx}
@@ -648,13 +661,13 @@
                 <!-- Items -->
                 <div class="border border-zinc-800 rounded-md p-3 space-y-2">
                   <div class="flex items-center gap-2">
-                    <span class="text-xs font-semibold text-zinc-300">{lang === "ru" ? "Товары" : "Items"} ({(pf.data.items || []).length})</span>
+                    <span class="text-xs font-semibold text-zinc-300">{t("shops.items2", lang)} ({(pf.data.items || []).length})</span>
                     <button onclick={() => { if (!pf.data.items) pf.data.items = []; pf.data.items.push({ id: "item-" + Date.now(), titleLangKey: "", cost: 1, maxPurchases: 0, restockHours: 0, cooldownHours: 0, confirmBeforeBuy: false }); markChanged(); privateFiles = [...privateFiles]; }} class="text-emerald-400 hover:text-emerald-300"><Plus size={12} /></button>
                   </div>
                   {#each pf.data.items || [] as item, iIdx}
                     <div class="bg-zinc-950 border border-zinc-800 rounded p-3 space-y-2">
                       <div class="flex items-center gap-2">
-                        <input type="text" value={item.id || ""} onchange={(e) => { item.id = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs font-mono bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-blue-400" placeholder="item-id" />
+                        <input type="text" value={item.id || ""} onchange={(e) => { item.id = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs font-mono bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-amber-400" placeholder="item-id" />
                         <input type="number" value={item.cost || 0} onchange={(e) => { item.cost = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-20 text-xs bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-amber-400" placeholder="cost" />
                         <button onclick={() => { pf.data.items.splice(iIdx, 1); markChanged(); privateFiles = [...privateFiles]; }} class="p-0.5 text-zinc-500 hover:text-red-400"><X size={12} /></button>
                       </div>
@@ -792,7 +805,7 @@
                         </div>
                         {#each item.rewards || [] as reward, rIdx}
                           <div class="flex items-center gap-2 mb-1">
-                            <input type="text" value={reward.action || ""} onchange={(e) => { reward.action = (e.target as HTMLInputElement).value; markChanged(); }} class="w-32 text-[10px] font-mono bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-blue-400" placeholder="giveitem" />
+                            <input type="text" value={reward.action || ""} onchange={(e) => { reward.action = (e.target as HTMLInputElement).value; markChanged(); }} class="w-32 text-[10px] font-mono bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-amber-400" placeholder="giveitem" />
                             <input type="text" value={(reward.args || []).join(",") } onchange={(e) => { reward.args = (e.target as HTMLInputElement).value.split(",").map((s: string) => s.trim()); markChanged(); }} class="flex-1 text-[10px] font-mono bg-zinc-900 border border-zinc-700 rounded px-2 py-1" placeholder="arg1,arg2" />
                             <button onclick={() => { item.rewards.splice(rIdx, 1); markChanged(); privateFiles = [...privateFiles]; }} class="p-0.5 text-zinc-500 hover:text-red-400"><X size={10} /></button>
                           </div>
@@ -883,7 +896,7 @@
               </div>
               <!-- Conditions -->
               <div class="border border-zinc-800 rounded-md p-3 space-y-2">
-                <span class="text-xs font-semibold text-zinc-300">{lang === "ru" ? "Условия" : "Conditions"}</span>
+                <span class="text-xs font-semibold text-zinc-300">{t("shops.conditions", lang)}</span>
                 <div class="grid grid-cols-2 gap-2">
                   <div><span class="text-[9px] text-zinc-500 uppercase block mb-0.5">Valid From (UTC)</span><input type="text" value={code.conditions?.validFrom || ""} onchange={(e) => { if (!code.conditions) code.conditions = {}; code.conditions.validFrom = (e.target as HTMLInputElement).value || undefined; markChanged(); }} class="w-full text-xs font-mono" placeholder="2025-01-01T00:00:00Z" /></div>
                   <div><span class="text-[9px] text-zinc-500 uppercase block mb-0.5">Valid Until (UTC)</span><input type="text" value={code.conditions?.validUntil || ""} onchange={(e) => { if (!code.conditions) code.conditions = {}; code.conditions.validUntil = (e.target as HTMLInputElement).value || undefined; markChanged(); }} class="w-full text-xs font-mono" placeholder="2025-12-31T23:59:59Z" /></div>
@@ -935,13 +948,13 @@
                     </div>
                   {/each}
                   {#if (code.rewards||[]).length === 0}
-                    <div class="text-xs text-zinc-600 italic py-2">{lang === "ru" ? "Нет наград. Нажмите + чтобы добавить." : "No rewards. Click + to add."}</div>
+                    <div class="text-xs text-zinc-600 italic py-2">{t("shops.noRewardsClickToAdd", lang)}</div>
                   {/if}
                 </div>
               </div>
             </div>
           {:else}
-            <div class="flex-1 flex items-center justify-center text-zinc-600 text-sm">{lang === "ru" ? "Выберите промокод слева" : "Select a promo code"}</div>
+            <div class="flex-1 flex items-center justify-center text-zinc-600 text-sm">{t("shops.selectAPromoCode", lang)}</div>
           {/if}
         </div>
       </div>
@@ -949,11 +962,11 @@
   {:else if tab === "quiz" && quizConfigs.length > 0}
     <div class="flex-1 overflow-y-auto p-6">
       <div class="max-w-3xl space-y-4">
-        <h3 class="text-base font-semibold text-zinc-100 flex items-center gap-2"><HelpCircle size={18} class="text-blue-400" />Quizzes ({quizConfigs.length})</h3>
+        <h3 class="text-base font-semibold text-zinc-100 flex items-center gap-2"><HelpCircle size={18} class="text-amber-400" />Quizzes ({quizConfigs.length})</h3>
         {#each quizConfigs as quiz, qIdx}
           <div class="border border-zinc-800 rounded-lg p-4 space-y-4">
             <div class="flex items-center justify-between">
-              <span class="font-mono text-sm text-blue-400 font-semibold">{quiz.data.id}</span>
+              <span class="font-mono text-sm text-amber-400 font-semibold">{quiz.data.id}</span>
               <span class="text-[10px] text-zinc-600">{quiz.path.split(/[\\/]/).pop()}</span>
             </div>
             <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -963,12 +976,12 @@
               <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Score Attribute</span><input type="text" value={quiz.data.scoreAttributeKey || ""} onchange={(e) => { quiz.data.scoreAttributeKey = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" placeholder="domain:key" /></div>
             </div>
             <div>
-              <span class="text-[10px] text-zinc-500 uppercase block mb-1.5">{lang === "ru" ? "Правильные ответы (по вопросам)" : "Correct Answers (per question)"}</span>
+              <span class="text-[10px] text-zinc-500 uppercase block mb-1.5">{t("shops.correctAnswersPerQuestion", lang)}</span>
               <div class="flex flex-wrap gap-1.5">
                 {#each quiz.data.correctOptions || [] as opt, oIdx}
-                  <div class="flex items-center gap-1 bg-blue-500/10 border border-blue-500/30 rounded px-2 py-1">
+                  <div class="flex items-center gap-1 bg-amber-500/10 border border-amber-500/30 rounded px-2 py-1">
                     <span class="text-[10px] text-zinc-500">Q{oIdx + 1}:</span>
-                    <input type="number" value={opt} onchange={(e) => { quiz.data.correctOptions[oIdx] = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-8 text-xs text-center bg-transparent border-none p-0 text-blue-400 font-semibold focus:ring-0" />
+                    <input type="number" value={opt} onchange={(e) => { quiz.data.correctOptions[oIdx] = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-8 text-xs text-center bg-transparent border-none p-0 text-amber-400 font-semibold focus:ring-0" />
                     <button onclick={() => { quiz.data.correctOptions.splice(oIdx, 1); markChanged(); quizConfigs = [...quizConfigs]; }} class="text-zinc-600 hover:text-red-400"><X size={10} /></button>
                   </div>
                 {/each}
@@ -976,26 +989,26 @@
               </div>
             </div>
             <div>
-              <span class="text-[10px] text-zinc-500 uppercase block mb-1.5">{lang === "ru" ? "Пороги результатов (очки)" : "Result Thresholds (score)"}</span>
+              <span class="text-[10px] text-zinc-500 uppercase block mb-1.5">{t("shops.resultThresholdsScore", lang)}</span>
               <div class="flex flex-wrap gap-1.5">
                 {#each quiz.data.resultBodyScoreThresholds || [] as thr, tIdx}
                   <div class="flex items-center gap-1 bg-amber-500/10 border border-amber-500/30 rounded px-2 py-1">
-                    <span class="text-[10px] text-zinc-500">{lang === "ru" ? "Ур" : "Lv"}{tIdx + 1}:</span>
+                    <span class="text-[10px] text-zinc-500">{t("shops.lv", lang)}{tIdx + 1}:</span>
                     <input type="number" value={thr} onchange={(e) => { quiz.data.resultBodyScoreThresholds[tIdx] = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-10 text-xs text-center bg-transparent border-none p-0 text-amber-400 font-semibold focus:ring-0" />
                     <button onclick={() => { quiz.data.resultBodyScoreThresholds.splice(tIdx, 1); markChanged(); quizConfigs = [...quizConfigs]; }} class="text-zinc-600 hover:text-red-400"><X size={10} /></button>
                   </div>
                 {/each}
                 <button onclick={() => { if (!quiz.data.resultBodyScoreThresholds) quiz.data.resultBodyScoreThresholds = []; const last = quiz.data.resultBodyScoreThresholds[quiz.data.resultBodyScoreThresholds.length - 1] || 0; quiz.data.resultBodyScoreThresholds.push(last + 3); markChanged(); quizConfigs = [...quizConfigs]; }} class="text-[10px] text-emerald-400 border border-dashed border-emerald-500/30 rounded px-2 py-1 hover:bg-emerald-500/10">+ threshold</button>
               </div>
-              <div class="text-[10px] text-zinc-600 mt-1">{lang === "ru" ? "Игрок получает уровень результата если набрал >= порога очков" : "Player gets result level if score >= threshold"}</div>
+              <div class="text-[10px] text-zinc-600 mt-1">{t("shops.playerGetsResultLevelIf", lang)}</div>
             </div>
           </div>
         {/each}
       </div>
     </div>
   {:else if tab === "reroll" || tab === "promo" || tab === "quiz"}
-    <div class="flex-1 flex items-center justify-center text-sm text-zinc-500 italic">{lang === "ru" ? "Конфиг не найден" : "Config not found"}</div>
+    <div class="flex-1 flex items-center justify-center text-sm text-zinc-500 italic">{t("miscconfigs.configNotFound", lang)}</div>
   {:else}
-    <div class="flex-1 flex items-center justify-center text-sm text-zinc-500 italic">{lang === "ru" ? "Файлы магазинов не найдены" : "No shop files found"}</div>
+    <div class="flex-1 flex items-center justify-center text-sm text-zinc-500 italic">{t("shops.noShopFilesFound", lang)}</div>
   {/if}
 </div>

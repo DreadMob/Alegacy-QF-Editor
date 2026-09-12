@@ -3,7 +3,7 @@
     ATTRIBUTE_NAMES,
     isSpecialAttribute, isValueBeneficial, isValueDebuff, formatAttributeValue,
   } from "../lib/types";
-  import type { Lang } from "../lib/i18n";
+  import { t, type  Lang  } from "../lib/i18n";
 
   /**
    * ItemPreview — renders an item tooltip styled like Vintage Story's in-game UI.
@@ -129,7 +129,7 @@
       <!-- Buffs -->
       {#if sortedAttrs.buffs.length > 0}
         <div class="vs-section-header vs-buffs-header">
-          ▲▲ {lang === "ru" ? "Бонусы" : "Buffs"} ▲▲
+          ▲▲ {t("itempreview.buffs", lang)} ▲▲
         </div>
         <div class="vs-attrs">
           {#each sortedAttrs.buffs as attr}
@@ -144,7 +144,7 @@
       <!-- Debuffs -->
       {#if sortedAttrs.debuffs.length > 0}
         <div class="vs-section-header vs-debuffs-header">
-          ▼▼ {lang === "ru" ? "Штрафы" : "Debuffs"} ▼▼
+          ▼▼ {t("itempreview.debuffs", lang)} ▼▼
         </div>
         <div class="vs-attrs">
           {#each sortedAttrs.debuffs as attr}
@@ -161,7 +161,7 @@
   <!-- Actions count -->
   {#if item.actions && item.actions.length > 0}
     <div class="vs-divider"></div>
-    <div class="vs-actions">{item.actions.length} {lang === "ru" ? "действий" : "actions"}</div>
+    <div class="vs-actions">{item.actions.length} {t("itempreview.actions", lang)}</div>
   {/if}
 
   <!-- ID -->

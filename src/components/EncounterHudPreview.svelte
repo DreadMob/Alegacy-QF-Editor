@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Lang } from "../lib/i18n";
+  import { t, type  Lang  } from "../lib/i18n";
 
   interface Props {
     encounterName?: string;
@@ -90,7 +90,7 @@
 
     <!-- Timer -->
     <div class="flex items-center gap-2">
-      <span class="text-[10px] text-zinc-500">{lang === "ru" ? "Время" : "Time"}</span>
+      <span class="text-[10px] text-zinc-500">{t("encounterhudpreview.time", lang)}</span>
       <span class="text-sm font-mono font-bold text-zinc-200">{timeStr}</span>
       <span class="text-[10px] text-zinc-600">/ {totalTimeStr}</span>
     </div>
@@ -102,7 +102,7 @@
     {#if totalWaves > 1}
       <div class="space-y-1">
         <div class="flex items-center justify-between text-[10px]">
-          <span class="text-zinc-500">{lang === "ru" ? "Волна" : "Wave"}</span>
+          <span class="text-zinc-500">{t("encounterhudpreview.wave", lang)}</span>
           <span class="font-mono text-zinc-300">{currentWave} / {totalWaves}</span>
         </div>
         <div class="flex gap-1">

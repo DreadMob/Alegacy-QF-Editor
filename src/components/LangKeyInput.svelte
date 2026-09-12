@@ -80,7 +80,7 @@
         <button
           onclick={() => showDetails = !showDetails}
           class="p-1 rounded transition-colors text-emerald-400 hover:bg-emerald-500/10"
-          title={lang === "ru" ? "Ключ найден — нажми для деталей" : "Key found — click for details"}
+          title={t("langkeyinput.keyFoundClickForDetails", lang)}
         >
           <Languages size={12} />
         </button>
@@ -88,15 +88,15 @@
         <button
           onclick={() => showDetails = !showDetails}
           class="p-1 rounded transition-colors text-amber-400 hover:bg-amber-500/10"
-          title={lang === "ru" ? "Ключ не найден в локализации" : "Key not found in localization"}
+          title={t("langkeyinput.keyNotFoundInLocalization", lang)}
         >
           <AlertTriangle size={12} />
         </button>
         {#if oncreatekey}
           <button
             onclick={handleCreateKey}
-            class="p-1 rounded transition-colors text-blue-400 hover:bg-blue-500/10"
-            title={lang === "ru" ? "Создать ключ во всех локалях" : "Create key in all locales"}
+            class="p-1 rounded transition-colors text-amber-400 hover:bg-amber-500/10"
+            title={t("langkeyinput.createKeyInAllLocales", lang)}
           >
             <Plus size={12} />
           </button>
@@ -117,15 +117,15 @@
         {/each}
       {:else}
         <div class="text-[11px] text-amber-400/80">
-          {lang === "ru" ? `Ключ "${bareKey}" не найден ни в одной локали` : `Key "${bareKey}" not found in any locale`}
+          {t("langkeyinput.key0NotFoundIn", lang, [bareKey])}
         </div>
         {#if oncreatekey}
           <button
             onclick={handleCreateKey}
-            class="flex items-center gap-1.5 text-[11px] text-blue-400 hover:text-blue-300 transition-colors"
+            class="flex items-center gap-1.5 text-[11px] text-amber-400 hover:text-amber-300 transition-colors"
           >
             <Plus size={11} />
-            {lang === "ru" ? "Создать ключ во всех локалях" : "Create key in all locales"}
+            {t("langkeyinput.createKeyInAllLocales", lang)}
           </button>
         {/if}
       {/if}
@@ -138,10 +138,12 @@
       {#if preview.length > 80}
         {#if previewExpanded}
           <div class="text-[10px] text-zinc-500 italic whitespace-pre-wrap break-words leading-relaxed bg-zinc-900/50 border border-zinc-800 rounded px-2 py-1.5 max-h-32 overflow-y-auto">{preview}</div>
-          <button onclick={() => previewExpanded = false} class="text-[9px] text-zinc-600 hover:text-zinc-400 mt-0.5">{lang === "ru" ? "Свернуть ▲" : "Collapse ▲"}</button>
+          <button onclick={() => previewExpanded = false} class="text-[9px] text-zinc-600 hover:text-zinc-400 mt-0.5">{t("langkeyinput.collapse", lang)}</button>
         {:else}
-          <div class="text-[10px] text-zinc-500 italic truncate cursor-pointer" onclick={() => previewExpanded = true} title={lang === "ru" ? "Нажми чтобы развернуть" : "Click to expand"}>
-            {preview.slice(0, 80)}... <span class="text-zinc-600">({preview.length} {lang === "ru" ? "символов" : "chars"}) ▼</span>
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <!-- svelte-ignore a11y_click_events_have_key_events -->
+          <div class="text-[10px] text-zinc-500 italic truncate cursor-pointer" onclick={() => previewExpanded = true} title={t("langkeyinput.clickToExpand", lang)}>
+            {preview.slice(0, 80)}... <span class="text-zinc-600">({preview.length} {t("langkeyinput.chars", lang)}) ▼</span>
           </div>
         {/if}
       {:else}

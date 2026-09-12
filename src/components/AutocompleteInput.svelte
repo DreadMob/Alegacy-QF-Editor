@@ -13,6 +13,7 @@
   let { value, suggestions, placeholder = "", noMatchText = "Нет совпадений", className = "", onchange }: Props = $props();
 
   let open = $state(false);
+  // svelte-ignore state_referenced_locally
   let query = $state(value);
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let inputEl: HTMLInputElement | undefined = $state();

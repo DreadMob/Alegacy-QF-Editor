@@ -1,6 +1,7 @@
 <script lang="ts">
   import { RefreshCw, Save, Plus, X, AlertCircle, Trash2, Gift, Trophy, Calendar, ChevronDown, ChevronRight, Sparkles, Crown } from "@lucide/svelte";
   import { saveJsonFile, api } from "../lib/fileService";
+  import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
   import { t, type Lang } from "../lib/i18n";
   import { onEditorSave } from "../lib/useSaveShortcut";
   import LangKeySelect from "./LangKeySelect.svelte";
@@ -45,9 +46,13 @@
     expandedTier = new Set(expandedTier);
   }
 
+  const scopeKey = () => `${modPath}::seasonpass`;
+  const snapshot = () => ({ seasonFiles });
+
   function markChanged() {
     unsaved = true;
     seasonFiles = [...seasonFiles];
+    recordChange(scopeKey(), "config", "seasonpass", snapshot());
   }
 
   async function load() {
@@ -68,7 +73,7 @@
       itemCodes = [...new Set(items.map((i: any) => i.item?.itemCode).filter((c: any): c is string => typeof c === "string" && c.length > 0))].sort();
       seasonFiles = seasons.map((r: any) => ({ path: r.path, data: r.data }));
       if (seasonFiles.length > 0 && selectedFile >= seasonFiles.length) selectedFile = 0;
-      if (seasonFiles.length === 0) error = lang === "ru" ? "Файлы seasonpass не найдены (config/seasonpass.json)" : "No seasonpass files found (config/seasonpass.json)";
+      if (seasonFiles.length === 0) error = t("seasonpass.noSeasonpassFilesFoundConfig", lang);
 
       const locMap: Record<string, Record<string, string>> = {};
       for (const l of loc) {
@@ -80,15 +85,19 @@
         }
       }
       localizationData = locMap;
+      seedSnapshot(scopeKey(), snapshot());
     } catch (e: any) { error = e?.message || e; }
     loading = false;
   }
+
+  function applySnapshot(d: any) { seasonFiles = d.seasonFiles; unsaved = true; }
 
   async function save() {
     saveStatus = "...";
     try {
       for (const f of seasonFiles) await saveJsonFile(f.path, f.data, false);
-      unsaved = false; saveStatus = lang === "ru" ? "Сохранено" : "Saved";
+      markSaved(scopeKey(), snapshot());
+      unsaved = false; saveStatus = t("common.saved", lang);
       setTimeout(() => saveStatus = "", 3000);
     } catch (e: any) { saveStatus = `Error: ${e?.message || e}`; }
   }
@@ -223,11 +232,16 @@
 
   $effect(() => { if (modPath) load(); });
   $effect(() => onEditorSave(save));
+  $effect(() => onEditorHistory((entry, dir) => {
+    const data = snapshotFor(entry, dir, scopeKey());
+    if (data == null) return;
+    applySnapshot(data);
+  }));
 </script>
 
 <div class="h-full flex flex-col">
   <div class="flex items-center gap-3 px-6 py-3 border-b border-zinc-800 bg-zinc-950">
-    <h2 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><Crown size={16} class="text-amber-400" />{lang === "ru" ? "Season Pass" : "Season Pass"}</h2>
+    <h2 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><Crown size={16} class="text-amber-400" />{t("seasonpass.seasonPass", lang)}</h2>
     {#if seasonFiles.length > 1}
       <div class="flex gap-1 ml-3">
         {#each seasonFiles as f, i}
@@ -237,7 +251,7 @@
     {/if}
     <div class="ml-auto flex items-center gap-2">
       <button onclick={load} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
-      {#if unsaved}<button onclick={save} class="flex items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{lang === "ru" ? "Сохранить" : "Save"}</button>{/if}
+      {#if unsaved}<button onclick={save} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("common.save", lang)}</button>{/if}
     </div>
   </div>
   {#if saveStatus}<div class="px-6 py-1.5 text-xs text-emerald-400 bg-emerald-500/5 border-b border-emerald-500/20">{saveStatus}</div>{/if}
@@ -261,7 +275,7 @@
           </button>
         {/each}
         <button onclick={addSeason} class="mt-2 flex items-center justify-center gap-1.5 py-2 rounded-md text-xs text-emerald-400 hover:bg-emerald-500/10 border border-dashed border-emerald-500/30 transition-colors">
-          <Plus size={12} /> {lang === "ru" ? "Добавить сезон" : "Add Season"}
+          <Plus size={12} /> {t("seasonpass.addSeason", lang)}
         </button>
       </div>
 
@@ -276,50 +290,50 @@
               </div>
               <div class="flex-1">
                 <div class="text-sm font-semibold text-zinc-100">{currentSeason.SeasonId}</div>
-                <div class="text-xs text-zinc-500">{resolveLangKey(currentSeason.NameLangKey) || (lang === "ru" ? "Без названия" : "Untitled")}</div>
+                <div class="text-xs text-zinc-500">{resolveLangKey(currentSeason.NameLangKey) || (t("seasonpass.untitled", lang))}</div>
               </div>
               <button onclick={() => removeSeason(selectedSeason)} class="flex items-center gap-1 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors">
-                <Trash2 size={12} /> {lang === "ru" ? "Удалить" : "Delete"}
+                <Trash2 size={12} /> {t("miscconfigs.delete", lang)}
               </button>
             </div>
 
             <!-- Season properties -->
             <div class="bg-zinc-900/50 border border-zinc-800 rounded-lg p-4 space-y-4">
-              <h3 class="text-xs font-semibold text-zinc-400 uppercase tracking-wider">{lang === "ru" ? "Основные" : "General"}</h3>
+              <h3 class="text-xs font-semibold text-zinc-400 uppercase tracking-wider">{t("seasonpass.general", lang)}</h3>
               <div class="grid grid-cols-2 gap-3">
                 <div class="flex flex-col gap-0.5">
                   <span class="text-[10px] text-zinc-500 uppercase font-semibold">Season ID</span>
                   <input type="text" value={currentSeason.SeasonId || ""} oninput={(e) => updateSeasonField("SeasonId", (e.target as HTMLInputElement).value)} class="text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
                 </div>
                 <div class="flex flex-col gap-0.5">
-                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Иконка" : "Icon Asset"}</span>
+                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("seasonpass.iconAsset", lang)}</span>
                   <input type="text" value={currentSeason.IconAsset || ""} oninput={(e) => updateSeasonField("IconAsset", (e.target as HTMLInputElement).value)} class="text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" placeholder="domain:path" />
                 </div>
                 <div class="flex flex-col gap-0.5">
-                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Ключ названия" : "Name Lang Key"}</span>
+                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("seasonpass.nameLangKey", lang)}</span>
                   <LangKeySelect value={currentSeason.NameLangKey || ""} {lang} {localizationData} onchange={(v: string) => updateSeasonField("NameLangKey", v)} />
                 </div>
                 <div class="flex flex-col gap-0.5">
-                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Ключ описания" : "Description Lang Key"}</span>
+                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("seasonpass.descriptionLangKey", lang)}</span>
                   <LangKeySelect value={currentSeason.DescriptionLangKey || ""} {lang} {localizationData} onchange={(v: string) => updateSeasonField("DescriptionLangKey", v)} />
                 </div>
                 <div class="flex flex-col gap-0.5">
-                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Дата начала" : "Start Date"}</span>
+                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("seasonpass.startDate", lang)}</span>
                   <input type="date" value={currentSeason.StartDate || ""} oninput={(e) => updateSeasonField("StartDate", (e.target as HTMLInputElement).value)} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
                 </div>
                 <div class="flex flex-col gap-0.5">
-                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Дата окончания" : "End Date"}</span>
+                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("seasonpass.endDate", lang)}</span>
                   <input type="date" value={currentSeason.EndDate || ""} oninput={(e) => updateSeasonField("EndDate", (e.target as HTMLInputElement).value)} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
                 </div>
                 <div class="flex flex-col gap-0.5">
-                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Цвет карточки" : "Card Color"}</span>
+                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("seasonpass.cardColor", lang)}</span>
                   <div class="flex gap-2">
                     <input type="color" value={currentSeason.CardColorHex || "#8B5CF6"} oninput={(e) => updateSeasonField("CardColorHex", (e.target as HTMLInputElement).value)} class="w-10 h-8 rounded border border-zinc-800 bg-zinc-950 cursor-pointer" />
                     <input type="text" value={currentSeason.CardColorHex || ""} oninput={(e) => updateSeasonField("CardColorHex", (e.target as HTMLInputElement).value)} class="flex-1 text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
                   </div>
                 </div>
                 <div class="flex flex-col gap-0.5">
-                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Акцент карточки" : "Card Accent"}</span>
+                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("seasonpass.cardAccent", lang)}</span>
                   <div class="flex gap-2">
                     <input type="color" value={currentSeason.CardAccentHex || "#F59E0B"} oninput={(e) => updateSeasonField("CardAccentHex", (e.target as HTMLInputElement).value)} class="w-10 h-8 rounded border border-zinc-800 bg-zinc-950 cursor-pointer" />
                     <input type="text" value={currentSeason.CardAccentHex || ""} oninput={(e) => updateSeasonField("CardAccentHex", (e.target as HTMLInputElement).value)} class="flex-1 text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
@@ -347,10 +361,10 @@
             <div class="bg-zinc-900/50 border border-zinc-800 rounded-lg p-4 space-y-3">
               <div class="flex items-center gap-2">
                 <Trophy size={14} class="text-amber-400" />
-                <h3 class="text-xs font-semibold text-zinc-400 uppercase tracking-wider">{lang === "ru" ? "Уровни" : "Tiers"}</h3>
+                <h3 class="text-xs font-semibold text-zinc-400 uppercase tracking-wider">{t("seasonpass.tiers", lang)}</h3>
                 <span class="text-xs text-zinc-600 ml-auto">{currentSeason.Tiers?.length || 0}</span>
                 <button onclick={addTier} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2 py-1 rounded text-[10px] font-medium transition-colors">
-                  <Plus size={10} /> {lang === "ru" ? "Добавить" : "Add"}
+                  <Plus size={10} /> {t("common.add", lang)}
                 </button>
               </div>
               <div class="space-y-2">
@@ -379,7 +393,7 @@
                         <!-- Free Reward -->
                         <div class="bg-zinc-900/50 border border-zinc-800 rounded p-2.5 space-y-2">
                           <div class="flex items-center gap-2">
-                            <Gift size={12} class="text-blue-400" />
+                            <Gift size={12} class="text-amber-400" />
                             <span class="text-[10px] font-semibold text-zinc-400 uppercase">Free Reward</span>
                             {#if tier.FreeReward}
                               <button onclick={() => clearReward(tIdx, "FreeReward")} class="ml-auto text-[10px] text-red-400/50 hover:text-red-400">clear</button>
@@ -435,7 +449,7 @@
                   </div>
                 {/each}
                 {#if !currentSeason.Tiers || currentSeason.Tiers.length === 0}
-                  <div class="text-xs text-zinc-600 italic text-center py-2">{lang === "ru" ? "Нет уровней" : "No tiers"}</div>
+                  <div class="text-xs text-zinc-600 italic text-center py-2">{t("seasonpass.noTiers", lang)}</div>
                 {/if}
               </div>
             </div>
@@ -443,10 +457,10 @@
             <!-- Daily Challenges -->
             <div class="bg-zinc-900/50 border border-zinc-800 rounded-lg p-4 space-y-3">
               <div class="flex items-center gap-2">
-                <Calendar size={14} class="text-blue-400" />
-                <h3 class="text-xs font-semibold text-zinc-400 uppercase tracking-wider">{lang === "ru" ? "Ежедневные челленджи" : "Daily Challenges"}</h3>
+                <Calendar size={14} class="text-amber-400" />
+                <h3 class="text-xs font-semibold text-zinc-400 uppercase tracking-wider">{t("seasonpass.dailyChallenges", lang)}</h3>
                 <button onclick={() => addChallenge("DailyChallenges")} class="ml-auto flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2 py-1 rounded text-[10px] font-medium transition-colors">
-                  <Plus size={10} /> {lang === "ru" ? "Добавить" : "Add"}
+                  <Plus size={10} /> {t("common.add", lang)}
                 </button>
               </div>
               <div class="space-y-2">
@@ -468,7 +482,7 @@
                   </div>
                 {/each}
                 {#if !currentSeason.DailyChallenges || currentSeason.DailyChallenges.length === 0}
-                  <div class="text-xs text-zinc-600 italic text-center py-2">{lang === "ru" ? "Нет челленджей" : "No challenges"}</div>
+                  <div class="text-xs text-zinc-600 italic text-center py-2">{t("seasonpass.noChallenges", lang)}</div>
                 {/if}
               </div>
             </div>
@@ -477,9 +491,9 @@
             <div class="bg-zinc-900/50 border border-zinc-800 rounded-lg p-4 space-y-3">
               <div class="flex items-center gap-2">
                 <Calendar size={14} class="text-purple-400" />
-                <h3 class="text-xs font-semibold text-zinc-400 uppercase tracking-wider">{lang === "ru" ? "Еженедельные челленджи" : "Weekly Challenges"}</h3>
+                <h3 class="text-xs font-semibold text-zinc-400 uppercase tracking-wider">{t("seasonpass.weeklyChallenges", lang)}</h3>
                 <button onclick={() => addChallenge("WeeklyChallenges")} class="ml-auto flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2 py-1 rounded text-[10px] font-medium transition-colors">
-                  <Plus size={10} /> {lang === "ru" ? "Добавить" : "Add"}
+                  <Plus size={10} /> {t("common.add", lang)}
                 </button>
               </div>
               <div class="space-y-2">
@@ -501,7 +515,7 @@
                   </div>
                 {/each}
                 {#if !currentSeason.WeeklyChallenges || currentSeason.WeeklyChallenges.length === 0}
-                  <div class="text-xs text-zinc-600 italic text-center py-2">{lang === "ru" ? "Нет челленджей" : "No challenges"}</div>
+                  <div class="text-xs text-zinc-600 italic text-center py-2">{t("seasonpass.noChallenges", lang)}</div>
                 {/if}
               </div>
             </div>
@@ -509,7 +523,7 @@
             <div class="text-[10px] text-zinc-600 font-mono border-t border-zinc-800 pt-3 mt-6">{currentFile.path}</div>
           </div>
         {:else}
-          <div class="flex-1 flex items-center justify-center text-sm text-zinc-500 italic">{lang === "ru" ? "Выберите сезон или создайте новый" : "Select a season or create a new one"}</div>
+          <div class="flex-1 flex items-center justify-center text-sm text-zinc-500 italic">{t("seasonpass.selectASeasonOrCreate", lang)}</div>
         {/if}
       </div>
     </div>
@@ -517,11 +531,11 @@
     <div class="flex-1 flex flex-col items-center justify-center gap-4 text-sm text-zinc-500">
       <Crown size={32} class="text-zinc-700" />
       <div class="text-center">
-        <div class="text-zinc-400 font-medium mb-1">{lang === "ru" ? "Файлы Season Pass не найдены" : "No Season Pass files found"}</div>
-        <div class="text-xs text-zinc-600">{lang === "ru" ? "Создайте config/seasonpass.json чтобы начать" : "Create config/seasonpass.json to get started"}</div>
+        <div class="text-zinc-400 font-medium mb-1">{t("seasonpass.noSeasonPassFilesFound", lang)}</div>
+        <div class="text-xs text-zinc-600">{t("seasonpass.createConfigSeasonpassJsonTo", lang)}</div>
       </div>
       <button onclick={createSeasonPassFile} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-2 rounded-md text-xs font-medium transition-colors">
-        <Plus size={14} /> {lang === "ru" ? "Создать seasonpass.json" : "Create seasonpass.json"}
+        <Plus size={14} /> {t("seasonpass.createSeasonpassJson", lang)}
       </button>
     </div>
   {/if}

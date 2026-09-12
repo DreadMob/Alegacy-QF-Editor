@@ -3,6 +3,7 @@
   import { saveJsonFile } from "../lib/fileService";
   import { t, type Lang } from "../lib/i18n";
   import { onEditorSave } from "../lib/useSaveShortcut";
+  import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
   import InfoTooltip from "./InfoTooltip.svelte";
 
   interface Props { modPath: string; lang: Lang; }
@@ -26,9 +27,9 @@
 
   let current = $derived.by(() => config && selected >= 0 && selected < config.qualities.length ? config.qualities[selected] : null);
 
-  async function load() { if (!modPath) return; loading = true; error = ""; try { const { api } = await import("../lib/fileService"); const result = await api.loadQuality(modPath); if (result) { const [path, data] = result; config = data; configPath = path; if (config.qualities.length > 0) selected = 0; } else { error = lang === "ru" ? "qualityconfig.json не найден" : "qualityconfig.json not found"; } } catch (e: any) { error = e?.message || e; } loading = false; }
+  async function load() { if (!modPath) return; loading = true; error = ""; try { const { api } = await import("../lib/fileService"); const result = await api.loadQuality(modPath); if (result) { const [path, data] = result; config = data; configPath = path; seedSnapshot(path, data); if (data?.qualities?.length > 0) selected = 0; } else { error = t("item.qualityconfigJsonNotFound", lang); } } catch (e: any) { error = e?.message || e; } loading = false; }
 
-  function markChanged() { unsaved = true; config = { ...config! }; }
+  function markChanged() { unsaved = true; config = { ...config! }; if (configPath) recordChange(configPath, "quality", "qualityconfig", config); }
 
   function updateField(field: string, value: string) {
     if (!current) return;
@@ -75,13 +76,19 @@
     if (!config || !configPath) return;
     saveStatus = "...";
     try {
-      await saveJsonFile(configPath, config);
+      await saveJsonFile(configPath, config); markSaved(configPath, config);
       unsaved = false; saveStatus = t("bosses.saved", lang); setTimeout(() => saveStatus = "", 3000);
     } catch (e: any) { saveStatus = `Error: ${e?.message || e}`; }
   }
 
   $effect(() => { if (modPath) load(); });
   $effect(() => onEditorSave(save));
+  $effect(() => onEditorHistory((entry, dir) => {
+    if (!configPath) return;
+    const data = snapshotFor(entry, dir, configPath);
+    if (data == null) return;
+    config = data as QualityConfig; unsaved = true;
+  }));
 </script>
 
 <div class="h-full flex flex-col">
@@ -92,7 +99,7 @@
       <button onclick={addTier} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("common.add", lang)}</button>
       <button onclick={load} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
       {#if unsaved}
-        <button onclick={save} class="flex items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("quests.save", lang)}</button>
+        <button onclick={save} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("quests.save", lang)}</button>
       {/if}
     </div>
   </div>
@@ -105,7 +112,7 @@
     <div class="flex-1 flex overflow-hidden">
       <div class="w-56 border-r border-zinc-800 bg-zinc-950 flex flex-col overflow-y-auto p-2 space-y-0.5">
         {#each config.qualities as tier, idx}
-          <button onclick={() => selected = idx} class="w-full flex items-center gap-2 px-3 py-2 rounded-md text-xs transition-colors {selected === idx ? 'bg-blue-500/10 text-blue-400 border border-blue-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'}">
+          <button onclick={() => selected = idx} class="w-full flex items-center gap-2 px-3 py-2 rounded-md text-xs transition-colors {selected === idx ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'}">
             <div class="w-3 h-3 rounded-full shrink-0" style="background-color: {tier.color}"></div>
             <span class="truncate font-medium">{tier.name}</span>
             <span class="text-[10px] text-zinc-600 ml-auto">{(tier.chance * 100).toFixed(0)}%</span>
@@ -128,18 +135,18 @@
               <div><span class="text-[10px] text-zinc-500 uppercase">ID</span><input type="text" value={current.id} onchange={(e) => updateField("id", (e.target as HTMLInputElement).value)} class="w-full text-sm font-mono mt-0.5" /></div>
               <div><span class="text-[10px] text-zinc-500 uppercase">Name</span><input type="text" value={current.name} onchange={(e) => updateField("name", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
               <div><span class="text-[10px] text-zinc-500 uppercase">Color</span><div class="flex gap-2 mt-0.5"><input type="color" value={current.color} oninput={(e) => updateField("color", (e.target as HTMLInputElement).value)} class="w-10 h-8 rounded border border-zinc-700 cursor-pointer bg-transparent p-0.5" /><input type="text" value={current.color} onchange={(e) => updateField("color", (e.target as HTMLInputElement).value)} class="flex-1 text-sm font-mono" /></div></div>
-              <div><span class="text-[10px] text-zinc-500 uppercase flex items-center gap-1">Chance <InfoTooltip text={lang === "ru" ? "Шанс выпадения этого качества (0.1 = 10%). Сумма всех шансов должна быть ≤ 1.0" : "Drop chance for this quality (0.1 = 10%). Sum of all chances should be ≤ 1.0"} size={10} /></span><input type="number" step="0.01" value={current.chance} onchange={(e) => updateField("chance", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase flex items-center gap-1">Chance <InfoTooltip text={t("item.dropChanceForThisQuality", lang)} size={10} /></span><input type="number" step="0.01" value={current.chance} onchange={(e) => updateField("chance", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
               <div><span class="text-[10px] text-zinc-500 uppercase">Min Bonus %</span><input type="number" value={current.minBonusPercent} onchange={(e) => updateField("minBonusPercent", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
               <div><span class="text-[10px] text-zinc-500 uppercase">Max Bonus %</span><input type="number" value={current.maxBonusPercent} onchange={(e) => updateField("maxBonusPercent", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
-              <div><span class="text-[10px] text-zinc-500 uppercase flex items-center gap-1">Bonus Mode <InfoTooltip text={lang === "ru" ? "Какие атрибуты затрагивать: all — все, buffs — только положительные, debuffs — только отрицательные (уменьшаются)" : "Which attributes to affect: all = everything, buffs = positive only, debuffs = negative only (reduced)"} size={10} /></span><select value={current.bonusMode} onchange={(e) => updateField("bonusMode", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="all">all</option><option value="buffs">buffs</option><option value="debuffs">debuffs</option></select></div>
-              <div><span class="text-[10px] text-zinc-500 uppercase flex items-center gap-1">Per Attribute <InfoTooltip text={lang === "ru" ? "Если true — каждый атрибут получает свой случайный процент бонуса. Если false — один процент для всех атрибутов." : "If true — each attribute gets its own random bonus %. If false — one % rolled for all attributes."} size={10} /></span><select value={current.perAttribute ? "true" : "false"} onchange={(e) => updateField("perAttribute", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
-              <div><span class="text-[10px] text-zinc-500 uppercase flex items-center gap-1">Exclusive <InfoTooltip text={lang === "ru" ? "Если true — только один тип качества может быть на предмете. Если false — качества могут складываться (не рекомендуется)." : "If true — only one quality can be applied to an item. If false — multiple qualities can stack (not recommended)."} size={10} /></span><select value={current.exclusive ? "true" : "false"} onchange={(e) => updateField("exclusive", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase flex items-center gap-1">Bonus Mode <InfoTooltip text={t("item.whichAttributesToAffectAll", lang)} size={10} /></span><select value={current.bonusMode} onchange={(e) => updateField("bonusMode", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="all">all</option><option value="buffs">buffs</option><option value="debuffs">debuffs</option></select></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase flex items-center gap-1">Per Attribute <InfoTooltip text={t("item.ifTrueEachAttributeGets", lang)} size={10} /></span><select value={current.perAttribute ? "true" : "false"} onchange={(e) => updateField("perAttribute", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
+              <div><span class="text-[10px] text-zinc-500 uppercase flex items-center gap-1">Exclusive <InfoTooltip text={t("item.ifTrueOnlyOneQuality", lang)} size={10} /></span><select value={current.exclusive ? "true" : "false"} onchange={(e) => updateField("exclusive", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
             </div>
 
             <!-- Applicable Items -->
             <div class="border border-zinc-800 rounded-lg p-4">
               <div class="flex items-center justify-between mb-3">
-                <h4 class="text-sm font-semibold text-zinc-100 flex items-center gap-1.5">Applicable Items <InfoTooltip text={lang === "ru" ? "Список ID предметов (action items), к которым применяется это качество" : "List of item IDs (action items) this quality can be applied to"} size={12} /> <span class="text-zinc-500 font-normal">({current.applicableItems.length})</span></h4>
+                <h4 class="text-sm font-semibold text-zinc-100 flex items-center gap-1.5">Applicable Items <InfoTooltip text={t("item.listOfItemIdsAction", lang)} size={12} /> <span class="text-zinc-500 font-normal">({current.applicableItems.length})</span></h4>
                 <button onclick={addItem} class="flex items-center gap-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 px-2 py-1 rounded text-xs"><Plus size={11} /></button>
               </div>
               <div class="space-y-1.5 max-h-60 overflow-y-auto">

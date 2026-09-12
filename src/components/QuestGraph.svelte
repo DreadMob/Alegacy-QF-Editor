@@ -1,6 +1,6 @@
 <script lang="ts">
   import { api } from "../lib/fileService";
-  import { type Lang } from "../lib/i18n";
+  import { t, type Lang } from "../lib/i18n";
   import { RefreshCw, ZoomIn, ZoomOut, Maximize2, Layout } from "@lucide/svelte";
   import { QUEST_OBJECTIVES, QUEST_ACTIONS } from "../lib/types";
 
@@ -258,8 +258,8 @@
 
 <div class="h-full flex flex-col bg-[#0d1117]">
   <div class="flex items-center gap-3 px-4 py-2 border-b border-zinc-800/50 shrink-0">
-    <span class="text-xs font-semibold text-zinc-300">{lang === "ru" ? "Граф квестов" : "Quest Graph"}</span>
-    <span class="text-[10px] text-zinc-600">{nodes.length} · {edges.length} {lang === "ru" ? "связей" : "edges"}</span>
+    <span class="text-xs font-semibold text-zinc-300">{t("questgraph.questGraph", lang)}</span>
+    <span class="text-[10px] text-zinc-600">{nodes.length} · {edges.length} {t("dialogueflowchart.edges", lang)}</span>
     <div class="flex items-center gap-2 ml-3">
       {#each [...new Set(nodes.map(n => n.category))].slice(0, 8) as cat}
         <span class="flex items-center gap-1 text-[9px] text-zinc-500"><span class="w-2 h-2 rounded-sm" style="background:{getCatColor(cat)}"></span>{cat}</span>
@@ -329,11 +329,11 @@
         <div class="font-mono text-zinc-200 font-semibold text-[11px]">{tooltip.node.id}</div>
         <div class="text-zinc-500 mt-0.5">{tooltip.node.category}</div>
         <div class="flex gap-3 mt-1 text-[10px]">
-          <span class="text-blue-400">{tooltip.node.objectiveCount} obj</span>
+          <span class="text-amber-400">{tooltip.node.objectiveCount} obj</span>
           <span class="text-emerald-400">{tooltip.node.rewardCount} rwd</span>
           {#if tooltip.node.hasStages}<span class="text-purple-400">{tooltip.node.stageCount} stages</span>{/if}
         </div>
-        {#if tooltip.node.predecessor}<div class="text-blue-400/60 mt-1 text-[10px]">← {tooltip.node.predecessor}</div>{/if}
+        {#if tooltip.node.predecessor}<div class="text-amber-400/60 mt-1 text-[10px]">← {tooltip.node.predecessor}</div>{/if}
       </div>
     {/if}
 
@@ -346,7 +346,7 @@
             <div class="font-mono text-zinc-100 font-semibold text-sm truncate">{sn.id}</div>
             <div class="flex items-center gap-2 mt-1">
               <span class="text-[10px] px-1.5 py-0.5 rounded" style="background:{getCatColor(sn.category)}20;color:{getCatColor(sn.category)}">{sn.category}</span>
-              {#if sn.predecessor}<span class="text-[10px] text-blue-400/70">← {sn.predecessor}</span>{/if}
+              {#if sn.predecessor}<span class="text-[10px] text-amber-400/70">← {sn.predecessor}</span>{/if}
             </div>
           </div>
           <!-- Quest details -->
@@ -355,7 +355,7 @@
               <!-- Objectives -->
               {#if selectedQuestData.killObjectives?.length || selectedQuestData.actionObjectives?.length || selectedQuestData.gatherObjectives?.length}
                 <div>
-                  <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-1.5">{lang === "ru" ? "Цели" : "Objectives"}</div>
+                  <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-1.5">{t("questgraph.objectives", lang)}</div>
                   {#each selectedQuestData.killObjectives || [] as obj}
                     <div class="flex items-center gap-2 py-1 text-zinc-300"><span class="text-red-400">⚔</span><span class="font-mono">{obj.validCodes?.join(", ")}</span><span class="text-zinc-600">×{obj.demand}</span></div>
                   {/each}
@@ -363,17 +363,17 @@
                     <div class="flex items-center gap-2 py-1 text-zinc-300"><span class="text-amber-400">📦</span><span class="font-mono">{obj.validCodes?.join(", ")}</span><span class="text-zinc-600">×{obj.demand}</span></div>
                   {/each}
                   {#each selectedQuestData.actionObjectives || [] as obj}
-                    <div class="flex items-center gap-2 py-1 text-zinc-300"><span class="text-blue-400">⚡</span><span class="font-mono text-[10px]">{obj.id}</span><span class="text-zinc-500 text-[10px] truncate flex-1">{QUEST_OBJECTIVES[obj.id]?.[lang] || QUEST_OBJECTIVES[obj.id]?.["en"] || ""}</span></div>
+                    <div class="flex items-center gap-2 py-1 text-zinc-300"><span class="text-amber-400">⚡</span><span class="font-mono text-[10px]">{obj.id}</span><span class="text-zinc-500 text-[10px] truncate flex-1">{QUEST_OBJECTIVES[obj.id]?.[lang] || QUEST_OBJECTIVES[obj.id]?.["en"] || ""}</span></div>
                   {/each}
                 </div>
               {/if}
               <!-- Stages -->
               {#if selectedQuestData.stages?.length}
                 <div>
-                  <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-1.5">{lang === "ru" ? `Стадии (${selectedQuestData.stages.length})` : `Stages (${selectedQuestData.stages.length})`}</div>
+                  <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-1.5">{t("questgraph.stages0", lang, [selectedQuestData.stages.length])}</div>
                   {#each selectedQuestData.stages as stage, idx}
                     <div class="border-l-2 border-purple-500/40 pl-2 py-1 mb-1">
-                      <div class="text-[10px] text-purple-400">{lang === "ru" ? `Стадия ${idx + 1}` : `Stage ${idx + 1}`}</div>
+                      <div class="text-[10px] text-purple-400">{t("questgraph.stage0", lang, [idx + 1])}</div>
                       {#each stage.killObjectives || [] as obj}<div class="text-zinc-400 text-[10px]">⚔ {obj.validCodes?.join(",")} ×{obj.demand}</div>{/each}
                       {#each stage.actionObjectives || [] as obj}<div class="text-zinc-400 text-[10px]">⚡ {obj.id} <span class="text-zinc-600">{QUEST_OBJECTIVES[obj.id]?.[lang] || QUEST_OBJECTIVES[obj.id]?.["en"] || ""}</span></div>{/each}
                       {#each stage.gatherObjectives || [] as obj}<div class="text-zinc-400 text-[10px]">📦 {obj.validCodes?.join(",")} ×{obj.demand}</div>{/each}
@@ -384,7 +384,7 @@
               <!-- Rewards -->
               {#if selectedQuestData.itemRewards?.length || selectedQuestData.actionRewards?.length || selectedQuestData.randomItemRewards}
                 <div>
-                  <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-1.5">{lang === "ru" ? "Награды" : "Rewards"}</div>
+                  <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-1.5">{t("questgraph.rewards", lang)}</div>
                   {#each selectedQuestData.itemRewards || [] as rwd}
                     <div class="flex items-center gap-2 py-0.5 text-zinc-300"><span class="text-emerald-400">🎁</span><span class="font-mono">{rwd.itemCode}</span><span class="text-zinc-600">×{rwd.amount}</span></div>
                   {/each}
@@ -392,14 +392,14 @@
                     <div class="flex items-center gap-2 py-0.5 text-zinc-300"><span class="text-amber-400">⚙</span><span class="font-mono text-[10px]">{rwd.id}</span><span class="text-zinc-500 text-[10px] truncate flex-1">{QUEST_ACTIONS[rwd.id]?.[lang] || QUEST_ACTIONS[rwd.id]?.["en"] || ""}</span><span class="text-zinc-600 text-[10px] truncate">{rwd.args?.join(" ")}</span></div>
                   {/each}
                   {#if selectedQuestData.randomItemRewards?.items}
-                    <div class="text-zinc-500 text-[10px] mt-1">🎲 {selectedQuestData.randomItemRewards.items.length} {lang === "ru" ? "случайных" : "random"} ({lang === "ru" ? "выбрать" : "pick"} {selectedQuestData.randomItemRewards.selectAmount})</div>
+                    <div class="text-zinc-500 text-[10px] mt-1">🎲 {selectedQuestData.randomItemRewards.items.length} {t("questgraph.random", lang)} ({t("questgraph.pick", lang)} {selectedQuestData.randomItemRewards.selectAmount})</div>
                   {/if}
                 </div>
               {/if}
               <!-- Actions -->
               {#if selectedQuestData.onAcceptedActions?.length}
                 <div>
-                  <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-1.5">{lang === "ru" ? "При принятии" : "On Accepted"}</div>
+                  <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-1.5">{t("questgraph.onAccepted", lang)}</div>
                   {#each selectedQuestData.onAcceptedActions as act}
                     <div class="text-zinc-400 text-[10px] font-mono">▶ {act.id} <span class="text-zinc-600 not-italic">{QUEST_ACTIONS[act.id]?.[lang] || QUEST_ACTIONS[act.id]?.["en"] || ""}</span> {act.args?.join(" ") || ""}</div>
                   {/each}
@@ -407,17 +407,17 @@
               {/if}
               <!-- Meta -->
               <div class="border-t border-zinc-800/50 pt-2 space-y-1">
-                {#if selectedQuestData.cooldown}<div class="text-[10px] text-zinc-500">{lang === "ru" ? "Кулдаун" : "Cooldown"}: {selectedQuestData.cooldown}s</div>{/if}
-                {#if selectedQuestData.perPlayer !== undefined}<div class="text-[10px] text-zinc-500">{lang === "ru" ? "На игрока" : "Per player"}: {selectedQuestData.perPlayer}</div>{/if}
+                {#if selectedQuestData.cooldown}<div class="text-[10px] text-zinc-500">{t("questgraph.cooldown", lang)}: {selectedQuestData.cooldown}s</div>{/if}
+                {#if selectedQuestData.perPlayer !== undefined}<div class="text-[10px] text-zinc-500">{t("questgraph.perPlayer", lang)}: {selectedQuestData.perPlayer}</div>{/if}
               </div>
             {:else}
-              <div class="text-zinc-600 italic">{lang === "ru" ? "Нет данных" : "No data"}</div>
+              <div class="text-zinc-600 italic">{t("questgraph.noData", lang)}</div>
             {/if}
           </div>
           <!-- Footer -->
           <div class="px-4 py-2 border-t border-zinc-800/60">
-            <button onclick={() => onSelectQuest?.(sn.id)} class="w-full text-center bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded text-xs font-medium transition-colors">
-              {lang === "ru" ? "Редактировать" : "Edit Quest"}
+            <button onclick={() => onSelectQuest?.(sn.id)} class="w-full text-center bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded text-xs font-medium transition-colors">
+              {t("questgraph.editQuest", lang)}
             </button>
           </div>
         </div>
@@ -426,8 +426,8 @@
   </div>
 
   <div class="flex items-center gap-4 px-4 py-1.5 border-t border-zinc-800/50 text-[10px] text-zinc-600">
-    <span>LMB: {lang === "ru" ? "перетащить / панорама" : "drag / pan"}</span>
-    <span>{lang === "ru" ? "Колёсико: масштаб" : "Scroll: zoom"}</span>
-    <span>{lang === "ru" ? "Двойной клик: открыть" : "Dbl-click: open"}</span>
+    <span>LMB: {t("questgraph.dragPan", lang)}</span>
+    <span>{t("questgraph.scrollZoom", lang)}</span>
+    <span>{t("questgraph.dblClickOpen", lang)}</span>
   </div>
 </div>

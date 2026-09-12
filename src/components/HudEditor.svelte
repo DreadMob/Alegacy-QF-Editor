@@ -1,7 +1,8 @@
 ﻿<script lang="ts">
   import { Plus, Trash2, ChevronUp, ChevronDown, GripVertical } from "@lucide/svelte";
   import HudPreview from "./HudPreview.svelte";
-  import type { Lang } from "../lib/i18n";
+  import { t, type  Lang  } from "../lib/i18n";
+  import { resolveDisplayName } from "../lib/displayNames";
 
   interface HudElement {
     type: string;
@@ -40,22 +41,22 @@
 
   let { hud, encounterId, locPrefix, localizationData, lang, onChanged }: Props = $props();
 
-  const ELEMENT_TYPES = [
-    { value: "title", label: lang === "ru" ? "Р—Р°РіРѕР»РѕРІРѕРє" : "Title" },
-    { value: "modifier", label: lang === "ru" ? "РњРѕРґРёС„РёРєР°С‚РѕСЂ" : "Modifier" },
-    { value: "tier-label", label: lang === "ru" ? "РўРёСЂ-РјРµС‚РєР°" : "Tier Label" },
-    { value: "boss-name", label: lang === "ru" ? "РРјСЏ Р±РѕСЃСЃР°" : "Boss Name" },
-    { value: "fight-timer", label: lang === "ru" ? "РўР°Р№РјРµСЂ Р±РѕСЏ" : "Fight Timer" },
-    { value: "boss-health-bar", label: lang === "ru" ? "HP Р±РѕСЃСЃР°" : "Boss Health Bar" },
-    { value: "challenge-list", label: lang === "ru" ? "РЎРїРёСЃРѕРє С‡РµР»Р»РµРЅРґР¶РµР№" : "Challenge List" },
-    { value: "wave-counter", label: lang === "ru" ? "РЎС‡С‘С‚С‡РёРє РІРѕР»РЅ" : "Wave Counter" },
-    { value: "timer", label: lang === "ru" ? "РўР°Р№РјРµСЂ" : "Timer" },
-    { value: "alive-players", label: lang === "ru" ? "Р–РёРІС‹Рµ РёРіСЂРѕРєРё" : "Alive Players" },
-    { value: "difficulty-badge", label: lang === "ru" ? "Р‘РµР№РґР¶ СЃР»РѕР¶РЅРѕСЃС‚Рё" : "Difficulty Badge" },
-    { value: "mob-counter", label: lang === "ru" ? "РЎС‡С‘С‚С‡РёРє РјРѕР±РѕРІ" : "Mob Counter" },
-    { value: "kill-counter", label: lang === "ru" ? "РЎС‡С‘С‚С‡РёРє СѓР±РёР№СЃС‚РІ" : "Kill Counter" },
-    { value: "custom-text", label: lang === "ru" ? "РЎРІРѕР№ С‚РµРєСЃС‚" : "Custom Text" },
-  ];
+  const ELEMENT_TYPES = $derived([
+    { value: "title", label: t("hud.title", lang) },
+    { value: "modifier", label: t("hud.modifier", lang) },
+    { value: "tier-label", label: t("hud.tierLabel", lang) },
+    { value: "boss-name", label: t("hud.bossName", lang) },
+    { value: "fight-timer", label: t("hud.fightTimer", lang) },
+    { value: "boss-health-bar", label: t("hud.bossHealthBar", lang) },
+    { value: "challenge-list", label: t("hud.challengeList", lang) },
+    { value: "wave-counter", label: t("hud.waveCounter", lang) },
+    { value: "timer", label: t("hud.timer", lang) },
+    { value: "alive-players", label: t("hud.alivePlayers", lang) },
+    { value: "difficulty-badge", label: t("hud.difficultyBadge", lang) },
+    { value: "mob-counter", label: t("hud.mobCounter", lang) },
+    { value: "kill-counter", label: t("hud.killCounter", lang) },
+    { value: "custom-text", label: t("hud.customText", lang) },
+  ]);
 
   const POSITIONS = ["top-left", "top-center", "top-right", "bottom-center"];
   const SHOW_IF_OPTIONS = ["bossWave", "hasChallenges", "hasModifier", "hasBoss"];
@@ -149,8 +150,8 @@
   <!-- Left: Live Preview -->
   <div class="bg-zinc-950 border border-zinc-800 rounded-lg p-3">
     <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-2 flex items-center gap-2">
-      {lang === "ru" ? "РџСЂРµРґРїСЂРѕСЃРјРѕС‚СЂ HUD" : "HUD Preview"}
-      <span class="text-zinc-600 normal-case font-normal">{lang === "ru" ? "РєР»РёРє РїРѕ СЌР»РµРјРµРЅС‚Сѓ вЂ” РІС‹Р±РѕСЂ" : "click element to select"}</span>
+      {t("hud.hudPreview", lang)}
+      <span class="text-zinc-600 normal-case font-normal">{t("hud.clickElementToSelect", lang)}</span>
     </div>
     <HudPreview
       {hud}
@@ -167,19 +168,19 @@
   <div class="space-y-3">
     <!-- HUD-level settings -->
     <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-3 space-y-2">
-      <div class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "РќР°СЃС‚СЂРѕР№РєРё HUD" : "HUD Settings"}</div>
+      <div class="text-[10px] text-zinc-500 uppercase font-semibold">{t("hud.hudSettings", lang)}</div>
       <div class="grid grid-cols-2 gap-2">
         <label class="flex items-center gap-2 text-xs text-zinc-300">
           <input type="checkbox" checked={hud?.enabled ?? true} onchange={(e) => { hud.enabled = (e.target as HTMLInputElement).checked; markChanged(); }} />
-          {lang === "ru" ? "Р’РєР»СЋС‡С‘РЅ" : "Enabled"}
+          {t("hud.enabled", lang)}
         </label>
         <label class="flex items-center gap-2 text-xs text-zinc-300">
           <input type="checkbox" checked={hud?.showPlayerBoard ?? false} onchange={(e) => { hud.showPlayerBoard = (e.target as HTMLInputElement).checked; markChanged(); }} />
-          {lang === "ru" ? "Р”РѕСЃРєР° РёРіСЂРѕРєРѕРІ" : "Player Board"}
+          {t("hud.playerBoard", lang)}
         </label>
       </div>
       <div>
-        <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">{lang === "ru" ? "РўРµРјР°" : "Theme"}</span>
+        <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">{t("hud.theme", lang)}</span>
         <input type="text" value={hud?.theme || ""} placeholder="void-trials" onchange={(e) => { hud.theme = (e.target as HTMLInputElement).value || undefined; markChanged(); }} class="w-full text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
       </div>
     </div>
@@ -187,10 +188,10 @@
     <!-- Element list -->
     <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-3">
       <div class="flex items-center gap-2 mb-2">
-        <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Р­Р»РµРјРµРЅС‚С‹" : "Elements"} ({hud?.elements?.length ?? 0})</span>
+        <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("hud.elements", lang)} ({hud?.elements?.length ?? 0})</span>
         <div class="ml-auto flex items-center gap-1">
           <select onchange={onAddSelect} class="text-[10px] bg-zinc-950 border border-zinc-800 rounded px-1.5 py-1 text-zinc-200">
-            <option value="">+ {lang === "ru" ? "РґРѕР±Р°РІРёС‚СЊ" : "add"}</option>
+            <option value="">+ {t("hud.add", lang)}</option>
             {#each ELEMENT_TYPES as et}
               <option value={et.value}>{et.label}</option>
             {/each}
@@ -202,9 +203,9 @@
         {#each hud?.elements || [] as el, i (i)}
           <div
             class="flex items-center gap-1.5 rounded px-2 py-1.5 cursor-pointer transition-colors"
-            class:bg-cyan-950={selectedIdx === i}
+            class:bg-amber-950={selectedIdx === i}
             class:ring-1={selectedIdx === i}
-            class:ring-cyan-700={selectedIdx === i}
+            class:ring-amber-700={selectedIdx === i}
             draggable="true"
             ondragstart={() => onDragStart(i)}
             ondragover={(e) => e.preventDefault()}
@@ -217,7 +218,8 @@
             <GripVertical size={10} class="text-zinc-600 flex-shrink-0" />
             <span class="text-[10px] font-mono {el.enabled === false ? 'text-zinc-600 line-through' : 'text-zinc-300'}">{el.type}</span>
             {#if el.textKey}
-              <span class="text-[9px] text-zinc-500 truncate">({el.textKey})</span>
+              {@const resolved = resolveDisplayName("generic", el.textKey, localizationData, lang)}
+              <span class="text-[10px] text-zinc-200 truncate" title={el.textKey}>{resolved || el.textKey}</span>
             {/if}
             <button onclick={(e) => { e.stopPropagation(); moveElement(i, -1); }} class="ml-auto text-zinc-500 hover:text-zinc-300" title="Up">
               <ChevronUp size={10} />
@@ -231,7 +233,7 @@
           </div>
         {/each}
         {#if !hud?.elements?.length}
-          <div class="text-[10px] text-zinc-600 italic text-center py-3">{lang === "ru" ? "РќРµС‚ СЌР»РµРјРµРЅС‚РѕРІ" : "No elements"}</div>
+          <div class="text-[10px] text-zinc-600 italic text-center py-3">{t("hud.noElements", lang)}</div>
         {/if}
       </div>
     </div>
@@ -240,18 +242,18 @@
     {#if selectedEl}
       <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-3 space-y-2.5">
         <div class="text-[10px] text-zinc-500 uppercase font-semibold flex items-center gap-2">
-          {lang === "ru" ? "РЎРІРѕР№СЃС‚РІР°" : "Properties"}
-          <span class="text-cyan-400 font-mono normal-case">{selectedEl.type}</span>
+          {t("hud.properties", lang)}
+          <span class="text-amber-400 font-mono normal-case">{selectedEl.type}</span>
         </div>
 
         <!-- Common properties -->
         <div class="grid grid-cols-2 gap-2">
           <label class="flex items-center gap-2 text-xs text-zinc-300">
             <input type="checkbox" checked={selectedEl.enabled ?? true} onchange={(e) => { selectedEl.enabled = (e.target as HTMLInputElement).checked; markChanged(); }} />
-            {lang === "ru" ? "Р’РєР»СЋС‡С‘РЅ" : "Enabled"}
+            {t("hud.enabled", lang)}
           </label>
           <div>
-            <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">{lang === "ru" ? "РџРѕР·РёС†РёСЏ" : "Position"}</span>
+            <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">{t("hud.position", lang)}</span>
             <select value={selectedEl.position || "top-left"} onchange={onPositionChange} class="w-full text-[10px] bg-zinc-950 border border-zinc-800 rounded px-1.5 py-1 text-zinc-200">
               {#each POSITIONS as p}<option value={p}>{p}</option>{/each}
             </select>
@@ -291,15 +293,15 @@
 
         <!-- showIf conditions -->
         <div>
-          <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">{lang === "ru" ? "РЈСЃР»РѕРІРёСЏ РІРёРґРёРјРѕСЃС‚Рё" : "Show If"}</span>
+          <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">{t("hud.showIf", lang)}</span>
           <div class="flex flex-wrap gap-1.5">
             {#each SHOW_IF_OPTIONS as cond}
               <button
                 onclick={() => toggleShowIf(selectedEl, cond)}
                 class="text-[10px] px-2 py-0.5 rounded border transition-colors"
-                class:bg-cyan-500={isShowIfSet(selectedEl, cond)}
+                class:bg-amber-500={isShowIfSet(selectedEl, cond)}
                 class:text-white={isShowIfSet(selectedEl, cond)}
-                class:border-cyan-500={isShowIfSet(selectedEl, cond)}
+                class:border-amber-500={isShowIfSet(selectedEl, cond)}
                 class:bg-zinc-950={!isShowIfSet(selectedEl, cond)}
                 class:text-zinc-400={!isShowIfSet(selectedEl, cond)}
                 class:border-zinc-700={!isShowIfSet(selectedEl, cond)}
@@ -312,14 +314,14 @@
         {#if selectedEl.type === "title" || selectedEl.type === "custom-text"}
           <div>
             <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">textKey</span>
-            <input type="text" value={selectedEl.textKey || ""} placeholder="albase:encounter-title or {difficulty}" onchange={(e) => { selectedEl.textKey = (e.target as HTMLInputElement).value || undefined; markChanged(); }} class="w-full text-[10px] font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" />
+            <input type="text" value={selectedEl.textKey || ""} placeholder={'albase:encounter-title or {difficulty}'} onchange={(e) => { selectedEl.textKey = (e.target as HTMLInputElement).value || undefined; markChanged(); }} class="w-full text-[10px] font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" />
           </div>
         {/if}
 
         {#if selectedEl.type === "custom-text" || selectedEl.type === "wave-counter" || selectedEl.type === "timer" || selectedEl.type === "alive-players" || selectedEl.type === "mob-counter"}
           <div>
             <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">format</span>
-            <input type="text" value={selectedEl.format || ""} placeholder="{0}/{1}" onchange={(e) => { selectedEl.format = (e.target as HTMLInputElement).value || undefined; markChanged(); }} class="w-full text-[10px] font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" />
+            <input type="text" value={selectedEl.format || ""} placeholder={"{0}/{1}"} onchange={(e) => { selectedEl.format = (e.target as HTMLInputElement).value || undefined; markChanged(); }} class="w-full text-[10px] font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" />
           </div>
         {/if}
 
@@ -327,7 +329,7 @@
           <div class="space-y-2 border-t border-zinc-800 pt-2">
             <label class="flex items-center gap-2 text-xs text-zinc-300">
               <input type="checkbox" checked={selectedEl.showLimit ?? false} onchange={(e) => { selectedEl.showLimit = (e.target as HTMLInputElement).checked; markChanged(); }} />
-              {lang === "ru" ? "РџРѕРєР°Р·Р°С‚СЊ Р»РёРјРёС‚" : "Show Limit"}
+              {t("hud.showLimit", lang)}
             </label>
             <div>
               <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">softResetKey</span>
@@ -343,21 +345,21 @@
         {#if selectedEl.type === "boss-name"}
           <label class="flex items-center gap-2 text-xs text-zinc-300 border-t border-zinc-800 pt-2">
             <input type="checkbox" checked={selectedEl.showTimer ?? false} onchange={(e) => { selectedEl.showTimer = (e.target as HTMLInputElement).checked; markChanged(); }} />
-            {lang === "ru" ? "РџРѕРєР°Р·Р°С‚СЊ С‚Р°Р№РјРµСЂ" : "Show Timer"}
+            {t("hud.showTimer", lang)}
           </label>
         {/if}
 
         {#if selectedEl.type === "timer"}
           <label class="flex items-center gap-2 text-xs text-zinc-300 border-t border-zinc-800 pt-2">
             <input type="checkbox" checked={selectedEl.countdown ?? false} onchange={(e) => { selectedEl.countdown = (e.target as HTMLInputElement).checked; markChanged(); }} />
-            {lang === "ru" ? "РћР±СЂР°С‚РЅС‹Р№ РѕС‚СЃС‡С‘С‚" : "Countdown"}
+            {t("hud.countdown", lang)}
           </label>
         {/if}
 
         {#if selectedEl.type === "boss-health-bar"}
           <label class="flex items-center gap-2 text-xs text-zinc-300 border-t border-zinc-800 pt-2">
             <input type="checkbox" checked={selectedEl.showOnlyDuringBossWave ?? false} onchange={(e) => { selectedEl.showOnlyDuringBossWave = (e.target as HTMLInputElement).checked; markChanged(); }} />
-            {lang === "ru" ? "РўРѕР»СЊРєРѕ РІРѕ РІСЂРµРјСЏ Р±РѕСЃСЃ-РІРѕР»РЅС‹" : "Only during boss wave"}
+            {t("hud.onlyDuringBossWave", lang)}
           </label>
         {/if}
 
@@ -366,19 +368,19 @@
             <div class="flex gap-4">
               <label class="flex items-center gap-2 text-xs text-zinc-300">
                 <input type="checkbox" checked={selectedEl.showStatus ?? true} onchange={(e) => { selectedEl.showStatus = (e.target as HTMLInputElement).checked; markChanged(); }} />
-                {lang === "ru" ? "РЎС‚Р°С‚СѓСЃ" : "Status"}
+                {t("hud.status", lang)}
               </label>
               <label class="flex items-center gap-2 text-xs text-zinc-300">
                 <input type="checkbox" checked={selectedEl.showProgress ?? true} onchange={(e) => { selectedEl.showProgress = (e.target as HTMLInputElement).checked; markChanged(); }} />
-                {lang === "ru" ? "РџСЂРѕРіСЂРµСЃСЃ" : "Progress"}
+                {t("hud.progress", lang)}
               </label>
               <label class="flex items-center gap-2 text-xs text-zinc-300">
                 <input type="checkbox" checked={selectedEl.showAbilityCode ?? true} onchange={(e) => { selectedEl.showAbilityCode = (e.target as HTMLInputElement).checked; markChanged(); }} />
-                {lang === "ru" ? "РљРѕРґ СЃРїРѕСЃРѕР±РЅРѕСЃС‚Рё" : "Ability Code"}
+                {t("hud.abilityCode", lang)}
               </label>
             </div>
             <details class="text-[10px]">
-              <summary class="text-zinc-500 cursor-pointer hover:text-zinc-300">{lang === "ru" ? "РљР»СЋС‡Рё Р»РѕРєР°Р»РёР·Р°С†РёРё СЃС‚Р°С‚СѓСЃРѕРІ" : "Status Keys"}</summary>
+              <summary class="text-zinc-500 cursor-pointer hover:text-zinc-300">{t("hud.statusKeys", lang)}</summary>
               <div class="grid grid-cols-2 gap-1.5 mt-1.5">
                 {#each ["active", "passed", "failed", "pending"] as status}
                   <div>
@@ -389,7 +391,7 @@
               </div>
             </details>
             <details class="text-[10px]">
-              <summary class="text-zinc-500 cursor-pointer hover:text-zinc-300">{lang === "ru" ? "Р¤РѕР»Р±СЌРєРё СЃС‚Р°С‚СѓСЃРѕРІ" : "Status Fallbacks"}</summary>
+              <summary class="text-zinc-500 cursor-pointer hover:text-zinc-300">{t("hud.statusFallbacks", lang)}</summary>
               <div class="grid grid-cols-2 gap-1.5 mt-1.5">
                 {#each ["active", "passed", "failed", "pending"] as status}
                   <div>
@@ -404,7 +406,7 @@
       </div>
     {:else}
       <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-4 text-center">
-        <span class="text-[10px] text-zinc-600">{lang === "ru" ? "Р’С‹Р±РµСЂРёС‚Рµ СЌР»РµРјРµРЅС‚ РґР»СЏ СЂРµРґР°РєС‚РёСЂРѕРІР°РЅРёСЏ" : "Select an element to edit"}</span>
+        <span class="text-[10px] text-zinc-600">{t("hud.selectAnElementToEdit", lang)}</span>
       </div>
     {/if}
   </div>

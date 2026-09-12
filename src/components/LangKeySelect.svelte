@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Search, ChevronDown, Plus, X, Languages, AlertTriangle } from "@lucide/svelte";
-  import type { Lang } from "../lib/i18n";
+  import { t, type  Lang  } from "../lib/i18n";
 
   /**
    * LangKeySelect — searchable dropdown for selecting localization keys.
@@ -113,8 +113,8 @@
       {#if value && !keyExists && oncreatekey}
         <button
           onclick={handleCreateKey}
-          class="p-1 rounded text-blue-400 hover:bg-blue-500/10 shrink-0"
-          title={lang === "ru" ? "Создать ключ" : "Create key"}
+          class="p-1 rounded text-amber-400 hover:bg-amber-500/10 shrink-0"
+          title={t("langkeyselect.createKey", lang)}
         >
           <Plus size={12} />
         </button>
@@ -122,7 +122,7 @@
       <button
         onclick={toggleMode}
         class="p-1 rounded text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 shrink-0"
-        title={lang === "ru" ? "Переключить на выбор" : "Switch to select"}
+        title={t("langkeyselect.switchToSelect", lang)}
       >
         <Languages size={12} />
       </button>
@@ -131,10 +131,10 @@
       <div class="text-[10px] text-emerald-400/70 truncate mt-0.5 italic">{displayValue}</div>
     {:else if value && !keyExists}
       <div class="text-[10px] text-amber-400/70 truncate mt-0.5 italic">
-        {lang === "ru" ? "Ключ не найден" : "Key not found"}
+        {t("langkeyselect.keyNotFound", lang)}
         {#if oncreatekey}
-          <button onclick={handleCreateKey} class="text-blue-400 hover:text-blue-300 ml-1 underline">
-            {lang === "ru" ? "создать" : "create"}
+          <button onclick={handleCreateKey} class="text-amber-400 hover:text-amber-300 ml-1 underline">
+            {t("langkeyselect.create", lang)}
           </button>
         {/if}
       </div>
@@ -155,7 +155,7 @@
       <button
         onclick={toggleMode}
         class="p-1 rounded text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 shrink-0"
-        title={lang === "ru" ? "Ввести новый ключ" : "Type new key"}
+        title={t("langkeyselect.typeNewKey", lang)}
       >
         <Plus size={12} />
       </button>
@@ -168,9 +168,9 @@
           {/if}
         {:else}
           <div class="text-[10px] text-amber-400/70 truncate flex-1 italic">
-            {lang === "ru" ? "Ключ не найден" : "Key not found"}
+            {t("langkeyselect.keyNotFound", lang)}
             {#if oncreatekey}
-              <button onclick={handleCreateKey} class="text-blue-400 hover:text-blue-300 ml-1 underline">{lang === "ru" ? "создать" : "create"}</button>
+              <button onclick={handleCreateKey} class="text-amber-400 hover:text-amber-300 ml-1 underline">{t("langkeyselect.create", lang)}</button>
             {/if}
           </div>
         {/if}
@@ -188,7 +188,7 @@
             <input
               type="text"
               bind:value={search}
-              placeholder={lang === "ru" ? "Поиск по ключу или тексту..." : "Search key or text..."}
+              placeholder={t("langkeyselect.searchKeyOrText", lang)}
               class="w-full pl-7 pr-2 py-1 text-xs bg-zinc-800 border border-zinc-700 rounded text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600"
             />
           </div>
@@ -196,14 +196,14 @@
         <div class="overflow-y-auto flex-1">
           {#if filteredKeys.length === 0}
             <div class="px-3 py-4 text-xs text-zinc-600 text-center">
-              {lang === "ru" ? "Ничего не найдено" : "No results"}
+              {t("commandpalette.noResults", lang)}
             </div>
           {:else}
             {#each filteredKeys as k}
               <button
                 type="button"
                 onclick={() => selectKey(k)}
-                class="w-full flex items-start gap-2 px-3 py-1.5 text-left hover:bg-zinc-800 transition-colors {value === k || value === k.substring(k.indexOf(':') + 1) ? 'bg-blue-500/10' : ''}"
+                class="w-full flex items-start gap-2 px-3 py-1.5 text-left hover:bg-zinc-800 transition-colors {value === k || value === k.substring(k.indexOf(':') + 1) ? 'bg-amber-500/10' : ''}"
               >
                 <div class="flex-1 min-w-0">
                   {#if getTranslation(k)}
@@ -218,7 +218,7 @@
           {/if}
           {#if filteredKeys.length >= 200}
             <div class="px-3 py-1.5 text-[10px] text-zinc-600 text-center border-t border-zinc-800">
-              {lang === "ru" ? "Показано первые 200 — уточните поиск" : "Showing first 200 — refine search"}
+              {t("langkeyselect.showingFirst200RefineSearch", lang)}
             </div>
           {/if}
         </div>
@@ -227,10 +227,10 @@
             <button
               type="button"
               onclick={() => { toggleMode(); open = false; }}
-              class="w-full flex items-center justify-center gap-1.5 text-xs text-blue-400 hover:text-blue-300 py-1"
+              class="w-full flex items-center justify-center gap-1.5 text-xs text-amber-400 hover:text-amber-300 py-1"
             >
               <Plus size={11} />
-              {lang === "ru" ? "Создать новый ключ" : "Create new key"}
+              {t("langkeyselect.createNewKey", lang)}
             </button>
           </div>
         {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t, type Lang } from "../lib/i18n";
   interface HudElement {
     type: string;
     enabled?: boolean;
@@ -64,7 +65,7 @@
     encounterId?: string;
     locPrefix?: string;
     localizationData?: Record<string, Record<string, string>>;
-    lang?: string;
+    lang?: Lang;
     selectedIdx?: number;
     onSelect?: (idx: number) => void;
   }
@@ -109,7 +110,7 @@
   function resolveLoc(key: string): string {
     if (!key) return "";
     const bareKey = key.includes(":") ? key.substring(key.indexOf(":") + 1) : key;
-    const locale = lang === "ru" ? "ru" : "en";
+    const locale = lang;
     const locMap = localizationData[locale];
     if (locMap) {
       if (locMap[key]) return locMap[key];
@@ -137,13 +138,13 @@
   }
 
   // Sample snapshot data for preview
-  const sampleSnapshot = {
+  const sampleSnapshot = $derived({
     encounterId: encounterId || "encounter:preview",
     status: 2, // Active
     bossName: "Shadow Stalker",
     bossHealthPercent: 0.65,
     difficultyId: "albase:tier-tier2-name",
-    modifierName: lang === "ru" ? "Стеклянная Пушка" : "Glass Cannon",
+    modifierName: t("hudpreview.glassCannon", lang),
     elapsedMs: 154000,
     speedkillLimitMs: 300000,
     currentWave: 1,
@@ -153,16 +154,16 @@
     aliveMobCount: 5,
     totalMobCount: 12,
     challenges: [
-      { key: "speedkill", displayName: lang === "ru" ? "Скоростное убийство" : "Speedkill", status: 1, progressCurrent: 0, progressMax: 0, abilityCode: "" },
-      { key: "deathless", displayName: lang === "ru" ? "Без смертей" : "Deathless", status: 0, progressCurrent: 0, progressMax: 0, abilityCode: "" },
-      { key: "nofood", displayName: lang === "ru" ? "Без еды" : "No Food", status: 3, progressCurrent: 2, progressMax: 5, abilityCode: "PD-01" },
+      { key: "speedkill", displayName: t("hudpreview.speedkill", lang), status: 1, progressCurrent: 0, progressMax: 0, abilityCode: "" },
+      { key: "deathless", displayName: t("hudpreview.deathless", lang), status: 0, progressCurrent: 0, progressMax: 0, abilityCode: "" },
+      { key: "nofood", displayName: t("hudpreview.noFood", lang), status: 3, progressCurrent: 2, progressMax: 5, abilityCode: "PD-01" },
     ],
     playerEntries: [
       { name: "Player1", damageDealt: 4520, deaths: 0, isAlive: true },
       { name: "Player2", damageDealt: 3210, deaths: 1, isAlive: true },
       { name: "Player3", damageDealt: 1890, deaths: 0, isAlive: false },
     ],
-  };
+  });
 
   function formatTime(ms: number): string {
     const totalSec = Math.floor(ms / 1000);
@@ -173,10 +174,10 @@
     const keys = el.statusKeys || {};
     const fallbacks = el.statusFallbacks || {};
     const statusMap: Record<number, [string, string, string]> = {
-      0: ["active", keys.active || "", fallbacks.active || (lang === "ru" ? "активно" : "active")],
-      1: ["passed", keys.passed || "", fallbacks.passed || (lang === "ru" ? "выполнено" : "passed")],
-      2: ["failed", keys.failed || "", fallbacks.failed || (lang === "ru" ? "провалено" : "failed")],
-      3: ["pending", keys.pending || "", fallbacks.pending || (lang === "ru" ? "ожидание" : "pending")],
+      0: ["active", keys.active || "", fallbacks.active || (t("hudpreview.active", lang))],
+      1: ["passed", keys.passed || "", fallbacks.passed || (t("hudpreview.passed", lang))],
+      2: ["failed", keys.failed || "", fallbacks.failed || (t("hudpreview.failed", lang))],
+      3: ["pending", keys.pending || "", fallbacks.pending || (t("hudpreview.pending", lang))],
     };
     const [, key, fallback] = statusMap[status] || statusMap[0];
     if (key) {
@@ -266,7 +267,7 @@
           <div
             class="relative cursor-pointer transition-all"
             class:ring-2={selectedIdx === realIdx}
-            class:ring-cyan-400={selectedIdx === realIdx}
+            class:ring-amber-400={selectedIdx === realIdx}
             class:ring-offset-0={selectedIdx === realIdx}
             class:rounded={selectedIdx === realIdx}
             onclick={() => onSelect?.(realIdx)}
@@ -342,12 +343,12 @@
 
             {:else if el.type === "wave-counter"}
               <div style="color: {elColor(el, 'textPrimary')}; font-size: {Math.round((fonts.value ?? 13) * (el.fontScale ?? 1))}px; height: {(layout.lineHeight ?? 20) * (el.fontScale ?? 1)}px; {textShadowStyle}">
-                {lang === "ru" ? "Волна" : "Wave"} {sampleSnapshot.currentWave + 1}/{sampleSnapshot.totalWaves}
+                {t("encounterhudpreview.wave", lang)} {sampleSnapshot.currentWave + 1}/{sampleSnapshot.totalWaves}
               </div>
 
             {:else if el.type === "alive-players"}
               <div style="color: {elColor(el, 'textPrimary')}; font-size: {Math.round((fonts.value ?? 13) * (el.fontScale ?? 1))}px; height: {(layout.lineHeight ?? 20) * (el.fontScale ?? 1)}px; {textShadowStyle}">
-                {sampleSnapshot.aliveParticipants}/{sampleSnapshot.totalParticipants} {lang === "ru" ? "живы" : "alive"}
+                {sampleSnapshot.aliveParticipants}/{sampleSnapshot.totalParticipants} {t("hudpreview.alive", lang)}
               </div>
 
             {:else if el.type === "timer"}
@@ -357,7 +358,7 @@
 
             {:else if el.type === "mob-counter"}
               <div style="color: {elColor(el, 'textPrimary')}; font-size: {Math.round((fonts.value ?? 13) * (el.fontScale ?? 1))}px; height: {(layout.lineHeight ?? 20) * (el.fontScale ?? 1)}px; {textShadowStyle}">
-                {sampleSnapshot.aliveMobCount} {lang === "ru" ? "мобов" : "mobs"}
+                {sampleSnapshot.aliveMobCount} {t("hudpreview.mobs", lang)}
               </div>
 
             {:else if el.type === "custom-text"}

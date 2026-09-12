@@ -1,7 +1,9 @@
 <script lang="ts">
   import { RefreshCw, Save, Plus, X, AlertCircle, Trash2, Globe } from "@lucide/svelte";
   import { saveJsonFile, api } from "../lib/fileService";
+  import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
   import { t, type Lang } from "../lib/i18n";
+  import { onEditorSave } from "../lib/useSaveShortcut";
   import LangKeySelect from "./LangKeySelect.svelte";
   import BoolToggle from "./BoolToggle.svelte";
   import AutocompleteInput from "./AutocompleteInput.svelte";
@@ -36,17 +38,23 @@
         }
       }
       localizationData = locMap;
+      seedSnapshot(scopeKey(), snapshot());
     } catch (e: any) { error = e?.message || e; }
     loading = false;
   }
 
-  function markChanged() { unsaved = true; }
+  const scopeKey = () => `${modPath}::worldevents`;
+  const snapshot = () => ({ files });
+  function markChanged() { unsaved = true; files = [...files]; recordChange(scopeKey(), "config", "worldevents", snapshot()); }
+
+  function applySnapshot(d: any) { files = d.files; unsaved = true; }
 
   async function save() {
     saveStatus = "...";
     try {
       for (const f of files) await saveJsonFile(f.path, f.data, false);
-      unsaved = false; saveStatus = lang === "ru" ? "Сохранено" : "Saved";
+      markSaved(scopeKey(), snapshot());
+      unsaved = false; saveStatus = t("common.saved", lang);
       setTimeout(() => saveStatus = "", 3000);
     } catch (e: any) { saveStatus = `Error: ${e?.message || e}`; }
   }
@@ -219,14 +227,20 @@
   }
 
   $effect(() => { if (modPath) load(); });
+  $effect(() => onEditorSave(save));
+  $effect(() => onEditorHistory((entry, dir) => {
+    const data = snapshotFor(entry, dir, scopeKey());
+    if (data == null) return;
+    applySnapshot(data);
+  }));
 </script>
 
 <div class="h-full flex flex-col">
   <div class="flex items-center gap-3 px-6 py-3 border-b border-zinc-800 bg-zinc-950">
-    <h2 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><Globe size={16} class="text-blue-400" />{lang === "ru" ? "События мира" : "World Events"}</h2>
+    <h2 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><Globe size={16} class="text-amber-400" />{t("sidebar.worldEvents", lang)}</h2>
     <div class="flex items-center gap-2 ml-auto">
       <button onclick={load} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
-      {#if unsaved}<button onclick={save} class="flex items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{lang === "ru" ? "Сохранить" : "Save"}</button>{/if}
+      {#if unsaved}<button onclick={save} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("common.save", lang)}</button>{/if}
     </div>
   </div>
   {#if saveStatus}<div class="px-6 py-1.5 text-xs text-emerald-400 bg-emerald-500/5 border-b border-emerald-500/20">{saveStatus}</div>{/if}
@@ -237,21 +251,21 @@
       {#each files as file, fIdx}
         <div class="border border-zinc-800 rounded-lg p-4 space-y-4">
           <div class="flex items-center justify-between">
-            <span class="font-mono text-sm text-blue-400 font-semibold">{file.data.eventId}</span>
+            <span class="font-mono text-sm text-amber-400 font-semibold">{file.data.eventId}</span>
             <div class="flex items-center gap-2">
               <span class="text-[10px] text-zinc-600">{file.path.split(/[\\/]/).pop()}</span>
               <button onclick={() => removeEvent(fIdx)} class="text-zinc-500 hover:text-red-400"><Trash2 size={13} /></button>
             </div>
           </div>
           <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div class="flex flex-col gap-0.5"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Event ID</span><span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Уникальный ID события" : "Unique event ID"}</span><input type="text" value={file.data.eventId} onchange={(e) => { file.data.eventId = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
-            <div class="flex flex-col gap-0.5"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Name Key</span><span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации названия" : "Localization key for name"}</span><LangKeySelect value={file.data.nameKey || ""} {lang} {localizationData} onchange={(v) => { file.data.nameKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} /></div>
-            <div class="flex flex-col gap-0.5"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Desc Key</span><span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации описания" : "Localization key for description"}</span><LangKeySelect value={file.data.descKey || ""} {lang} {localizationData} onchange={(v) => { file.data.descKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} /></div>
+            <div class="flex flex-col gap-0.5"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Event ID</span><span class="text-[9px] text-zinc-600 mb-0.5">{t("worldevents.uniqueEventId", lang)}</span><input type="text" value={file.data.eventId} onchange={(e) => { file.data.eventId = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
+            <div class="flex flex-col gap-0.5"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Name Key</span><span class="text-[9px] text-zinc-600 mb-0.5">{t("progression.localizationKeyForName", lang)}</span><LangKeySelect value={file.data.nameKey || ""} {lang} {localizationData} onchange={(v) => { file.data.nameKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} /></div>
+            <div class="flex flex-col gap-0.5"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Desc Key</span><span class="text-[9px] text-zinc-600 mb-0.5">{t("common.localizationKeyForDescription", lang)}</span><LangKeySelect value={file.data.descKey || ""} {lang} {localizationData} onchange={(v) => { file.data.descKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} /></div>
             <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Severity</span><select value={file.data.severity || "minor"} onchange={(e) => { file.data.severity = (e.target as HTMLSelectElement).value; markChanged(); }} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="minor">minor</option><option value="moderate">moderate</option><option value="major">major</option><option value="catastrophic">catastrophic</option></select></div>
             <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Duration (min)</span><input type="number" value={file.data.durationMinutes || 0} onchange={(e) => { file.data.durationMinutes = parseFloat((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" /></div>
             <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Cooldown (min)</span><input type="number" value={file.data.cooldownMinutes || 0} onchange={(e) => { file.data.cooldownMinutes = parseFloat((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" /></div>
             <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Weight</span><input type="number" step="0.1" value={file.data.weight || 1} onchange={(e) => { file.data.weight = parseFloat((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs" /></div>
-            <div class="flex items-end"><BoolToggle value={file.data.cascadeOnly ?? false} onchange={(v) => { file.data.cascadeOnly = v; markChanged(); files = [...files]; }} label="Cascade Only" description={lang === "ru" ? "Только по каскаду, не случайно" : "Only via cascade, never random"} /></div>
+            <div class="flex items-end"><BoolToggle value={file.data.cascadeOnly ?? false} onchange={(v) => { file.data.cascadeOnly = v; markChanged(); files = [...files]; }} label="Cascade Only" description={t("worldevents.onlyViaCascadeNeverRandom", lang)} /></div>
           </div>
           <div class="space-y-3">
             <div>
@@ -488,7 +502,7 @@
           </div>
         </div>
       {/each}
-      <button onclick={addEvent} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {lang === "ru" ? "Добавить событие" : "Add Event"}</button>
+      <button onclick={addEvent} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {t("worldevents.addEvent", lang)}</button>
     </div>
   </div>
 </div>

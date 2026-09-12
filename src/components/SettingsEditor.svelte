@@ -19,7 +19,7 @@
     vsGamePath = selected;
     setVsGamePath(selected);
     clearShapeCache();
-    vsPathStatus = lang === "ru" ? "Путь установлен" : "Path set";
+    vsPathStatus = t("settings.pathSet", lang);
     setTimeout(() => vsPathStatus = "", 3000);
   }
 
@@ -28,9 +28,9 @@
     const found = await tryAutoDetectVsPath();
     if (found) {
       vsGamePath = found;
-      vsPathStatus = lang === "ru" ? "Найдено: " + found : "Found: " + found;
+      vsPathStatus = t("settings.vsFound", lang, [found]);
     } else {
-      vsPathStatus = lang === "ru" ? "Не найдено автоматически" : "Not found automatically";
+      vsPathStatus = t("settings.notFoundAutomatically", lang);
     }
     setTimeout(() => vsPathStatus = "", 5000);
     scanning = false;
@@ -42,7 +42,7 @@
     try {
       const shapes = await api.scanShapes(vsGamePath);
       shapeCount = shapes.length;
-      vsPathStatus = lang === "ru" ? `Найдено ${shapes.length} шейпов` : `Found ${shapes.length} shapes`;
+      vsPathStatus = t("settings.found0Shapes", lang, [shapes.length]);
     } catch (e: any) {
       vsPathStatus = `Error: ${e?.message || e}`;
       shapeCount = 0;
@@ -56,32 +56,32 @@
     setVsGamePath("");
     clearShapeCache();
     shapeCount = null;
-    vsPathStatus = lang === "ru" ? "Путь очищен" : "Path cleared";
+    vsPathStatus = t("settings.pathCleared", lang);
     setTimeout(() => vsPathStatus = "", 3000);
   }
 </script>
 
 <div class="h-full flex flex-col">
   <div class="flex items-center gap-3 px-6 py-3 border-b border-zinc-800 bg-zinc-950">
-    <h2 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><SettingsIcon size={16} class="text-blue-400" />{lang === "ru" ? "Настройки" : "Settings"}</h2>
+    <h2 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><SettingsIcon size={16} class="text-amber-400" />{t("app.settings", lang)}</h2>
   </div>
 
   <div class="flex-1 overflow-y-auto p-6">
     <div class="max-w-2xl space-y-6">
       {#if onSelectFolder}
-        <h3 class="text-base font-semibold text-zinc-100 flex items-center gap-2"><FolderOpen size={18} class="text-blue-400" />{lang === "ru" ? "Папка мода" : "Mod Folder"}</h3>
+        <h3 class="text-base font-semibold text-zinc-100 flex items-center gap-2"><FolderOpen size={18} class="text-amber-400" />{t("settings.modFolder", lang)}</h3>
         <div class="bg-zinc-900/50 border border-zinc-800 rounded-lg p-4">
           <p class="text-xs text-zinc-400 leading-relaxed mb-3">
-            {lang === "ru" ? "Выберите папку квест-пака для редактирования." : "Select the quest pack folder to edit."}
+            {t("settings.selectTheQuestPackFolder", lang)}
           </p>
           <button onclick={onSelectFolder} class="flex items-center gap-2 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 px-3 py-2 rounded-md text-xs font-medium transition-colors">
             <FolderOpen size={14} />
-            {lang === "ru" ? "Сменить папку" : "Change Folder"}
+            {t("settings.changeFolder", lang)}
           </button>
         </div>
       {/if}
 
-      <h3 class="text-base font-semibold text-zinc-100 flex items-center gap-2 {onSelectFolder ? 'pt-4 border-t border-zinc-800' : ''}"><FolderOpen size={18} class="text-blue-400" />{lang === "ru" ? "Путь к игре Vintage Story" : "Vintage Story Game Path"}</h3>
+      <h3 class="text-base font-semibold text-zinc-100 flex items-center gap-2 {onSelectFolder ? 'pt-4 border-t border-zinc-800' : ''}"><FolderOpen size={18} class="text-amber-400" />{t("settings.vintageStoryGamePath", lang)}</h3>
 
       <div class="bg-zinc-900/50 border border-zinc-800 rounded-lg p-4 space-y-3">
         <p class="text-xs text-zinc-400 leading-relaxed">
@@ -96,25 +96,25 @@
             value={vsGamePath}
             onchange={(e) => { vsGamePath = (e.target as HTMLInputElement).value; setVsGamePath(vsGamePath); clearShapeCache(); }}
             placeholder="C:\Program Files\Vintage Story"
-            class="flex-1 text-sm font-mono bg-zinc-950 border border-zinc-800 rounded px-3 py-2 text-zinc-300 focus:border-blue-500/50"
+            class="flex-1 text-sm font-mono bg-zinc-950 border border-zinc-800 rounded px-3 py-2 text-zinc-300 focus:border-amber-500/50"
           />
           <button onclick={browseVsPath} class="flex items-center gap-1.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 px-3 py-2 rounded-md text-xs font-medium transition-colors">
-            <FolderOpen size={14} />{lang === "ru" ? "Обзор" : "Browse"}
+            <FolderOpen size={14} />{t("settings.browse", lang)}
           </button>
         </div>
 
         <div class="flex items-center gap-2">
-          <button onclick={autoDetectVsPath} disabled={scanning} class="flex items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50">
+          <button onclick={autoDetectVsPath} disabled={scanning} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50">
             {#if scanning}<RefreshCw size={12} class="animate-spin" />{:else}<Search size={12} />{/if}
-            {lang === "ru" ? "Авто-поиск" : "Auto-detect"}
+            {t("settings.autoDetect", lang)}
           </button>
           <button onclick={testShapeScan} disabled={scanning || !vsGamePath} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50">
             {#if scanning}<RefreshCw size={12} class="animate-spin" />{:else}<Search size={12} />{/if}
-            {lang === "ru" ? "Проверить скан" : "Test scan"}
+            {t("settings.testScan", lang)}
           </button>
           {#if vsGamePath}
             <button onclick={clearVsPath} class="ml-auto text-xs text-red-400 hover:text-red-300 transition-colors">
-              {lang === "ru" ? "Очистить" : "Clear"}
+              {t("settings.clear", lang)}
             </button>
           {/if}
         </div>
@@ -125,18 +125,18 @@
 
         {#if shapeCount !== null}
           <div class="text-xs text-zinc-500">
-            {lang === "ru" ? `Найдено шейпов: ${shapeCount}` : `Shapes found: ${shapeCount}`}
+            {t("settings.shapesFound0", lang, [shapeCount])}
           </div>
         {/if}
 
         {#if !vsGamePath}
           <div class="text-xs text-amber-400/70 bg-amber-500/5 border border-amber-500/20 rounded px-3 py-2">
-            {lang === "ru" ? "Путь не задан. Редакторы боссов и NPC будут показывать только базовые шейпы." : "No path set. Boss and NPC editors will only show basic shapes."}
+            {t("settings.noPathSetBossAnd", lang)}
           </div>
         {/if}
       </div>
 
-      <h3 class="text-base font-semibold text-zinc-100 flex items-center gap-2 pt-4 border-t border-zinc-800"><FileJson size={18} class="text-blue-400" />{lang === "ru" ? "Конфиги фреймворка" : "Framework Configs"}</h3>
+      <h3 class="text-base font-semibold text-zinc-100 flex items-center gap-2 pt-4 border-t border-zinc-800"><FileJson size={18} class="text-amber-400" />{t("frameworkconfig.frameworkConfigs", lang)}</h3>
 
       <div class="bg-zinc-900/50 border border-zinc-800 rounded-lg overflow-hidden" style="height: 500px;">
         <FrameworkConfigEditor {lang} />

@@ -1,3 +1,4 @@
+use encoding_rs::WINDOWS_1251;
 use serde_json::Value;
 use std::fs;
 use std::path::Path;
@@ -27,7 +28,24 @@ pub fn save_json_file(file_path: String, data: Value, create_backup: bool) -> Re
 
 #[tauri::command]
 pub fn read_text_file(file_path: String) -> Result<String, String> {
-    fs::read_to_string(&file_path).map_err(|e| e.to_string())
+    let bytes = fs::read(&file_path).map_err(|e| e.to_string())?;
+
+    // Strip UTF-8 BOM if present
+    let raw = if bytes.starts_with(&[0xEF, 0xBB, 0xBF]) {
+        &bytes[3..]
+    } else {
+        &bytes
+    };
+
+    // Try UTF-8 first; if the file was saved in a legacy 8-bit Russian encoding,
+    // fall back to Windows-1251 like loader::read_json does.
+    match std::str::from_utf8(raw) {
+        Ok(s) => Ok(s.to_string()),
+        Err(_) => {
+            let (decoded, _, _) = WINDOWS_1251.decode(raw);
+            Ok(decoded.to_string())
+        }
+    }
 }
 
 #[tauri::command]

@@ -2,7 +2,9 @@
   import { RefreshCw, Save, Plus, X, AlertCircle, Star, Trash2, TrendingUp } from "@lucide/svelte";
   import { saveJsonFile } from "../lib/fileService";
   import { t, type Lang } from "../lib/i18n";
+  import { resolveDisplayName } from "../lib/displayNames";
   import { onEditorSave } from "../lib/useSaveShortcut";
+  import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
   import LangKeyInput from "./LangKeyInput.svelte";
 
   interface Props { modPath: string; lang: Lang; }
@@ -24,9 +26,9 @@
   let npcIds = $derived.by(() => config ? Object.keys(config.npcs) : []);
   let currentNpc = $derived.by(() => config && selectedNpc ? config.npcs[selectedNpc] : null);
 
-  async function load() { if (!modPath) return; loading = true; error = ""; try { const { api } = await import("../lib/fileService"); const result = await api.loadReputation(modPath); if (result) { const [path, data] = result; config = data; configPath = path; const keys = Object.keys(config.npcs); if (keys.length > 0) selectedNpc = keys[0]; } else { error = lang === "ru" ? "reputation.json не найден" : "reputation.json not found"; } try { const loc = await api.loadLocalization(modPath); const merged: Record<string, Record<string, string>> = {}; for (const f of loc) { const locale = f.locale; if (!merged[locale]) merged[locale] = {}; if (f.data && typeof f.data === "object") for (const [k, v] of Object.entries(f.data)) merged[locale][k] = String(v); } localizationData = merged; } catch {} } catch (e: any) { error = e?.message || e; } loading = false; }
+  async function load() { if (!modPath) return; loading = true; error = ""; try { const { api } = await import("../lib/fileService"); const result = await api.loadReputation(modPath); if (result) { const [path, data] = result; config = data; configPath = path; seedSnapshot(path, data); const keys = Object.keys(data?.npcs ?? {}); if (keys.length > 0) selectedNpc = keys[0]; } else { error = t("npc.reputationJsonNotFound", lang); } try { const loc = await api.loadLocalization(modPath); const merged: Record<string, Record<string, string>> = {}; for (const f of loc) { const locale = f.locale; if (!merged[locale]) merged[locale] = {}; if (f.data && typeof f.data === "object") for (const [k, v] of Object.entries(f.data)) merged[locale][k] = String(v); } localizationData = merged; } catch {} } catch (e: any) { error = e?.message || e; } loading = false; }
 
-  function markChanged() { unsaved = true; config = { ...config! }; }
+  function markChanged() { unsaved = true; config = { ...config! }; if (configPath) recordChange(configPath, "reputation", "reputation", config); }
 
   function addRank() {
     if (!currentNpc) return;
@@ -54,7 +56,7 @@
 
   async function save() {
     if (!config || !configPath) return; saveStatus = "...";
-    try { await saveJsonFile(configPath, config); unsaved = false; saveStatus = t("bosses.saved", lang); setTimeout(() => saveStatus = "", 3000); }
+    try { await saveJsonFile(configPath, config); markSaved(configPath, config); unsaved = false; saveStatus = t("bosses.saved", lang); setTimeout(() => saveStatus = "", 3000); }
     catch (e: any) { saveStatus = `Error: ${e?.message || e}`; }
   }
 
@@ -69,6 +71,12 @@
 
   $effect(() => { if (modPath) load(); });
   $effect(() => onEditorSave(save));
+  $effect(() => onEditorHistory((entry, dir) => {
+    if (!configPath) return;
+    const data = snapshotFor(entry, dir, configPath);
+    if (data == null) return;
+    config = data as ReputationConfig; unsaved = true;
+  }));
 </script>
 
 <div class="h-full flex flex-col">
@@ -78,7 +86,7 @@
     <div class="ml-auto flex items-center gap-2">
       <button onclick={addNpc} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} /></button>
       <button onclick={load} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
-      {#if unsaved}<button onclick={save} class="flex items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} /></button>{/if}
+      {#if unsaved}<button onclick={save} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} /></button>{/if}
     </div>
   </div>
   {#if saveStatus}<div class="px-6 py-1.5 text-xs text-emerald-400 bg-emerald-500/5 border-b border-emerald-500/20">{saveStatus}</div>{/if}
@@ -88,16 +96,16 @@
     <div class="flex-1 flex overflow-hidden">
       <div class="w-52 border-r border-zinc-800 bg-zinc-950 flex flex-col overflow-y-auto p-2 space-y-0.5">
         {#each npcIds as npcId}
-          <button onclick={() => selectedNpc = npcId} class="w-full flex items-center gap-2 px-3 py-2 rounded-md text-xs transition-colors {selectedNpc === npcId ? 'bg-blue-500/10 text-blue-400 border border-blue-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'}">
+          <button onclick={() => selectedNpc = npcId} class="w-full flex items-center gap-2 px-3 py-2 rounded-md text-xs transition-colors {selectedNpc === npcId ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'}">
             <Star size={13} class="shrink-0 text-amber-400" />
-            <span class="truncate font-mono text-[11px]">{npcId.split(":").pop()}</span>
+            <span class="truncate text-[11px]">{resolveDisplayName("npc", npcId, localizationData, lang) || npcId}</span>
           </button>
         {/each}
       </div>
       <div class="flex-1 overflow-y-auto p-6">
         {#if currentNpc}
           <div class="max-w-3xl space-y-5">
-            <div class="flex items-center gap-3"><Star size={20} class="text-amber-400" /><h3 class="text-lg font-semibold text-zinc-100 font-mono">{selectedNpc}</h3></div>
+            <div class="flex items-center gap-3"><Star size={20} class="text-amber-400" /><h3 class="text-lg font-semibold text-zinc-100">{resolveDisplayName("npc", selectedNpc, localizationData, lang) || selectedNpc}</h3><span class="text-[10px] font-mono text-zinc-500">{selectedNpc}</span></div>
             <div><span class="text-[10px] text-zinc-500 uppercase">Title Lang Key</span>
               <div class="mt-0.5">
                 <LangKeyInput

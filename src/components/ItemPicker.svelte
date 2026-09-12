@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ChevronDown, Search } from "@lucide/svelte";
   import { api } from "../lib/fileService";
-  import type { Lang } from "../lib/i18n";
+  import { t, type  Lang  } from "../lib/i18n";
 
   interface Props {
     value: string;
@@ -86,31 +86,31 @@
           <input
             type="text"
             bind:value={search}
-            placeholder={lang === "ru" ? "Поиск предмета..." : "Search item..."}
+            placeholder={t("itempicker.searchItem", lang)}
             class="w-full pl-6 pr-2 py-1 text-xs bg-zinc-800 border border-zinc-700 rounded text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-600"
           />
         </div>
       </div>
       <div class="overflow-y-auto flex-1">
         {#if !loaded}
-          <div class="px-3 py-3 text-xs text-zinc-600 text-center">{lang === "ru" ? "Загрузка..." : "Loading..."}</div>
+          <div class="px-3 py-3 text-xs text-zinc-600 text-center">{t("itempicker.loading", lang)}</div>
         {:else if filtered.length === 0}
           <div class="px-3 py-3 text-xs text-zinc-600 text-center">
-            {lang === "ru" ? "Ничего не найдено — введите вручную" : "No results — type manually"}
+            {t("itempicker.noResultsTypeManually", lang)}
           </div>
         {:else}
           {#each filtered as code}
             <button
               type="button"
               onmousedown={() => select(code)}
-              class="w-full text-left px-3 py-1.5 text-xs font-mono text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 transition-colors truncate {value === code ? 'bg-blue-500/10 text-blue-400' : ''}"
+              class="w-full text-left px-3 py-1.5 text-xs font-mono text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 transition-colors truncate {value === code ? 'bg-amber-500/10 text-amber-400' : ''}"
             >
               {code}
             </button>
           {/each}
           {#if itemCodes.length > 100 && !search}
             <div class="px-3 py-1.5 text-[10px] text-zinc-600 text-center border-t border-zinc-800">
-              {lang === "ru" ? `Показано 100 из ${itemCodes.length}` : `Showing 100 of ${itemCodes.length}`}
+              {t("itempicker.showing100Of0", lang, [itemCodes.length])}
             </div>
           {/if}
         {/if}

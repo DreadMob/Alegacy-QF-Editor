@@ -1,4 +1,11 @@
 // Item config types (from itemconfig/*.json)
+// Local editor interfaces extend the generated JSON-schema types so schema
+// drift surfaces as a compile error (see tools/gen-schema-types.mjs).
+import type { AlegacyActionItemsConfigItemconfig } from "./generated/itemconfigSchema";
+import type { VintageStoryEntityDefinitionEntitiesBossNpcJson as GeneratedEntity } from "./generated/entitySchema";
+
+export type GeneratedActionItem = NonNullable<AlegacyActionItemsConfigItemconfig["actionItems"]>[number];
+
 export interface ItemAttribute {
   [key: string]: number;
 }
@@ -9,7 +16,7 @@ export interface ItemEffect {
   args?: Record<string, any>;
 }
 
-export interface ActionItem {
+export interface ActionItem extends GeneratedActionItem {
   id: string;
   itemCode: string;
   name: string;
@@ -56,7 +63,7 @@ export interface BossBehavior {
   [key: string]: any;
 }
 
-export interface BossEntity {
+export interface BossEntity extends GeneratedEntity {
   code: string;
   class?: string;
   tags?: string[];
@@ -421,9 +428,23 @@ export const QUEST_OBJECTIVES: Record<string, { ru: string; en: string }> = {
   timer: { ru: "Таймер", en: "Timer gate" },
   craftitem: { ru: "Скрафтить предметы", en: "Craft items" },
   smeltitem: { ru: "Выплавить предметы", en: "Smelt items" },
+  // Encounter / trial / bounty objectives
+  killactivetrial: { ru: "Убить босса активного триала", en: "Kill the active trial boss" },
+  killactivetrialgeneric: { ru: "Убить босса триала (универсальный)", en: "Kill trial boss (generic)" },
+  timedkill: { ru: "Убить цель за отведённое время", en: "Kill target within time limit" },
+  defendpoint: { ru: "Защитить точку", en: "Defend point" },
+  escort: { ru: "Сопроводить сущность", en: "Escort entity" },
+  survive: { ru: "Выжить", en: "Survive" },
+  bountycompleteencounter: { ru: "Завершить энкаунтер (баунти)", en: "Complete encounter (bounty)" },
+  bountykillplayer: { ru: "Убить игрока (баунти)", en: "Kill player (bounty)" },
 };
 
-export const QUEST_OBJECTIVE_CODES = Object.keys(QUEST_OBJECTIVES);
+// QUEST_OBJECTIVE_CODES merges the labeled catalog above with every id the
+// framework actually registers (generated/frameworkCatalog.ts). Ids without a
+// human label render as their raw id — they are still valid.
+import { FRAMEWORK_ACTION_IDS, FRAMEWORK_OBJECTIVE_IDS, FRAMEWORK_TRACKER_TYPES } from "./generated/frameworkCatalog";
+
+export const QUEST_OBJECTIVE_CODES = [...new Set([...Object.keys(QUEST_OBJECTIVES), ...FRAMEWORK_OBJECTIVE_IDS])];
 
 // All available quest action types
 export const QUEST_ACTIONS: Record<string, { ru: string; en: string }> = {
@@ -487,9 +508,68 @@ export const QUEST_ACTIONS: Record<string, { ru: string; en: string }> = {
   // World
   cooldownblock: { ru: "Кулдаун блока", en: "Cooldown block" },
   setquestgiverattribute: { ru: "Установить атрибут квестгивера", en: "Set quest giver attribute" },
+  // Progression / currency
+  addaspectlevel: { ru: "Добавить уровень аспекта", en: "Add aspect level" },
+  addcorelevel: { ru: "Добавить уровень ядра", en: "Add core level" },
+  addcurrency: { ru: "Добавить валюту", en: "Add currency" },
+  addrunecurrency: { ru: "Добавить рунную валюту", en: "Add rune currency" },
+  multiplystat: { ru: "Умножить стат", en: "Multiply stat" },
+  unlockaspect: { ru: "Разблокировать аспект", en: "Unlock aspect" },
+  // Variables / profile
+  setglobalvariable: { ru: "Установить глобальную переменную", en: "Set global variable" },
+  setplayervariable: { ru: "Установить переменную игрока", en: "Set player variable" },
+  importprofile: { ru: "Импорт профиля игрока", en: "Import player profile" },
+  // Quest state
+  setquestdescription: { ru: "Переопределить описание квеста", en: "Override quest description" },
+  checkinventoryspace: { ru: "Проверить место в инвентаре", en: "Check inventory space" },
+  damagequestgiver: { ru: "Урон квестгиверу", en: "Damage quest giver" },
+  // Shops / GUI
+  openshop: { ru: "Открыть магазин", en: "Open shop" },
+  openprivateshop: { ru: "Открыть лавку игрока", en: "Open private shop" },
+  openrerolldialog: { ru: "Открыть диалог переролла", en: "Open reroll dialog" },
+  openruneawakening: { ru: "Открыть пробуждение рун", en: "Open rune awakening" },
+  openserverinfo: { ru: "Открыть информацию сервера", en: "Open server info" },
+  guidecheck: { ru: "Проверка гида", en: "Guide check" },
+  guidegui: { ru: "Открыть GUI гида", en: "Open guide GUI" },
+  // Audio
+  startambientmusic: { ru: "Запустить эмбиент-музыку", en: "Start ambient music" },
+  stopambientmusic: { ru: "Остановить эмбиент-музыку", en: "Stop ambient music" },
+  // Teleport / tracking
+  teleportto: { ru: "Телепорт к точке", en: "Teleport to point" },
+  trackencounter: { ru: "Трекер энкаунтера", en: "Track encounter" },
+  tracktrialbossgeneric: { ru: "Трекер босса триала", en: "Track trial boss" },
+  resetbosstrackergeneric: { ru: "Сбросить трекер босса", en: "Reset boss tracker" },
+  resettrialtrackergeneric: { ru: "Сбросить трекер триала", en: "Reset trial tracker" },
+  resetencountertracker: { ru: "Сбросить трекер энкаунтера", en: "Reset encounter tracker" },
+  // Achievements / encounters
+  fireachievementevent: { ru: "Событие достижения", en: "Fire achievement event" },
+  unlockachievement: { ru: "Разблокировать достижение", en: "Unlock achievement" },
+  encounterchallengebonuses: { ru: "Бонусы челленджей энкаунтера", en: "Encounter challenge bonuses" },
+  trialchallengebonusesgeneric: { ru: "Бонусы челленджей триала", en: "Trial challenge bonuses" },
+  // Misc
+  givecontainer: { ru: "Выдать контейнер", en: "Give container" },
+  repairheldany: { ru: "Починить предмет в руке", en: "Repair held item" },
+  markduelparticipation: { ru: "Отметить участие в дуэли", en: "Mark duel participation" },
+  // Dual action/objective ids (registered as both)
+  killactivetrial: { ru: "Убить босса активного триала", en: "Kill the active trial boss" },
+  killactivetrialgeneric: { ru: "Убить босса триала (универсальный)", en: "Kill trial boss (generic)" },
+  timedkill: { ru: "Убить цель за отведённое время", en: "Kill target within time limit" },
+  defendpoint: { ru: "Защитить точку", en: "Defend point" },
+  escort: { ru: "Сопроводить сущность", en: "Escort entity" },
+  survive: { ru: "Выжить", en: "Survive" },
+  bountycompleteencounter: { ru: "Завершить энкаунтер (баунти)", en: "Complete encounter (bounty)" },
+  bountykillplayer: { ru: "Убить игрока (баунти)", en: "Kill player (bounty)" },
 };
 
-export const QUEST_ACTION_CODES = Object.keys(QUEST_ACTIONS);
+export const QUEST_ACTION_CODES = [...new Set([...Object.keys(QUEST_ACTIONS), ...FRAMEWORK_ACTION_IDS])];
+
+// Tracker types usable in customObjectives[].type (generated from the framework).
+export const QUEST_TRACKER_TYPES: readonly string[] = FRAMEWORK_TRACKER_TYPES;
+
+// Ids the framework registers but which have no localized label yet — useful
+// for "known id, missing description" hints in pickers.
+export const QUEST_ACTIONS_UNLABELED = FRAMEWORK_ACTION_IDS.filter(id => !(id in QUEST_ACTIONS));
+export const QUEST_OBJECTIVES_UNLABELED = FRAMEWORK_OBJECTIVE_IDS.filter(id => !(id in QUEST_OBJECTIVES));
 
 // ─── Entity Appearance Presets ──────────────────────────────────────────────
 

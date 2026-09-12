@@ -3,6 +3,7 @@
   import { api, saveJsonFile } from "../lib/fileService";
   import { t, type Lang } from "../lib/i18n";
   import { onEditorSave } from "../lib/useSaveShortcut";
+  import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
   import { open } from "@tauri-apps/plugin-dialog";
   import BoolToggle from "./BoolToggle.svelte";
   import GuiThemePreview from "./GuiThemePreview.svelte";
@@ -138,7 +139,7 @@
   });
 
   async function selectFrameworkFolder() {
-    const result = await open({ directory: true, title: lang === "ru" ? "Выберите папку фреймворка" : "Select framework folder" });
+    const result = await open({ directory: true, title: t("chaosarena.selectFrameworkFolder", lang) });
     if (result) {
       frameworkPath = result as string;
       localStorage.setItem("alegacy-framework-path", frameworkPath);
@@ -151,8 +152,9 @@
     loading = true; error = "";
     try {
       configs = await api.loadFrameworkConfigs(frameworkPath);
+      for (const c of configs) seedSnapshot(c.path, c.data);
       if (configs.length > 0 && selected < 0) selected = 0;
-      if (configs.length === 0) error = lang === "ru" ? "Конфиги не найдены" : "No configs found";
+      if (configs.length === 0) error = t("frameworkconfig.noConfigsFound", lang);
     } catch (e: any) { error = e?.message || e; }
     loading = false;
   }
@@ -161,6 +163,7 @@
     if (!current) return;
     unsavedChanges.add(current.path);
     unsavedChanges = new Set(unsavedChanges);
+    recordChange(current.path, "config", current.relative_path, current.data);
     configs = [...configs];
   }
 
@@ -172,7 +175,7 @@
 
   function addField() {
     if (!current) return;
-    const key = prompt(lang === "ru" ? "Имя поля:" : "Field name:");
+    const key = prompt(t("frameworkconfig.fieldName", lang));
     if (!key) return;
     current.data[key] = "";
     markChanged();
@@ -189,7 +192,7 @@
     try {
       for (const path of unsavedChanges) {
         const cfg = configs.find(c => c.path === path);
-        if (cfg) await saveJsonFile(cfg.path, cfg.data, false);
+        if (cfg) { await saveJsonFile(cfg.path, cfg.data, false); markSaved(cfg.path, cfg.data); }
       }
       unsavedChanges = new Set();
       saveStatus = t("bosses.saved", lang);
@@ -199,17 +202,26 @@
 
   $effect(() => { if (frameworkPath) load(); });
   $effect(() => onEditorSave(save));
+  $effect(() => onEditorHistory((entry, dir) => {
+    const idx = configs.findIndex(c => c.path === entry.filePath);
+    if (idx < 0) return;
+    const data = snapshotFor(entry, dir, configs[idx].path);
+    if (data == null) return;
+    configs[idx] = { ...configs[idx], data };
+    unsavedChanges.add(entry.filePath); unsavedChanges = new Set(unsavedChanges);
+    configs = [...configs];
+  }));
 </script>
 
 <div class="h-full flex flex-col">
   <div class="flex items-center gap-3 px-6 py-3 border-b border-zinc-800 bg-zinc-950">
-    <h2 class="text-sm font-semibold text-zinc-100">{lang === "ru" ? "Конфиги фреймворка" : "Framework Configs"}</h2>
+    <h2 class="text-sm font-semibold text-zinc-100">{t("frameworkconfig.frameworkConfigs", lang)}</h2>
     <span class="text-xs text-zinc-500">{configs.length}</span>
     <div class="ml-auto flex items-center gap-2">
-      <button onclick={selectFrameworkFolder} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><FolderOpen size={13} />{lang === "ru" ? "Папка" : "Folder"}</button>
+      <button onclick={selectFrameworkFolder} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><FolderOpen size={13} />{t("frameworkconfig.folder", lang)}</button>
       <button onclick={load} disabled={loading || !frameworkPath} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
       {#if unsavedChanges.size > 0}
-        <button onclick={save} class="flex items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("quests.save", lang)}</button>
+        <button onclick={save} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("quests.save", lang)}</button>
       {/if}
     </div>
   </div>
@@ -219,8 +231,8 @@
   {#if !frameworkPath}
     <div class="flex-1 flex flex-col items-center justify-center text-zinc-500 gap-4">
       <FileJson size={48} class="text-zinc-700" />
-      <p class="text-sm">{lang === "ru" ? "Выберите папку фреймворка для начала" : "Select framework folder to start"}</p>
-      <button onclick={selectFrameworkFolder} class="flex items-center gap-2 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-4 py-2 rounded-md text-sm font-medium transition-colors"><FolderOpen size={16} />{lang === "ru" ? "Выбрать папку" : "Select folder"}</button>
+      <p class="text-sm">{t("frameworkconfig.selectFrameworkFolderToStart", lang)}</p>
+      <button onclick={selectFrameworkFolder} class="flex items-center gap-2 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-4 py-2 rounded-md text-sm font-medium transition-colors"><FolderOpen size={16} />{t("chaosarena.selectFolder", lang)}</button>
     </div>
   {:else if loading}
     <div class="flex-1 flex items-center justify-center text-zinc-500 text-sm"><RefreshCw size={16} class="animate-spin mr-2" /></div>
@@ -230,13 +242,13 @@
         <div class="p-2 border-b border-zinc-800">
           <div class="relative">
             <Search size={12} class="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-600" />
-            <input type="text" placeholder={lang === "ru" ? "Поиск..." : "Search..."} bind:value={searchText} class="w-full pl-7 pr-2 py-1.5 text-xs bg-zinc-900 border border-zinc-800 rounded text-zinc-300 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-700" />
+            <input type="text" placeholder={t("frameworkconfig.search", lang)} bind:value={searchText} class="w-full pl-7 pr-2 py-1.5 text-xs bg-zinc-900 border border-zinc-800 rounded text-zinc-300 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-700" />
           </div>
         </div>
         <div class="flex-1 overflow-y-auto p-2 space-y-0.5">
           {#each filtered as cfg, idx}
             {@const realIdx = configs.indexOf(cfg)}
-            <button onclick={() => selected = realIdx} class="w-full flex items-center gap-2 px-3 py-2 rounded-md text-xs transition-colors {selected === realIdx ? 'bg-blue-500/10 text-blue-400 border border-blue-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'} {unsavedChanges.has(cfg.path) ? '!border-emerald-500/40' : ''}">
+            <button onclick={() => selected = realIdx} class="w-full flex items-center gap-2 px-3 py-2 rounded-md text-xs transition-colors {selected === realIdx ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'} {unsavedChanges.has(cfg.path) ? '!border-emerald-500/40' : ''}">
               <FileJson size={12} class="shrink-0 text-zinc-600" />
               <span class="truncate font-mono text-[11px]">{cfg.relative_path}</span>
             </button>
@@ -256,7 +268,7 @@
             <div class="space-y-2">
               {#if isModuleSwitches()}
                 <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-4">
-                  <div class="text-xs text-zinc-400 mb-3 font-semibold">{lang === "ru" ? "Переключатели модулей" : "Module Switches"}</div>
+                  <div class="text-xs text-zinc-400 mb-3 font-semibold">{t("frameworkconfig.moduleSwitches", lang)}</div>
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {#each MODULE_SWITCHES_SCHEMA as sw}
                       <div class="flex items-center gap-3 bg-zinc-950 border border-zinc-800 rounded-md px-3 py-2">
@@ -268,7 +280,7 @@
               {:else if isGuiTheme()}
                 <div class="space-y-4">
                   <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-4">
-                    <div class="text-xs text-zinc-400 mb-3 font-semibold">{lang === "ru" ? "Цвета темы" : "Theme Colors"}</div>
+                    <div class="text-xs text-zinc-400 mb-3 font-semibold">{t("frameworkconfig.themeColors", lang)}</div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                       {#each GUI_THEME_COLOR_FIELDS as cf}
                         <div class="flex items-center gap-2 bg-zinc-950 border border-zinc-800 rounded-md px-2.5 py-1.5">
@@ -282,7 +294,7 @@
                     </div>
                   </div>
                   <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-4">
-                    <div class="text-xs text-zinc-400 mb-3 font-semibold">{lang === "ru" ? "Числовые параметры" : "Numeric Parameters"}</div>
+                    <div class="text-xs text-zinc-400 mb-3 font-semibold">{t("frameworkconfig.numericParameters", lang)}</div>
                     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                       {#each GUI_THEME_NUM_FIELDS as nf}
                         <div class="flex flex-col gap-0.5">
@@ -297,7 +309,7 @@
               {:else if isRunesConfig()}
                 <div class="space-y-4">
                   <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-4">
-                    <div class="text-xs text-zinc-400 mb-3 font-semibold">{lang === "ru" ? "Параметры рун" : "Rune Parameters"}</div>
+                    <div class="text-xs text-zinc-400 mb-3 font-semibold">{t("frameworkconfig.runeParameters", lang)}</div>
                     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
                       {#each RUNES_NUM_FIELDS as nf}
                         <div class="flex flex-col gap-0.5">
@@ -308,7 +320,7 @@
                     </div>
                   </div>
                   <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-4">
-                    <div class="text-xs text-zinc-400 mb-3 font-semibold">{lang === "ru" ? "Флаги" : "Flags"}</div>
+                    <div class="text-xs text-zinc-400 mb-3 font-semibold">{t("common.flags", lang)}</div>
                     <div class="flex flex-wrap gap-4">
                       {#each RUNES_BOOL_FIELDS as bf}
                         <BoolToggle value={current.data[bf.key] ?? false} onchange={(v) => updateField(bf.key, v)} label={bf.label} description={lang === "ru" ? bf.ru : bf.label} />
@@ -316,7 +328,7 @@
                     </div>
                   </div>
                   <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-4">
-                    <div class="text-xs text-zinc-400 mb-3 font-semibold">{lang === "ru" ? "Звуки и префиксы" : "Sounds & Prefixes"}</div>
+                    <div class="text-xs text-zinc-400 mb-3 font-semibold">{t("frameworkconfig.soundsPrefixes", lang)}</div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                       {#each RUNES_SOUND_FIELDS as sf}
                         <div class="flex flex-col gap-0.5">
@@ -328,7 +340,7 @@
                   </div>
                   <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-4">
                     <div class="flex items-center justify-between mb-2">
-                      <span class="text-xs text-zinc-400 font-semibold">{lang === "ru" ? "Цели валюты боссов" : "Boss Currency Targets"}</span>
+                      <span class="text-xs text-zinc-400 font-semibold">{t("frameworkconfig.bossCurrencyTargets", lang)}</span>
                       <button onclick={() => { if (!current.data.BossCurrencyTargets) current.data.BossCurrencyTargets = {}; current.data.BossCurrencyTargets["boss-id"] = "rune-id"; markChanged(); configs = [...configs]; }} class="text-[10px] text-emerald-400 hover:text-emerald-300">+ add</button>
                     </div>
                     <div class="space-y-1">
@@ -341,7 +353,7 @@
                         </div>
                       {/each}
                       {#if !current.data.BossCurrencyTargets || Object.keys(current.data.BossCurrencyTargets).length === 0}
-                        <div class="text-[10px] text-zinc-600 italic py-1 text-center">{lang === "ru" ? "Не задано — валюта идёт в экипированное ядро" : "None — currency goes to equipped core"}</div>
+                        <div class="text-[10px] text-zinc-600 italic py-1 text-center">{t("frameworkconfig.noneCurrencyGoesToEquipped", lang)}</div>
                       {/if}
                     </div>
                   </div>
@@ -373,7 +385,7 @@
               {/if}
             </div>
 
-            <button onclick={addField} class="text-xs text-zinc-500 hover:text-zinc-300 border border-dashed border-zinc-800 hover:border-zinc-700 rounded-md px-3 py-2 w-full transition-colors">+ {lang === "ru" ? "Добавить поле" : "Add field"}</button>
+            <button onclick={addField} class="text-xs text-zinc-500 hover:text-zinc-300 border border-dashed border-zinc-800 hover:border-zinc-700 rounded-md px-3 py-2 w-full transition-colors">+ {t("frameworkconfig.addField", lang)}</button>
           </div>
         {/if}
       </div>
@@ -381,7 +393,7 @@
   {:else}
     <div class="flex-1 flex flex-col items-center justify-center text-zinc-500 gap-3">
       <FileJson size={48} class="text-zinc-700" />
-      <p class="text-sm">{lang === "ru" ? "Конфиги не найдены в выбранной папке" : "No configs found in selected folder"}</p>
+      <p class="text-sm">{t("frameworkconfig.noConfigsFoundInSelected", lang)}</p>
       <p class="text-xs text-zinc-600">{frameworkPath}</p>
     </div>
   {/if}

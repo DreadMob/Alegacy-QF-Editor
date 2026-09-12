@@ -1,6 +1,7 @@
 <script lang="ts">
   import { RefreshCw, Save, Plus, X, AlertCircle, Trash2, Monitor } from "@lucide/svelte";
   import { saveJsonFile, api } from "../lib/fileService";
+  import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
   import { t, type Lang } from "../lib/i18n";
   import LangKeySelect from "./LangKeySelect.svelte";
 
@@ -44,11 +45,15 @@
         }
       }
       localizationData = locMap;
+      seedSnapshot(scopeKey(), snapshot());
     } catch (e: any) { error = e?.message || e; }
     loading = false;
   }
 
-  function markChanged() { unsaved = true; }
+  const scopeKey = () => `${modPath}::display`;
+  const snapshot = () => ({ guiFiles, mobNames, customIcons, infoGui });
+  function markChanged() { unsaved = true; recordChange(scopeKey(), "config", "display", snapshot()); }
+  function applySnapshot(d: any) { guiFiles = d.guiFiles; mobNames = d.mobNames; customIcons = d.customIcons; infoGui = d.infoGui; unsaved = true; }
 
   async function save() {
     saveStatus = "...";
@@ -57,7 +62,8 @@
       if (mobNames) await saveJsonFile(mobNames.path, mobNames.data, false);
       if (customIcons) await saveJsonFile(customIcons.path, customIcons.data, false);
       if (infoGui) await saveJsonFile(infoGui.path, infoGui.data, false);
-      unsaved = false; saveStatus = lang === "ru" ? "Сохранено" : "Saved";
+      markSaved(scopeKey(), snapshot());
+      unsaved = false; saveStatus = t("common.saved", lang);
       setTimeout(() => saveStatus = "", 3000);
     } catch (e: any) { saveStatus = `Error: ${e?.message || e}`; }
   }
@@ -110,20 +116,25 @@
   }
 
   $effect(() => { if (modPath) load(); });
+  $effect(() => onEditorHistory((entry, dir) => {
+    const data = snapshotFor(entry, dir, scopeKey());
+    if (data == null) return;
+    applySnapshot(data);
+  }));
 </script>
 
 <div class="h-full flex flex-col">
   <div class="flex items-center gap-3 px-6 py-3 border-b border-zinc-800 bg-zinc-950">
-    <h2 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><Monitor size={16} class="text-blue-400" />{lang === "ru" ? "Отображение" : "Display"}</h2>
+    <h2 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><Monitor size={16} class="text-amber-400" />{t("display.display", lang)}</h2>
     <div class="flex items-center gap-0.5 bg-zinc-900 border border-zinc-800 rounded-md p-0.5 ml-3">
-      <button onclick={() => tab = "gui"} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'gui' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{lang === "ru" ? "GUI" : "GUI"}</button>
-      <button onclick={() => tab = "mobnames"} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'mobnames' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{lang === "ru" ? "Мобы" : "Mobs"}</button>
-      <button onclick={() => tab = "icons"} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'icons' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{lang === "ru" ? "Иконки" : "Icons"}</button>
-      <button onclick={() => tab = "infogui"} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'infogui' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{lang === "ru" ? "Info GUI" : "Info GUI"}</button>
+      <button onclick={() => tab = "gui"} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'gui' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{t("display.gui", lang)}</button>
+      <button onclick={() => tab = "mobnames"} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'mobnames' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{t("display.mobs", lang)}</button>
+      <button onclick={() => tab = "icons"} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'icons' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{t("display.icons", lang)}</button>
+      <button onclick={() => tab = "infogui"} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'infogui' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{t("display.infoGui", lang)}</button>
     </div>
     <div class="flex items-center gap-2 ml-auto">
       <button onclick={load} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
-      {#if unsaved}<button onclick={save} class="flex items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{lang === "ru" ? "Сохранить" : "Save"}</button>{/if}
+      {#if unsaved}<button onclick={save} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("common.save", lang)}</button>{/if}
     </div>
   </div>
   {#if saveStatus}<div class="px-6 py-1.5 text-xs text-emerald-400 bg-emerald-500/5 border-b border-emerald-500/20">{saveStatus}</div>{/if}
@@ -135,7 +146,7 @@
         <div class="max-w-3xl space-y-4">
           {#each guiFiles as f}
             <div class="border border-zinc-800 rounded-lg p-4 space-y-3">
-              <span class="font-mono text-sm text-blue-400 font-semibold">{f.path.split(/[\\/]/).pop()}</span>
+              <span class="font-mono text-sm text-amber-400 font-semibold">{f.path.split(/[\\/]/).pop()}</span>
               {#each Object.entries(f.data) as [key, val]}
                 <div>
                   <span class="text-[10px] text-zinc-500 uppercase block mb-1">{key}</span>
@@ -144,7 +155,7 @@
                   {:else if typeof val === "number"}
                     <input type="number" value={val} onchange={(e) => { f.data[key] = parseFloat((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" />
                   {:else}
-                    <textarea value={JSON.stringify(val, null, 2)} onchange={(e) => { try { f.data[key] = JSON.parse((e.target as HTMLTextAreaElement).value); markChanged(); } catch {} }} class="w-full text-xs font-mono bg-zinc-900 border border-zinc-800 rounded-md p-2 h-24" />
+                    <textarea value={JSON.stringify(val, null, 2)} onchange={(e) => { try { f.data[key] = JSON.parse((e.target as HTMLTextAreaElement).value); markChanged(); } catch {} }} class="w-full text-xs font-mono bg-zinc-900 border border-zinc-800 rounded-md p-2 h-24"></textarea>
                   {/if}
                 </div>
               {/each}
@@ -152,30 +163,30 @@
           {/each}
         </div>
       {:else}
-        <div class="text-sm text-zinc-500 italic">{lang === "ru" ? "GUI конфиги не найдены" : "No GUI configs found"}</div>
+        <div class="text-sm text-zinc-500 italic">{t("display.noGuiConfigsFound", lang)}</div>
       {/if}
 
     {:else if tab === "mobnames"}
       {#if mobNames}
         <div class="max-w-2xl space-y-3">
-          <div class="flex items-center justify-between"><h3 class="text-base font-semibold text-zinc-100">{lang === "ru" ? "Названия мобов" : "Mob Display Names"}</h3><button onclick={addMobName} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {lang === "ru" ? "Добавить" : "Add"}</button></div>
+          <div class="flex items-center justify-between"><h3 class="text-base font-semibold text-zinc-100">{t("display.mobDisplayNames", lang)}</h3><button onclick={addMobName} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {t("common.add", lang)}</button></div>
           {#each Object.entries(mobNames.data.mobDisplayNames || {}) as [key, val]}
             <div class="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded-md px-3 py-2">
-              <input type="text" value={key} onchange={(e) => { const newKey = (e.target as HTMLInputElement).value; mobNames.data.mobDisplayNames[newKey] = val; delete mobNames.data.mobDisplayNames[key]; markChanged(); mobNames = { ...mobNames }; }} class="w-48 text-xs font-mono bg-transparent border-none p-0 focus:ring-0" />
+              <input type="text" value={key} onchange={(e) => { const newKey = (e.target as HTMLInputElement).value; const mn = mobNames!; mn.data.mobDisplayNames[newKey] = val; delete mn.data.mobDisplayNames[key]; markChanged(); mobNames = { ...mn }; }} class="w-48 text-xs font-mono bg-transparent border-none p-0 focus:ring-0" />
               <span class="text-zinc-600">=</span>
-              <input type="text" value={val} onchange={(e) => { mobNames.data.mobDisplayNames[key] = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs bg-transparent border-none p-0 focus:ring-0" />
+              <input type="text" value={val} onchange={(e) => { mobNames!.data.mobDisplayNames[key] = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs bg-transparent border-none p-0 focus:ring-0" />
               <button onclick={() => removeMobName(key)} class="text-zinc-600 hover:text-red-400"><X size={12} /></button>
             </div>
           {/each}
         </div>
       {:else}
-        <div class="text-sm text-zinc-500 italic">{lang === "ru" ? "Файл mobdisplaynames.json не найден" : "mobdisplaynames.json not found"}</div>
+        <div class="text-sm text-zinc-500 italic">{t("display.mobdisplaynamesJsonNotFound", lang)}</div>
       {/if}
 
     {:else if tab === "icons"}
       {#if customIcons}
         <div class="max-w-2xl space-y-3">
-          <div class="flex items-center justify-between"><h3 class="text-base font-semibold text-zinc-100">{lang === "ru" ? "Кастомные иконки" : "Custom Icons"}</h3><button onclick={addCustomIcon} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {lang === "ru" ? "Добавить" : "Add"}</button></div>
+          <div class="flex items-center justify-between"><h3 class="text-base font-semibold text-zinc-100">{t("display.customIcons", lang)}</h3><button onclick={addCustomIcon} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {t("common.add", lang)}</button></div>
           {#each customIcons.data.icons || [] as icon, idx}
             <div class="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded-md px-3 py-2">
               <input type="text" value={icon.code || ""} onchange={(e) => { icon.code = (e.target as HTMLInputElement).value; markChanged(); }} class="w-32 text-xs font-mono bg-transparent border-none p-0 focus:ring-0" placeholder="code" />
@@ -185,45 +196,45 @@
           {/each}
         </div>
       {:else}
-        <div class="text-sm text-zinc-500 italic">{lang === "ru" ? "Файл customicons.json не найден" : "customicons.json not found"}</div>
+        <div class="text-sm text-zinc-500 italic">{t("display.customiconsJsonNotFound", lang)}</div>
       {/if}
 
     {:else if tab === "infogui"}
       {#if infoGui}
         <div class="max-w-3xl space-y-4">
-          <h3 class="text-base font-semibold text-zinc-100">{lang === "ru" ? "Info GUI" : "Info GUI"}</h3>
+          <h3 class="text-base font-semibold text-zinc-100">{t("display.infoGui", lang)}</h3>
           {#if infoGui.data.titleKey !== undefined}
             <div class="flex flex-col gap-0.5">
               <span class="text-[10px] text-zinc-500 uppercase font-semibold">Title Lang Key</span>
-              <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации заголовка" : "Localization key for title"}</span>
-              <LangKeySelect value={infoGui.data.titleKey || ""} {lang} {localizationData} onchange={(v) => { infoGui.data.titleKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
+              <span class="text-[9px] text-zinc-600 mb-0.5">{t("display.localizationKeyForTitle", lang)}</span>
+              <LangKeySelect value={infoGui!.data.titleKey || ""} {lang} {localizationData} onchange={(v) => { infoGui!.data.titleKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
             </div>
           {/if}
           {#each infoGui.data.tabs || [] as tab, tIdx}
             <div class="border border-zinc-800 rounded-lg p-4 space-y-3">
               <div class="flex items-center justify-between">
-                <span class="font-mono text-sm text-blue-400 font-semibold">{tab.id || tab.tabLangKey || `Tab ${tIdx + 1}`}</span>
+                <span class="font-mono text-sm text-amber-400 font-semibold">{tab.id || tab.tabLangKey || `Tab ${tIdx + 1}`}</span>
                 <button onclick={() => removeInfoRow(tIdx)} class="text-zinc-500 hover:text-red-400"><Trash2 size={13} /></button>
               </div>
               <div class="grid grid-cols-2 gap-3">
                 <div class="flex flex-col gap-0.5">
                   <span class="text-[10px] text-zinc-500 uppercase font-semibold">Tab Lang Key</span>
-                  <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации вкладки" : "Localization key for tab name"}</span>
+                  <span class="text-[9px] text-zinc-600 mb-0.5">{t("display.localizationKeyForTabName", lang)}</span>
                   <LangKeySelect value={tab.tabLangKey || tab.labelKey || ""} {lang} {localizationData} onchange={(v) => { tab.tabLangKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
                 </div>
                 <div class="flex flex-col gap-0.5">
                   <span class="text-[10px] text-zinc-500 uppercase font-semibold">Body Lang Key</span>
-                  <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации содержимого" : "Localization key for body content"}</span>
+                  <span class="text-[9px] text-zinc-600 mb-0.5">{t("display.localizationKeyForBodyContent", lang)}</span>
                   <LangKeySelect value={tab.bodyLangKey || ""} {lang} {localizationData} onchange={(v) => { tab.bodyLangKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
                 </div>
               </div>
               <div>
-                <div class="flex items-center justify-between mb-1"><span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Содержимое" : "Content"}</span><button onclick={() => addInfoContent(tIdx)} class="text-[10px] text-emerald-400 hover:text-emerald-300 flex items-center gap-1"><Plus size={10} /> {lang === "ru" ? "Добавить" : "Add"}</button></div>
+                <div class="flex items-center justify-between mb-1"><span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("display.content", lang)}</span><button onclick={() => addInfoContent(tIdx)} class="text-[10px] text-emerald-400 hover:text-emerald-300 flex items-center gap-1"><Plus size={10} /> {t("common.add", lang)}</button></div>
                 <div class="space-y-1">
                   {#each tab.content || [] as c, cIdx}
                     <div class="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded px-2.5 py-1.5">
                       <select value={c.type || "text"} onchange={(e) => { c.type = (e.target as HTMLSelectElement).value; markChanged(); }} class="text-xs bg-zinc-800 border border-zinc-700 rounded px-1.5 py-0.5 text-zinc-300 w-20"><option value="text">text</option><option value="image">image</option><option value="list">list</option></select>
-                      <input type="text" value={c.value || ""} onchange={(e) => { c.value = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs font-mono" placeholder={lang === "ru" ? "значение или ключ" : "value or lang key"} />
+                      <input type="text" value={c.value || ""} onchange={(e) => { c.value = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs font-mono" placeholder={t("display.valueOrLangKey", lang)} />
                       <button onclick={() => removeInfoContent(tIdx, cIdx)} class="text-zinc-600 hover:text-red-400"><X size={12} /></button>
                     </div>
                   {/each}
@@ -231,10 +242,10 @@
               </div>
             </div>
           {/each}
-          <button onclick={addInfoRow} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {lang === "ru" ? "Добавить вкладку" : "Add Tab"}</button>
+          <button onclick={addInfoRow} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {t("display.addTab", lang)}</button>
         </div>
       {:else}
-        <div class="text-sm text-zinc-500 italic">{lang === "ru" ? "Файл infogui.json не найден" : "infogui.json not found"}</div>
+        <div class="text-sm text-zinc-500 italic">{t("display.infoguiJsonNotFound", lang)}</div>
       {/if}
     {/if}
   </div>

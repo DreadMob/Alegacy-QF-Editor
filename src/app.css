@@ -10,43 +10,19 @@
     --bg-input: #18181b;
     --bg-hover: #27272a;
     --border: #27272a;
-    --border-accent: #3b82f6;
+    --border-accent: #d4af37;
     --text-primary: #e4e4e7;
     --text-secondary: #a1a1aa;
     --text-muted: #71717a;
     --text-dim: #52525b;
-    --accent: #3b82f6;
-    --accent-soft: rgba(59, 130, 246, 0.1);
-    --accent-border: rgba(59, 130, 246, 0.3);
+    --accent: #d4af37;
+    --accent-soft: rgba(212, 175, 55, 0.12);
+    --accent-border: rgba(212, 175, 55, 0.4);
     --danger: #ef4444;
     --success: #10b981;
     --warning: #f59e0b;
     --scrollbar-thumb: #27272a;
     --scrollbar-hover: #3f3f46;
-  }
-
-  .theme-light {
-    color-scheme: dark;
-    --bg-app: #2d2d30;
-    --bg-surface: #333337;
-    --bg-panel: #2d2d30;
-    --bg-card: #3e3e42;
-    --bg-input: #3e3e42;
-    --bg-hover: #4a4a4f;
-    --border: #4a4a4f;
-    --border-accent: #dc2626;
-    --text-primary: #e8e8e8;
-    --text-secondary: #cccccc;
-    --text-muted: #9e9e9e;
-    --text-dim: #7a7a7a;
-    --accent: #dc2626;
-    --accent-soft: rgba(220, 38, 38, 0.12);
-    --accent-border: rgba(220, 38, 38, 0.4);
-    --danger: #ef4444;
-    --success: #4ec9b0;
-    --warning: #d7ba7d;
-    --scrollbar-thumb: #4a4a4f;
-    --scrollbar-hover: #5a5a5f;
   }
 
   html, body {
@@ -57,6 +33,12 @@
     padding: 0;
     height: 100%;
     overflow: hidden;
+  }
+
+  /* WebKit on Linux sometimes picks a non-Unicode bitmap monospace font for
+     Cyrillic text. Force modern Unicode-capable monospaced fallbacks first. */
+  code, pre, kbd, samp, .font-mono {
+    font-family: "Fira Code", "Fira Mono", "Noto Sans Mono", "DejaVu Sans Mono", "Liberation Mono", "Cascadia Code", "Source Code Pro", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Courier New", monospace;
   }
 
   #app {
@@ -116,129 +98,5 @@
 
   button {
     cursor: pointer;
-  }
-
-  /* Theme-aware utility overrides for Tailwind classes */
-  .theme-light .bg-zinc-950 {
-    background: var(--bg-surface) !important;
-  }
-
-  .theme-light .bg-zinc-900 {
-    background: var(--bg-card) !important;
-  }
-
-  .theme-light .bg-zinc-900\/50,
-  .theme-light .bg-zinc-900\/30 {
-    background: rgba(62, 62, 66, 0.5) !important;
-  }
-
-  .theme-light .border-zinc-800 {
-    border-color: var(--border) !important;
-  }
-
-  .theme-light .border-zinc-700 {
-    border-color: #5a5a5f !important;
-  }
-
-  .theme-light .text-zinc-100,
-  .theme-light .text-zinc-200 {
-    color: var(--text-primary) !important;
-  }
-
-  .theme-light .text-zinc-300 {
-    color: var(--text-secondary) !important;
-  }
-
-  .theme-light .text-zinc-400 {
-    color: var(--text-muted) !important;
-  }
-
-  .theme-light .text-zinc-500 {
-    color: var(--text-dim) !important;
-  }
-
-  .theme-light .text-zinc-600 {
-    color: #6a6a6f !important;
-  }
-
-  .theme-light .hover\:bg-zinc-800:hover,
-  .theme-light .hover\:bg-zinc-800\/50:hover,
-  .theme-light .hover\:bg-zinc-900:hover {
-    background: var(--bg-hover) !important;
-  }
-
-  .theme-light .hover\:text-zinc-200:hover,
-  .theme-light .hover\:text-zinc-300:hover {
-    color: var(--text-primary) !important;
-  }
-  /* Accent color overrides for gray-red theme */
-  .theme-light .bg-blue-500\/10,
-  .theme-light .bg-blue-500\/20 {
-    background: var(--accent-soft) !important;
-  }
-
-  .theme-light .border-blue-500\/30 {
-    border-color: var(--accent-border) !important;
-  }
-
-  .theme-light .text-blue-400 {
-    color: var(--accent) !important;
-  }
-
-  .theme-light .border-blue-500\/50,
-  .theme-light .focus\:border-blue-500\/50:focus {
-    border-color: var(--accent) !important;
-  }
-
-  .theme-light .ring-blue-500\/30 {
-    --tw-ring-color: var(--accent-soft) !important;
-  }
-
-  /* Light theme specific backgrounds */
-
-  .theme-light .bg-zinc-800 {
-    background: #4a4a4f !important;
-  }
-
-  .theme-light .hover\:bg-zinc-700:hover {
-    background: #5a5a5f !important;
-  }
-
-  .theme-light .bg-zinc-700 {
-    background: #5a5a5f !important;
-  }
-
-  /* Emerald stays green in both themes */
-  .theme-light .text-emerald-400 {
-    color: var(--success) !important;
-  }
-
-  .theme-light .bg-emerald-500\/10,
-  .theme-light .bg-emerald-500\/20 {
-    background: rgba(78, 201, 176, 0.1) !important;
-  }
-
-  /* Red/danger */
-  .theme-light .text-red-400 {
-    color: var(--danger) !important;
-  }
-
-  .theme-light .bg-red-500\/10 {
-    background: rgba(239, 68, 68, 0.1) !important;
-  }
-
-  /* Header primary button in gray-red theme */
-  .theme-light .bg-zinc-100 {
-    background: var(--accent) !important;
-    color: white !important;
-  }
-
-  .theme-light .hover\:bg-white:hover {
-    background: #b91c1c !important;
-    color: white !important;
-  }
-
-  .theme-light .text-zinc-900 {
-    color: white !important;
   }
 }

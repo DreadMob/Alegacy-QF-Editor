@@ -1,6 +1,28 @@
 // ─── Quest Template ─────────────────────────────────────────────────────────
 
-export type QuestTemplateType = "blank" | "kill" | "gather" | "explore" | "staged";
+export type QuestTemplateType =
+  | "blank" | "kill" | "gather" | "explore" | "boss"
+  | "escort" | "survive" | "bounty" | "chain" | "staged" | "encounter";
+
+export interface QuestTemplateMeta {
+  icon: string;
+  nameKey: string;
+  descKey: string;
+}
+
+export const QUEST_TEMPLATES: Record<QuestTemplateType, QuestTemplateMeta> = {
+  blank:   { icon: "📄", nameKey: "tpl.blank",   descKey: "tpl.blankDesc" },
+  kill:    { icon: "⚔️", nameKey: "tpl.kill",    descKey: "tpl.killDesc" },
+  gather:  { icon: "📦", nameKey: "tpl.gather",  descKey: "tpl.gatherDesc" },
+  explore: { icon: "🧭", nameKey: "tpl.explore", descKey: "tpl.exploreDesc" },
+  boss:    { icon: "💀", nameKey: "tpl.boss",    descKey: "tpl.bossDesc" },
+  escort:  { icon: "🛡️", nameKey: "tpl.escort",  descKey: "tpl.escortDesc" },
+  survive: { icon: "⏱️", nameKey: "tpl.survive", descKey: "tpl.surviveDesc" },
+  bounty:  { icon: "🎯", nameKey: "tpl.bounty",  descKey: "tpl.bountyDesc" },
+  chain:   { icon: "🔗", nameKey: "tpl.chain",   descKey: "tpl.chainDesc" },
+  staged:  { icon: "📚", nameKey: "tpl.staged",  descKey: "tpl.stagedDesc" },
+  encounter: { icon: "⚔️", nameKey: "tpl.encounter", descKey: "tpl.encounterDesc" },
+};
 
 export function createQuestTemplate(id: string, template: QuestTemplateType = "blank") {
   const base: any = {
@@ -14,6 +36,8 @@ export function createQuestTemplate(id: string, template: QuestTemplateType = "b
     actionRewards: [],
   };
 
+  const strip = (...fields: string[]) => { for (const f of fields) delete base[f]; };
+
   switch (template) {
     case "kill":
       base.killObjectives = [{ validCodes: ["entity-code"], demand: 3 }];
@@ -26,10 +50,50 @@ export function createQuestTemplate(id: string, template: QuestTemplateType = "b
     case "explore":
       base.actionObjectives = [{ id: "reachwaypoint", args: [id], onCompleteActions: "" }];
       break;
+    case "boss":
+      // Boss hunt: kill the boss entity, notify + completion sound
+      base.killObjectives = [{ validCodes: ["<modid>:boss-entity-code"], demand: 1, nameKey: `${id}-target` }];
+      base.actionRewards = [
+        { id: "notify", args: [`${id}-done-notify`] },
+        { id: "playsound", args: ["game:sounds/effect/transmute.ogg", "1.0", "1.0"] },
+      ];
+      base.itemRewards = [{ itemCode: "game:item-reward", amount: 1 }];
+      break;
+    case "escort":
+      // Custom tracker: follow NPC to destination (escort tracker)
+      strip("killObjectives", "actionObjectives", "gatherObjectives");
+      base.customObjectives = [{ type: "escort", demand: 1, args: ["<npc-entity-code>", "<target-waypoint>"] }];
+      base.itemRewards = [{ itemCode: "game:item-reward", amount: 1 }];
+      break;
+    case "survive":
+      // Custom tracker: survive for N seconds
+      strip("killObjectives", "actionObjectives", "gatherObjectives");
+      base.customObjectives = [{ type: "survive", demand: 1, duration: 300 }];
+      base.itemRewards = [{ itemCode: "game:item-reward", amount: 1 }];
+      break;
+    case "bounty":
+      // Custom tracker: complete a specific encounter
+      strip("killObjectives", "actionObjectives", "gatherObjectives");
+      base.customObjectives = [{ type: "bountycompleteencounter", demand: 1, encounterId: "<modid>:encounter:id" }];
+      base.actionRewards = [{ id: "notify", args: [`${id}-done-notify`] }];
+      break;
+    case "chain":
+      // Follow-up quest — requires another quest completed first
+      base.predecessor = "previous-quest-id";
+      base.killObjectives = [{ validCodes: ["entity-code"], demand: 1 }];
+      base.itemRewards = [{ itemCode: "game:item-reward", amount: 1 }];
+      break;
+    case "encounter":
+      // Encounter-linked: quest completes when the linked encounter is done.
+      // createQuest() also writes a stub config/encounters/<id>.json.
+      strip("killObjectives", "actionObjectives", "gatherObjectives");
+      const encDomain = id.includes(":") ? id.split(":")[0] : "mypack";
+      const encPath = id.split(":").pop();
+      base.customObjectives = [{ type: "bountycompleteencounter", demand: 1, encounterId: `${encDomain}:encounter:${encPath}` }];
+      base.itemRewards = [{ itemCode: "game:item-reward", amount: 1 }];
+      break;
     case "staged":
-      delete base.killObjectives;
-      delete base.actionObjectives;
-      delete base.gatherObjectives;
+      strip("killObjectives", "actionObjectives", "gatherObjectives");
       base.stages = [
         { stageTitleLangKey: `${id}-stage1-title`, actionObjectives: [{ id: "interactat", args: [id] }] },
         { stageTitleLangKey: `${id}-stage2-title`, killObjectives: [{ validCodes: ["entity-code"], demand: 1 }] },

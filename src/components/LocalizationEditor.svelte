@@ -3,6 +3,7 @@
   import { saveJsonFile, api } from "../lib/fileService";
   import { t, type Lang } from "../lib/i18n";
   import { onEditorSave } from "../lib/useSaveShortcut";
+  import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
 
   interface Props { modPath: string; lang: Lang; }
   let { modPath, lang }: Props = $props();
@@ -102,11 +103,13 @@
     if (file) {
       file.data[entry.key] = value;
       journalUnsaved.add(file.path); unsavedChanges.add(file.path);
+      recordChange(file.path, "localization", entry.key, file.data);
     } else {
       const targetFile = files.find(f => f.locale === locale);
       if (targetFile) {
         targetFile.data[entry.key] = value;
         journalUnsaved.add(targetFile.path); unsavedChanges.add(targetFile.path);
+        recordChange(targetFile.path, "localization", entry.key, targetFile.data);
       }
     }
     journalUnsaved = new Set(journalUnsaved);
@@ -140,8 +143,9 @@
     try {
       const result = await (await import("../lib/fileService")).api.loadLocalization(modPath);
       files = result.map(f => ({ path: f.path, relativePath: f.relative_path, locale: f.locale, data: f.data }));
+      for (const f of files) seedSnapshot(f.path, f.data);
       if (files.length > 0 && selectedFile < 0) selectedFile = 0;
-      if (files.length === 0) error = lang === "ru" ? "Файлы локализации не найдены" : "No localization files found";
+      if (files.length === 0) error = t("localization.noLocalizationFilesFound", lang);
     } catch (e: any) { error = e?.message || e; }
     loading = false;
   }
@@ -149,6 +153,7 @@
   function markChanged() {
     if (!currentFile) return;
     unsavedChanges.add(currentFile.path); unsavedChanges = new Set(unsavedChanges);
+    recordChange(currentFile.path, "localization", currentFile.relativePath, currentFile.data);
     files = [...files];
   }
 
@@ -186,7 +191,7 @@
       const allUnsaved = new Set([...unsavedChanges, ...journalUnsaved]);
       for (const path of allUnsaved) {
         const file = files.find(f => f.path === path);
-        if (file) await saveJsonFile(file.path, file.data, false);
+        if (file) { await saveJsonFile(file.path, file.data, false); markSaved(file.path, file.data); }
       }
       unsavedChanges = new Set(); journalUnsaved = new Set();
       saveStatus = t("bosses.saved", lang); setTimeout(() => saveStatus = "", 3000);
@@ -207,11 +212,11 @@
   async function doCreateFile() {
     if (!modPath) return;
     if (createMode === "dispersed" && !createFileName.trim()) {
-      createError = lang === "ru" ? "Введите имя файла" : "Enter file name";
+      createError = t("localization.enterFileName", lang);
       return;
     }
     if (createLocales.length === 0) {
-      createError = lang === "ru" ? "Выберите хотя бы один язык" : "Select at least one locale";
+      createError = t("localization.selectAtLeastOneLocale", lang);
       return;
     }
     creating = true;
@@ -230,6 +235,15 @@
 
   $effect(() => { if (modPath) load(); });
   $effect(() => onEditorSave(save));
+  $effect(() => onEditorHistory((entry, dir) => {
+    const idx = files.findIndex(f => f.path === entry.filePath);
+    if (idx < 0) return;
+    const data = snapshotFor(entry, dir, files[idx].path);
+    if (data == null) return;
+    files[idx] = { ...files[idx], data: data as Record<string, string> };
+    unsavedChanges.add(entry.filePath); unsavedChanges = new Set(unsavedChanges);
+    files = [...files];
+  }));
   $effect(() => { if (tab === "journal" && modPath && journalEntries.length === 0) loadJournal(); });
 </script>
 
@@ -238,10 +252,10 @@
     <h2 class="text-sm font-semibold text-zinc-100">{t("nav.localization", lang)}</h2>
     <span class="text-xs text-zinc-500">{files.length} files · {locales.join(", ")}</span>
     <div class="ml-auto flex items-center gap-2">
-      <button onclick={() => { showCreateDialog = true; createError = ""; }} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><FilePlus size={13} />{lang === "ru" ? "Создать файл" : "Create file"}</button>
+      <button onclick={() => { showCreateDialog = true; createError = ""; }} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><FilePlus size={13} />{t("localization.createFile", lang)}</button>
       <button onclick={load} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
       {#if unsavedChanges.size > 0}
-        <button onclick={save} class="flex items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("quests.save", lang)} ({unsavedChanges.size})</button>
+        <button onclick={save} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("quests.save", lang)} ({unsavedChanges.size})</button>
       {/if}
     </div>
   </div>
@@ -250,8 +264,8 @@
 
   <!-- Sub-tab toggle -->
   <div class="flex items-center gap-0.5 bg-zinc-900 border-b border-zinc-800 px-6 py-1">
-    <button onclick={() => tab = "keys"} class="px-3 py-1 rounded text-xs font-medium transition-colors {tab === 'keys' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Languages size={11} class="inline mr-1" />{lang === "ru" ? "Ключи" : "Keys"}</button>
-    <button onclick={() => tab = "journal"} class="px-3 py-1 rounded text-xs font-medium transition-colors {tab === 'journal' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><BookOpen size={11} class="inline mr-1" />{lang === "ru" ? "Журнал" : "Journal"} ({journalEntries.length})</button>
+    <button onclick={() => tab = "keys"} class="px-3 py-1 rounded text-xs font-medium transition-colors {tab === 'keys' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Languages size={11} class="inline mr-1" />{t("localization.keys", lang)}</button>
+    <button onclick={() => tab = "journal"} class="px-3 py-1 rounded text-xs font-medium transition-colors {tab === 'journal' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><BookOpen size={11} class="inline mr-1" />{t("journal.journal", lang)} ({journalEntries.length})</button>
   </div>
 
   {#if loading}
@@ -262,7 +276,7 @@
       <div class="px-6 py-3 border-b border-zinc-800">
         <div class="relative w-80">
           <Search size={13} class="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" />
-          <input type="text" placeholder={lang === "ru" ? "Поиск по ключу, квесту, тексту..." : "Search by key, quest, text..."} bind:value={journalFilter} class="pl-8 pr-3 py-1.5 w-full text-xs" />
+          <input type="text" placeholder={t("journal.searchByKeyQuestText", lang)} bind:value={journalFilter} class="pl-8 pr-3 py-1.5 w-full text-xs" />
         </div>
       </div>
       <div class="flex-1 overflow-y-auto">
@@ -273,7 +287,7 @@
                 <BookOpen size={13} class="text-amber-400 shrink-0" />
                 <span class="font-mono text-xs text-amber-400/80">{entry.key}</span>
                 <span class="text-[10px] text-zinc-600">←</span>
-                <span class="text-[10px] text-blue-400/70 font-mono">{entry.source}</span>
+                <span class="text-[10px] text-amber-400/70 font-mono">{entry.source}</span>
                 <span class="text-[10px] text-zinc-600 bg-zinc-800 px-1.5 py-0.5 rounded">{entry.trigger}</span>
               </div>
               <div class="space-y-1.5 pl-6">
@@ -284,7 +298,7 @@
                       value={entry.text[locale] || ""}
                       onchange={(e) => updateJournalText(idx, locale, (e.target as HTMLTextAreaElement).value)}
                       class="flex-1 text-xs text-zinc-300 bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 resize-y min-h-[28px] {!entry.text[locale] ? 'border-amber-500/30 bg-amber-500/5' : ''}"
-                      placeholder={!entry.text[locale] ? (lang === "ru" ? "⚠ Не переведено" : "⚠ Missing") : ""}
+                      placeholder={!entry.text[locale] ? (t("journal.missing", lang)) : ""}
                       rows={entry.text[locale]?.length > 80 ? 3 : 1}
                     ></textarea>
                   </div>
@@ -297,10 +311,10 @@
       <div class="px-6 py-2 border-t border-zinc-800 text-[10px] text-zinc-600 flex items-center gap-4">
         <span>{filteredJournal.length} / {journalEntries.length}</span>
         <span>{locales.join(", ")}</span>
-        <span class="ml-auto">{lang === "ru" ? "Записи журнала из квестов (actions: addjournal)" : "Journal entries from quests (actions: addjournal)"}</span>
+        <span class="ml-auto">{t("journal.journalEntriesFromQuestsActions", lang)}</span>
       </div>
     {:else}
-      <div class="flex-1 flex items-center justify-center text-zinc-600 text-sm">{lang === "ru" ? "Записи журнала не найдены" : "No journal entries found"}</div>
+      <div class="flex-1 flex items-center justify-center text-zinc-600 text-sm">{t("journal.noJournalEntriesFound", lang)}</div>
     {/if}
   {:else if files.length > 0}
     <div class="flex-1 flex overflow-hidden">
@@ -314,7 +328,7 @@
             {#each localeFiles.sort((a, b) => a.relativePath.localeCompare(b.relativePath)) as file}
               {@const idx = files.indexOf(file)}
               {@const shortName = file.relativePath.replace(locale + "/", "")}
-              <button onclick={() => { selectedFile = idx; filter = ""; }} class="w-full flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[11px] transition-colors {selectedFile === idx ? 'bg-blue-500/10 text-blue-400 border border-blue-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'} {unsavedChanges.has(file.path) ? '!border-emerald-500/40' : ''}">
+              <button onclick={() => { selectedFile = idx; filter = ""; }} class="w-full flex items-center gap-1.5 px-2.5 py-1.5 rounded text-[11px] transition-colors {selectedFile === idx ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'} {unsavedChanges.has(file.path) ? '!border-emerald-500/40' : ''}">
                 <FileText size={11} class="shrink-0" />
                 <span class="truncate">{shortName}</span>
                 <span class="text-[9px] text-zinc-600 ml-auto shrink-0">{Object.keys(file.data).length}</span>
@@ -336,7 +350,7 @@
             <span class="text-[10px] text-zinc-500 bg-zinc-800 px-2 py-1 rounded">{currentFile.locale.toUpperCase()}</span>
             <!-- Jump to other locale -->
             {#each locales.filter(l => l !== currentFile.locale) as otherLocale}
-              <button onclick={() => { if (filter) jumpToKey(filter, otherLocale); else { const otherFiles = filesByLocale.get(otherLocale); if (otherFiles?.length) selectedFile = files.indexOf(otherFiles[0]); } }} class="text-[10px] text-zinc-500 hover:text-blue-400 bg-zinc-800 hover:bg-zinc-700 px-2 py-1 rounded transition-colors">
+              <button onclick={() => { if (filter) jumpToKey(filter, otherLocale); else { const otherFiles = filesByLocale.get(otherLocale); if (otherFiles?.length) selectedFile = files.indexOf(otherFiles[0]); } }} class="text-[10px] text-zinc-500 hover:text-amber-400 bg-zinc-800 hover:bg-zinc-700 px-2 py-1 rounded transition-colors">
                 → {otherLocale.toUpperCase()}
               </button>
             {/each}
@@ -348,7 +362,7 @@
               {#each filteredKeys as [key, value]}
                 <div class="px-4 py-2.5 hover:bg-zinc-900/30 group">
                   <div class="flex items-center gap-2 mb-1">
-                    <span class="text-[11px] font-mono text-blue-400/80 select-all">{key}</span>
+                    <span class="text-[11px] font-mono text-amber-400/80 select-all">{key}</span>
                     <!-- Jump buttons to other locales -->
                     {#each locales.filter(l => l !== currentFile.locale) as otherLocale}
                       {@const otherIdx = findKeyInLocale(key, otherLocale)}
@@ -361,7 +375,7 @@
                   <textarea
                     value={value}
                     onchange={(e) => updateValue(key, (e.target as HTMLTextAreaElement).value)}
-                    class="w-full text-xs text-zinc-300 bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 resize-y focus:border-blue-500/50 {value.length > 100 ? 'min-h-[80px]' : value.length > 40 || value.includes('\\n') ? 'min-h-[50px]' : 'min-h-[28px]'}"
+                    class="w-full text-xs text-zinc-300 bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 resize-y focus:border-amber-500/50 {value.length > 100 ? 'min-h-[80px]' : value.length > 40 || value.includes('\\n') ? 'min-h-[50px]' : 'min-h-[28px]'}"
                     rows={value.length > 200 ? 5 : value.length > 100 || value.includes("\\n") ? 3 : 1}
                   ></textarea>
                 </div>
@@ -389,26 +403,32 @@
 
   <!-- Create File Dialog -->
   {#if showCreateDialog}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <!-- svelte-ignore a11y_click_events_have_key_events -->
     <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onclick={() => { showCreateDialog = false; createError = ""; }}>
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <!-- svelte-ignore a11y_click_events_have_key_events -->
       <div class="bg-zinc-900 border border-zinc-700 rounded-lg p-6 w-[480px] max-w-[90vw] shadow-2xl" onclick={(e) => e.stopPropagation()}>
         <div class="flex items-center justify-between mb-4">
-          <h3 class="text-sm font-semibold text-zinc-100">{lang === "ru" ? "Создать файл локализации" : "Create Localization File"}</h3>
+          <h3 class="text-sm font-semibold text-zinc-100">{t("localization.createLocalizationFile", lang)}</h3>
           <button onclick={() => { showCreateDialog = false; createError = ""; }} class="text-zinc-500 hover:text-zinc-300"><X size={16} /></button>
         </div>
 
         <!-- Mode selection -->
         <div class="mb-4">
-          <label class="text-[10px] text-zinc-500 uppercase tracking-wider block mb-2">{lang === "ru" ? "Режим" : "Mode"}</label>
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <!-- svelte-ignore a11y_click_events_have_key_events -->
+          <span class="text-[10px] text-zinc-500 uppercase tracking-wider block mb-2">{t("localization.mode", lang)}</span>
           <div class="grid grid-cols-2 gap-2">
             <button
               onclick={() => { createMode = "standard"; createError = ""; }}
-              class="flex flex-col items-start gap-1.5 p-3 rounded-md border transition-colors {createMode === 'standard' ? 'bg-blue-500/10 border-blue-500/40 text-blue-300' : 'bg-zinc-800/50 border-zinc-700 text-zinc-400 hover:border-zinc-600'}"
+              class="flex flex-col items-start gap-1.5 p-3 rounded-md border transition-colors {createMode === 'standard' ? 'bg-amber-500/10 border-amber-500/40 text-amber-300' : 'bg-zinc-800/50 border-zinc-700 text-zinc-400 hover:border-zinc-600'}"
             >
               <div class="flex items-center gap-2">
                 <FileText size={14} />
-                <span class="text-xs font-medium">{lang === "ru" ? "Стандартный" : "Standard"}</span>
+                <span class="text-xs font-medium">{t("localization.standard", lang)}</span>
               </div>
-              <span class="text-[10px] text-zinc-500 leading-relaxed">{lang === "ru" ? "Один файл на язык: lang/en.json, lang/ru.json" : "One file per locale: lang/en.json, lang/ru.json"}</span>
+              <span class="text-[10px] text-zinc-500 leading-relaxed">{t("localization.oneFilePerLocaleLang", lang)}</span>
             </button>
             <button
               onclick={() => { createMode = "dispersed"; createError = ""; }}
@@ -416,9 +436,9 @@
             >
               <div class="flex items-center gap-2">
                 <FolderTree size={14} />
-                <span class="text-xs font-medium">{lang === "ru" ? "По папкам (albase)" : "Dispersed (albase)"}</span>
+                <span class="text-xs font-medium">{t("localization.dispersedAlbase", lang)}</span>
               </div>
-              <span class="text-[10px] text-zinc-500 leading-relaxed">{lang === "ru" ? "Папки по категориям: lang/en/quests.json, lang/ru/npc/..." : "Folders by category: lang/en/quests.json, lang/ru/npc/..."}</span>
+              <span class="text-[10px] text-zinc-500 leading-relaxed">{t("localization.foldersByCategoryLangEn", lang)}</span>
             </button>
           </div>
         </div>
@@ -426,18 +446,20 @@
         <!-- File name (only for dispersed mode) -->
         {#if createMode === "dispersed"}
           <div class="mb-4">
-            <label class="text-[10px] text-zinc-500 uppercase tracking-wider block mb-1.5">{lang === "ru" ? "Имя файла" : "File name"}</label>
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <!-- svelte-ignore a11y_click_events_have_key_events -->
+            <span class="text-[10px] text-zinc-500 uppercase tracking-wider block mb-1.5">{t("localization.fileName", lang)}</span>
             <div class="flex items-center gap-2">
               <input
                 type="text"
                 bind:value={createFileName}
                 placeholder="quests"
                 onkeydown={(e) => { if (e.key === "Enter") doCreateFile(); }}
-                class="flex-1 text-sm font-mono bg-zinc-950 border border-zinc-700 rounded px-3 py-2 text-zinc-200 focus:border-blue-500/50"
+                class="flex-1 text-sm font-mono bg-zinc-950 border border-zinc-700 rounded px-3 py-2 text-zinc-200 focus:border-amber-500/50"
               />
               <span class="text-xs text-zinc-500">.json</span>
             </div>
-            <p class="text-[10px] text-zinc-600 mt-1">{lang === "ru" ? "Будет создан в lang/{locale}/ — можно использовать подпапки: npc/dialogue1.json" : "Created under lang/{locale}/ — subfolders supported: npc/dialogue1.json"}</p>
+            <p class="text-[10px] text-zinc-600 mt-1">{t("localization.createdUnderLangLocaleSubfolders", lang)}</p>
           </div>
         {:else}
           <div class="mb-4 p-3 bg-zinc-800/50 rounded-md border border-zinc-700">
@@ -451,7 +473,9 @@
 
         <!-- Locale selection -->
         <div class="mb-4">
-          <label class="text-[10px] text-zinc-500 uppercase tracking-wider block mb-2">{lang === "ru" ? "Языки" : "Locales"}</label>
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <!-- svelte-ignore a11y_click_events_have_key_events -->
+          <span class="text-[10px] text-zinc-500 uppercase tracking-wider block mb-2">{t("localization.locales", lang)}</span>
           <div class="flex gap-2">
             {#each ["en", "ru", "es", "de", "fr", "pt", "pl", "ja", "zh"] as locale}
               <button
@@ -473,14 +497,14 @@
 
         <!-- Actions -->
         <div class="flex items-center justify-end gap-2 mt-2">
-          <button onclick={() => { showCreateDialog = false; createError = ""; }} class="px-3 py-1.5 text-xs text-zinc-400 hover:text-zinc-200 rounded transition-colors">{lang === "ru" ? "Отмена" : "Cancel"}</button>
+          <button onclick={() => { showCreateDialog = false; createError = ""; }} class="px-3 py-1.5 text-xs text-zinc-400 hover:text-zinc-200 rounded transition-colors">{t("encounter.cancel", lang)}</button>
           <button
             onclick={doCreateFile}
             disabled={creating || (createMode === "dispersed" && !createFileName.trim()) || createLocales.length === 0}
             class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-4 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-30"
           >
             {#if creating}<RefreshCw size={12} class="animate-spin" />{:else}<Plus size={12} />{/if}
-            {lang === "ru" ? "Создать" : "Create"}
+            {t("encounter.create", lang)}
           </button>
         </div>
       </div>

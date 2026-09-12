@@ -5,7 +5,9 @@
   import { BOSS_ABILITIES, BOSS_ABILITY_CODES, ENTITY_CLASSES, ENTITY_CLASS_CODES, ENTITY_SHAPES, ENTITY_SHAPE_CODES, ENTITY_TEXTURES, ENTITY_TEXTURE_CODES, type BossEntity, type BossBehavior, type BossStage } from "../lib/types";
   import { getStageFields, getFlatFields, isStagedAbility, getFieldTooltip, type AbilityFieldDef } from "../lib/abilitySchemas";
   import { t, type Lang } from "../lib/i18n";
+  import { resolveDisplayName } from "../lib/displayNames";
   import { onEditorSave } from "../lib/useSaveShortcut";
+  import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import BoolToggle from "./BoolToggle.svelte";
   import InfoTooltip from "./InfoTooltip.svelte";
@@ -50,6 +52,14 @@
   let shapeGroups = $state<ShapeGroup[]>([]);
   let shapeFilter = $state("");
   let localizationData = $state<Record<string, Record<string, string>>>({});
+
+  function touch() {
+    if (!currentBoss) return;
+    unsavedChanges.add(currentBoss.path);
+    unsavedChanges = new Set(unsavedChanges);
+    recordChange(currentBoss.path, "boss", currentBoss.data.code ?? "", currentBoss.data);
+    bosses = [...bosses];
+  }
 
   let filteredShapeGroups = $derived.by(() => {
     if (!shapeFilter) return shapeGroups;
@@ -118,6 +128,7 @@
         api.loadLocalization(modPath).catch(() => []),
       ]);
       bosses = bossResult;
+      for (const b of bosses) seedSnapshot(b.path, b.data);
       const langObj: Record<string, Record<string, string>> = {};
       for (const lf of langResult) {
         if (!langObj[lf.locale]) langObj[lf.locale] = {};
@@ -180,6 +191,9 @@
       if (translated) return stripHtml(translated);
       return key;
     }
+    // No explicit nameLangKey — try the pack's item-creature-<code> convention
+    const conventional = resolveDisplayName("entity", data.code, localizationData, lang);
+    if (conventional) return stripHtml(conventional);
     return data.code;
   }
 
@@ -218,9 +232,7 @@
     const ability = abilities[abilityIdx];
     if (!ability?.stages?.[stageIdx]) return;
     ability.stages[stageIdx][key] = value;
-    unsavedChanges.add(currentBoss.path);
-    unsavedChanges = new Set(unsavedChanges);
-    bosses = [...bosses];
+    touch();
   }
 
   function addStageField(abilityIdx: number, stageIdx: number, field: AbilityFieldDef) {
@@ -232,9 +244,7 @@
     if (!ability?.stages?.[stageIdx]) return;
     if (!(field.key in ability.stages[stageIdx])) {
       ability.stages[stageIdx][field.key] = field.default !== undefined ? field.default : (field.type === "number" ? 0 : field.type === "boolean" ? false : field.type === "color" ? "#000000" : "");
-      unsavedChanges.add(currentBoss.path);
-      unsavedChanges = new Set(unsavedChanges);
-      bosses = [...bosses];
+      touch();
     }
   }
 
@@ -246,9 +256,7 @@
     const ability = abilities[abilityIdx];
     if (!ability?.stages?.[stageIdx]) return;
     delete ability.stages[stageIdx][key];
-    unsavedChanges.add(currentBoss.path);
-    unsavedChanges = new Set(unsavedChanges);
-    bosses = [...bosses];
+    touch();
   }
 
   function updateAbilityProperty(abilityIdx: number, key: string, value: any) {
@@ -259,9 +267,7 @@
     const ability = abilities[abilityIdx];
     if (!ability) return;
     ability[key] = value;
-    unsavedChanges.add(currentBoss.path);
-    unsavedChanges = new Set(unsavedChanges);
-    bosses = [...bosses];
+    touch();
   }
 
   function addAbilityField(abilityIdx: number, field: AbilityFieldDef) {
@@ -273,9 +279,7 @@
     if (!ability) return;
     if (!(field.key in ability)) {
       ability[field.key] = field.default !== undefined ? field.default : (field.type === "number" ? 0 : field.type === "boolean" ? false : field.type === "color" ? "#000000" : "");
-      unsavedChanges.add(currentBoss.path);
-      unsavedChanges = new Set(unsavedChanges);
-      bosses = [...bosses];
+      touch();
     }
   }
 
@@ -287,9 +291,7 @@
     const ability = abilities[abilityIdx];
     if (!ability) return;
     delete ability[key];
-    unsavedChanges.add(currentBoss.path);
-    unsavedChanges = new Set(unsavedChanges);
-    bosses = [...bosses];
+    touch();
   }
 
   function addStage(abilityIdx: number) {
@@ -305,9 +307,7 @@
       ? { ...JSON.parse(JSON.stringify(lastStage)), whenHealthRelBelow: Math.max(0.1, (lastStage.whenHealthRelBelow ?? 1) - 0.2) }
       : { whenHealthRelBelow: 0.5, cooldownSeconds: 10 };
     ability.stages.push(newStage);
-    unsavedChanges.add(currentBoss.path);
-    unsavedChanges = new Set(unsavedChanges);
-    bosses = [...bosses];
+    touch();
   }
 
   function removeStage(abilityIdx: number, stageIdx: number) {
@@ -318,9 +318,7 @@
     const ability = abilities[abilityIdx];
     if (!ability?.stages) return;
     ability.stages.splice(stageIdx, 1);
-    unsavedChanges.add(currentBoss.path);
-    unsavedChanges = new Set(unsavedChanges);
-    bosses = [...bosses];
+    touch();
   }
 
   let showAbilityPicker = $state(false);
@@ -344,9 +342,7 @@
       newBehavior.stages = [{ whenHealthRelBelow: 0.8, cooldownSeconds: 10 }];
     }
     currentBoss.data.server.behaviors.push(newBehavior);
-    unsavedChanges.add(currentBoss.path);
-    unsavedChanges = new Set(unsavedChanges);
-    bosses = [...bosses];
+    touch();
     showAbilityPicker = false;
   }
 
@@ -361,9 +357,7 @@
     const idx = all.indexOf(target);
     if (idx >= 0) {
       all.splice(idx, 1);
-      unsavedChanges.add(currentBoss.path);
-      unsavedChanges = new Set(unsavedChanges);
-      bosses = [...bosses];
+      touch();
     }
   }
 
@@ -375,9 +369,7 @@
       if (!isNaN(num)) {
         h.currenthealth = num;
         h.maxhealth = num;
-        unsavedChanges.add(currentBoss.path);
-        unsavedChanges = new Set(unsavedChanges);
-        bosses = [...bosses];
+        touch();
       }
     }
   }
@@ -387,6 +379,7 @@
     saveStatus = t("bosses.saving", lang);
     try {
       await saveJsonFile(currentBoss.path, currentBoss.data);
+      markSaved(currentBoss.path, currentBoss.data);
       unsavedChanges.delete(currentBoss.path);
       unsavedChanges = new Set(unsavedChanges);
       saveStatus = t("bosses.saved", lang);
@@ -409,9 +402,7 @@
 
   function markBossChanged() {
     if (!currentBoss) return;
-    unsavedChanges.add(currentBoss.path);
-    unsavedChanges = new Set(unsavedChanges);
-    bosses = [...bosses];
+    touch();
   }
 
   function updateBossEntityField(field: string, value: any) {
@@ -503,26 +494,20 @@
     if (!currentBoss.data.server.behaviors) currentBoss.data.server.behaviors = [];
     if (currentBoss.data.server.behaviors.some(b => b.code === "emotionstates")) return;
     currentBoss.data.server.behaviors.push({ code: "emotionstates", states: [] });
-    unsavedChanges.add(currentBoss.path);
-    unsavedChanges = new Set(unsavedChanges);
-    bosses = [...bosses];
+    touch();
   }
 
   function addEmotionState() {
     if (!currentBoss || !emotionStatesBehavior) return;
     if (!emotionStatesBehavior.states) emotionStatesBehavior.states = [];
     emotionStatesBehavior.states.push({ code: "new-state", duration: 30, chance: 1, slot: 0, priority: 0.5, accumType: "noaccum" });
-    unsavedChanges.add(currentBoss.path);
-    unsavedChanges = new Set(unsavedChanges);
-    bosses = [...bosses];
+    touch();
   }
 
   function removeEmotionState(idx: number) {
     if (!currentBoss || !emotionStatesBehavior) return;
     emotionStatesBehavior.states.splice(idx, 1);
-    unsavedChanges.add(currentBoss.path);
-    unsavedChanges = new Set(unsavedChanges);
-    bosses = [...bosses];
+    touch();
   }
 
   function updateEmotionState(idx: number, key: string, value: string) {
@@ -536,9 +521,7 @@
     } else {
       state[key] = value;
     }
-    unsavedChanges.add(currentBoss.path);
-    unsavedChanges = new Set(unsavedChanges);
-    bosses = [...bosses];
+    touch();
   }
 
   const accumTypes = ["noaccum", "add", "max", "replace"];
@@ -547,6 +530,15 @@
     if (modPath) loadBosses();
   });
   $effect(() => onEditorSave(saveCurrentBoss));
+  $effect(() => onEditorHistory((entry, dir) => {
+    const idx = bosses.findIndex(b => b.path === entry.filePath);
+    if (idx < 0) return;
+    const data = snapshotFor(entry, dir, bosses[idx].path);
+    if (data == null) return;
+    bosses[idx] = { ...bosses[idx], data: data as BossEntity };
+    unsavedChanges.add(entry.filePath); unsavedChanges = new Set(unsavedChanges);
+    bosses = [...bosses];
+  }));
 </script>
 
 <div class="h-full flex flex-col">
@@ -566,10 +558,10 @@
       <button
         onclick={() => showBatchHp = !showBatchHp}
         class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
-        title={lang === "ru" ? "Массовое изменение HP" : "Batch HP change"}
+        title={t("boss.batchHpChange", lang)}
       >
         <Heart size={13} />
-        {lang === "ru" ? "Баланс" : "Balance"}
+        {t("boss.balance", lang)}
       </button>
       <button
         onclick={loadBosses}
@@ -591,7 +583,7 @@
       {#if unsavedChanges.size > 0}
         <button
           onclick={saveCurrentBoss}
-          class="flex items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
+          class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
         >
           <Save size={13} />
           {t("bosses.save", lang)}
@@ -644,9 +636,9 @@
             <option value="basic">{t("form.templateBasic", lang)}</option>
             <option value="phased">{t("form.templatePhased", lang)}</option>
             <option value="summoner">{t("form.templateSummoner", lang)}</option>
-            <option value="tank">{lang === "ru" ? "Танк" : "Tank"}</option>
-            <option value="fast">{lang === "ru" ? "Быстрый" : "Fast"}</option>
-            <option value="bosshunt">{lang === "ru" ? "Босс-хант" : "Boss Hunt"}</option>
+            <option value="tank">{t("boss.tank", lang)}</option>
+            <option value="fast">{t("boss.fast", lang)}</option>
+            <option value="bosshunt">{t("boss.bossHunt", lang)}</option>
           </select>
         </div>
         <div class="flex items-end gap-2 mt-auto">
@@ -675,16 +667,16 @@
   {#if showBatchHp}
     <div class="px-6 py-3 border-b border-zinc-800 bg-amber-500/5">
       <div class="flex items-center gap-4">
-        <span class="text-xs text-amber-400 font-semibold">{lang === "ru" ? "Массовое изменение HP всех боссов" : "Batch HP change for all bosses"}</span>
+        <span class="text-xs text-amber-400 font-semibold">{t("boss.batchHpChangeForAll", lang)}</span>
         <div class="flex items-center gap-2">
           <span class="text-xs text-zinc-400">×</span>
           <input type="number" step="0.1" min="0.1" bind:value={batchHpFactor} class="w-20 text-xs text-center" />
           <button onclick={applyBatchHp} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
-            {lang === "ru" ? "Применить" : "Apply"}
+            {t("boss.apply", lang)}
           </button>
           <button onclick={() => showBatchHp = false} class="p-1.5 text-zinc-500 hover:text-zinc-300 rounded"><X size={13} /></button>
         </div>
-        <span class="text-[10px] text-zinc-600">{lang === "ru" ? "Пример: 1.5 = +50% HP, 0.8 = -20% HP" : "Example: 1.5 = +50% HP, 0.8 = -20% HP"}</span>
+        <span class="text-[10px] text-zinc-600">{t("boss.example1550Hp", lang)}</span>
       </div>
     </div>
   {/if}
@@ -725,7 +717,7 @@
               {@const idx = bosses.indexOf(boss)}
               <button
                 onclick={() => (selectedBoss = idx)}
-                class="w-full flex items-center justify-between px-3 py-2 rounded-md text-xs transition-colors {selectedBoss === idx ? 'bg-blue-500/10 text-blue-400 border border-blue-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'} {unsavedChanges.has(boss.path) ? '!border-emerald-500/40' : ''}"
+                class="w-full flex items-center justify-between px-3 py-2 rounded-md text-xs transition-colors {selectedBoss === idx ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'} {unsavedChanges.has(boss.path) ? '!border-emerald-500/40' : ''}"
               >
                 <span class="truncate">{getBossDisplayName(boss.data)}</span>
                 <span class="text-[10px] text-zinc-500 shrink-0 ml-2">
@@ -748,7 +740,7 @@
                   {@const boss = bosses[idx]}
                   <button
                     onclick={() => (selectedBoss = idx)}
-                    class="w-full flex items-center justify-between px-3 py-2 rounded-md text-xs transition-colors ml-2 {selectedBoss === idx ? 'bg-blue-500/10 text-blue-400 border border-blue-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'} {unsavedChanges.has(boss.path) ? '!border-emerald-500/40' : ''}"
+                    class="w-full flex items-center justify-between px-3 py-2 rounded-md text-xs transition-colors ml-2 {selectedBoss === idx ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'} {unsavedChanges.has(boss.path) ? '!border-emerald-500/40' : ''}"
                   >
                     <span class="truncate">{getBossDisplayName(boss.data)}</span>
                     <span class="text-[10px] text-zinc-500 shrink-0 ml-2">
@@ -782,7 +774,7 @@
                     <span class="text-[10px] bg-amber-500/10 text-amber-400 px-2 py-0.5 rounded border border-amber-500/20">{tag}</span>
                   {/each}
                 {/if}
-                <button onclick={() => showDeleteBoss = true} class="ml-auto p-1.5 text-zinc-600 hover:text-red-400 hover:bg-red-500/10 rounded transition-colors" title={lang === "ru" ? "Удалить файл" : "Delete file"}>
+                <button onclick={() => showDeleteBoss = true} class="ml-auto p-1.5 text-zinc-600 hover:text-red-400 hover:bg-red-500/10 rounded transition-colors" title={t("boss.deleteFile", lang)}>
                   <X size={14} />
                 </button>
               </div>
@@ -837,31 +829,31 @@
               <button onclick={() => showAppearance = !showAppearance} class="flex items-center gap-2 w-full px-3 py-2 bg-zinc-900/50 hover:bg-zinc-900 rounded-t-lg border border-zinc-800 transition-colors">
                 {#if showAppearance}<ChevronDown size={13} class="text-zinc-500" />{:else}<ChevronRight size={13} class="text-zinc-500" />{/if}
                 <Bot size={14} class="text-zinc-400" />
-                <span class="text-sm font-semibold text-zinc-100">{lang === "ru" ? "Внешний вид" : "Appearance"}</span>
+                <span class="text-sm font-semibold text-zinc-100">{t("boss.appearance", lang)}</span>
               </button>
               {#if showAppearance}
                 <div class="border border-t-0 border-zinc-800 rounded-b-lg p-4 space-y-3 bg-zinc-950/30">
                   <div class="flex flex-col gap-0.5">
-                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Ключ имени (bossnametag)" : "Name Lang Key (bossnametag)"}</span>
-                    <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Ключ локализации для отображения имени босса" : "Localization key for boss display name"}</span>
+                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("boss.nameLangKeyBossnametag", lang)}</span>
+                    <span class="text-[9px] text-zinc-600 mb-0.5">{t("boss.localizationKeyForBossDisplay", lang)}</span>
                     <LangKeyInput value={getBossNameLangKey(currentBoss.data)} {lang} {localizationData} placeholder="alegacyvsquest:bossname-..." onchange={(v) => updateBossNameLangKey(v)} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => loadBosses()); }} />
                   </div>
                   <div class="flex flex-col gap-0.5">
-                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Класс сущности" : "Entity Class"}</span>
+                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("boss.entityClass", lang)}</span>
                     <select value={currentBoss.data.class || "EntityAgent"} onchange={(e) => updateBossEntityField("class", (e.target as HTMLSelectElement).value)} class="w-full text-sm bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
                       {#each ENTITY_CLASS_CODES as code}<option value={code}>{ENTITY_CLASSES[code]?.[lang] || ENTITY_CLASSES[code]?.["en"] || code}</option>{/each}
                     </select>
                   </div>
                   <div class="flex flex-col gap-0.5">
-                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Модель" : "Shape"}</span>
+                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("boss.shape", lang)}</span>
                     <div class="flex flex-col gap-1">
                       <div class="flex gap-2">
                         <select value={(currentBoss.data.client as any)?.shape?.base || ""} onchange={(e) => updateBossShape((e.target as HTMLSelectElement).value)} class="flex-1 text-sm bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
-                          <option value="">— {lang === "ru" ? "не выбрано" : "none"} —</option>
+                          <option value="">— {t("boss.none", lang)} —</option>
                           {#if shapeGroups.length === 0}
                             {#each ENTITY_SHAPE_CODES as code}<option value={code}>{ENTITY_SHAPES[code]?.[lang] || ENTITY_SHAPES[code]?.["en"] || code}</option>{/each}
                           {:else}
-                            <optgroup label="{lang === "ru" ? "Быстрый доступ" : "Quick access"}">
+                            <optgroup label="{t("boss.quickAccess", lang)}">
                               {#each ENTITY_SHAPE_CODES as code}<option value={code}>{ENTITY_SHAPES[code]?.[lang] || ENTITY_SHAPES[code]?.["en"] || code}</option>{/each}
                             </optgroup>
                             {#each filteredShapeGroups as group}
@@ -876,15 +868,15 @@
                         <input type="text" value={(currentBoss.data.client as any)?.shape?.base || ""} onchange={(e) => updateBossShape((e.target as HTMLInputElement).value)} class="w-56 text-xs font-mono bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-zinc-400" placeholder="custom:path" />
                       </div>
                       {#if shapeGroups.length > 0}
-                        <input type="text" bind:value={shapeFilter} placeholder={lang === "ru" ? "Фильтр шейпов..." : "Filter shapes..."} class="w-full text-[10px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-500" />
+                        <input type="text" bind:value={shapeFilter} placeholder={t("boss.filterShapes", lang)} class="w-full text-[10px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-500" />
                       {/if}
                     </div>
                   </div>
                   <div class="flex flex-col gap-0.5">
-                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Текстура" : "Texture"}</span>
+                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("boss.texture", lang)}</span>
                     <div class="flex gap-2">
                       <select value={(currentBoss.data.client as any)?.texture?.base || ""} onchange={(e) => updateBossTexture((e.target as HTMLSelectElement).value)} class="flex-1 text-sm bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
-                        <option value="">— {lang === "ru" ? "не выбрано" : "none"} —</option>
+                        <option value="">— {t("boss.none", lang)} —</option>
                         {#each ENTITY_TEXTURE_CODES as code}<option value={code}>{ENTITY_TEXTURES[code]?.[lang] || ENTITY_TEXTURES[code]?.["en"] || code}</option>{/each}
                       </select>
                       <input type="text" value={(currentBoss.data.client as any)?.texture?.base || ""} onchange={(e) => updateBossTexture((e.target as HTMLInputElement).value)} class="w-56 text-xs font-mono bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-zinc-400" placeholder="custom:path" />
@@ -892,26 +884,26 @@
                   </div>
                   <div class="grid grid-cols-3 gap-3">
                     <div class="flex flex-col gap-0.5">
-                      <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Размер" : "Size"}</span>
+                      <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("boss.size", lang)}</span>
                       <input type="number" step="0.05" value={currentBoss.data.client?.size ?? 1.0} onchange={(e) => updateBossClientField("size", parseFloat((e.target as HTMLInputElement).value) || 1.0)} class="w-full text-sm" />
                     </div>
                     <div class="flex flex-col gap-0.5">
-                      <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Хитбокс X" : "Hitbox X"}</span>
+                      <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("boss.hitboxX", lang)}</span>
                       <input type="number" step="0.1" value={currentBoss.data.hitboxSize?.x ?? 0.6} onchange={(e) => updateBossHitbox("x", (e.target as HTMLInputElement).value)} class="w-full text-sm" />
                     </div>
                     <div class="flex flex-col gap-0.5">
-                      <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Хитбокс Y" : "Hitbox Y"}</span>
+                      <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("boss.hitboxY", lang)}</span>
                       <input type="number" step="0.1" value={currentBoss.data.hitboxSize?.y ?? 1.75} onchange={(e) => updateBossHitbox("y", (e.target as HTMLInputElement).value)} class="w-full text-sm" />
                     </div>
                   </div>
                   <div class="flex flex-col gap-0.5">
-                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Рендерер" : "Renderer"}</span>
+                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("boss.renderer", lang)}</span>
                     <select value={(currentBoss.data.client as any)?.renderer || "Shape"} onchange={(e) => updateBossClientField("renderer", (e.target as HTMLSelectElement).value)} class="w-full text-sm bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
                       <option value="Shape">Shape</option>
                       <option value="EntityShape">EntityShape</option>
                     </select>
                   </div>
-                  <BoolToggle value={currentBoss.data.canClimb ?? true} onchange={(v) => updateBossEntityField("canClimb", v)} label={lang === "ru" ? "Может лазить" : "Can Climb"} description={lang === "ru" ? "Разрешить боссу забираться на блоки" : "Allow boss to climb blocks"} />
+                  <BoolToggle value={currentBoss.data.canClimb ?? true} onchange={(v) => updateBossEntityField("canClimb", v)} label={t("boss.canClimb", lang)} description={t("boss.allowBossToClimbBlocks", lang)} />
                 </div>
               {/if}
             </div>
@@ -936,7 +928,7 @@
                       onclick={() => addAbility(code)}
                       class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-xs text-left hover:bg-zinc-800 transition-colors text-zinc-300 hover:text-zinc-100"
                     >
-                      <span class="font-mono text-blue-400 font-semibold w-44 shrink-0">{code}</span>
+                      <span class="font-mono text-amber-400 font-semibold w-44 shrink-0">{code}</span>
                       <span class="text-zinc-500 truncate">{BOSS_ABILITIES[code]?.[lang] || BOSS_ABILITIES[code]?.["en"] || ""}</span>
                     </button>
                   {/each}
@@ -956,7 +948,7 @@
                     {:else}
                       <ChevronRight size={13} class="text-zinc-500" />
                     {/if}
-                    <span class="font-mono text-xs text-blue-400 font-semibold">{ability.code}</span>
+                    <span class="font-mono text-xs text-amber-400 font-semibold">{ability.code}</span>
                     <span class="text-xs text-zinc-500 flex-1 truncate">{getAbilityDescription(ability.code)}</span>
                     <span class="text-[10px] text-zinc-600">{ability.stages ? `${ability.stages.length} ${t("bosses.stages", lang)}` : t("bosses.noStages", lang)}</span>
                     <button
@@ -996,7 +988,7 @@
                                   <div class="flex items-center gap-1">
                                     <span class="text-[10px] text-zinc-400 font-medium flex-1 truncate" title={key}>{fieldDef ? fieldDef.label[lang] : key}</span>
                                     {#if !fieldDef}
-                                      <span class="text-[8px] text-amber-500/60 font-mono" title={lang === "ru" ? "Неизвестное поле" : "Unknown field"}>?</span>
+                                      <span class="text-[8px] text-amber-500/60 font-mono" title={t("boss.unknownField", lang)}>?</span>
                                     {/if}
                                     {#if tip}
                                       <InfoTooltip text={tip[lang]} size={11} />
@@ -1004,7 +996,7 @@
                                     <button
                                       onclick={() => removeStageKey(abilityIdx, stageIdx, key)}
                                       class="text-zinc-600 hover:text-red-400 shrink-0"
-                                      title={lang === "ru" ? "Удалить поле" : "Remove field"}
+                                      title={t("boss.removeField", lang)}
                                     ><X size={9} /></button>
                                   </div>
                                   {#if fieldDef?.type === "number"}
@@ -1099,7 +1091,7 @@
                                     newStageFieldPicker = { ...newStageFieldPicker };
                                   }}
                                 >
-                                  <option value="">{lang === "ru" ? "— Добавить поле —" : "— Add field —"}</option>
+                                  <option value="">{t("boss.addField", lang)}</option>
                                   {#each availableStageFields as f}
                                     <option value={f.key}>{f.label[lang]} ({f.key})</option>
                                   {/each}
@@ -1139,7 +1131,7 @@
                               <div class="flex items-center gap-1">
                                 <span class="text-[10px] text-zinc-400 font-medium flex-1 truncate" title={key}>{fieldDef ? fieldDef.label[lang] : key}</span>
                                 {#if !fieldDef}
-                                  <span class="text-[8px] text-amber-500/60 font-mono" title={lang === "ru" ? "Неизвестное поле" : "Unknown field"}>?</span>
+                                  <span class="text-[8px] text-amber-500/60 font-mono" title={t("boss.unknownField", lang)}>?</span>
                                 {/if}
                                 {#if tip}
                                   <InfoTooltip text={tip[lang]} size={11} />
@@ -1147,7 +1139,7 @@
                                 <button
                                   onclick={() => removeAbilityProperty(abilityIdx, key)}
                                   class="text-zinc-600 hover:text-red-400 shrink-0"
-                                  title={lang === "ru" ? "Удалить поле" : "Remove field"}
+                                  title={t("boss.removeField", lang)}
                                 ><X size={9} /></button>
                               </div>
                               {#if fieldDef?.type === "number"}
@@ -1232,7 +1224,7 @@
                                 newAbilityFieldPicker = { ...newAbilityFieldPicker };
                               }}
                             >
-                              <option value="">{lang === "ru" ? "— Добавить поле —" : "— Add field —"}</option>
+                              <option value="">{t("boss.addField", lang)}</option>
                               {#each availableFlatFields as f}
                                 <option value={f.key}>{f.label[lang]} ({f.key})</option>
                               {/each}
@@ -1261,11 +1253,11 @@
             <!-- Emotion States -->
             <div class="space-y-2 mt-6 pt-4 border-t border-zinc-800">
               <div class="flex items-center justify-between mb-3">
-                <h4 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><Zap size={14} class="text-amber-400" /> {lang === "ru" ? "Эмоциональные состояния" : "Emotion States"} <span class="text-zinc-500 font-normal">({emotionStatesBehavior?.states?.length || 0})</span></h4>
+                <h4 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><Zap size={14} class="text-amber-400" /> {t("boss.emotionStates", lang)} <span class="text-zinc-500 font-normal">({emotionStatesBehavior?.states?.length || 0})</span></h4>
                 {#if emotionStatesBehavior}
-                  <button onclick={addEmotionState} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} /> {lang === "ru" ? "Добавить" : "Add State"}</button>
+                  <button onclick={addEmotionState} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} /> {t("boss.addState", lang)}</button>
                 {:else}
-                  <button onclick={addEmotionStatesBehavior} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} /> {lang === "ru" ? "Добавить секцию" : "Add Section"}</button>
+                  <button onclick={addEmotionStatesBehavior} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} /> {t("boss.addSection", lang)}</button>
                 {/if}
               </div>
               {#if emotionStatesBehavior}
@@ -1282,50 +1274,50 @@
                       <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
                         <div class="flex flex-col gap-0.5">
                           <span class="text-[10px] text-zinc-500 uppercase font-semibold">Code</span>
-                          <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "ID состояния" : "State ID"}</span>
+                          <span class="text-[9px] text-zinc-600 mb-0.5">{t("boss.stateId", lang)}</span>
                           <input type="text" value={state.code} onchange={(e) => updateEmotionState(idx, "code", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono" />
                         </div>
                         <div class="flex flex-col gap-0.5">
                           <span class="text-[10px] text-zinc-500 uppercase font-semibold">Duration</span>
-                          <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Длительность (сек)" : "Duration (seconds)"}</span>
+                          <span class="text-[9px] text-zinc-600 mb-0.5">{t("boss.durationSeconds", lang)}</span>
                           <input type="number" value={state.duration ?? 30} onchange={(e) => updateEmotionState(idx, "duration", (e.target as HTMLInputElement).value)} class="w-full text-xs" />
                         </div>
                         <div class="flex flex-col gap-0.5">
                           <span class="text-[10px] text-zinc-500 uppercase font-semibold">Chance</span>
-                          <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Шанс (0-1)" : "Chance (0-1)"}</span>
+                          <span class="text-[9px] text-zinc-600 mb-0.5">{t("boss.chance01", lang)}</span>
                           <input type="number" step="0.1" value={state.chance ?? 1} onchange={(e) => updateEmotionState(idx, "chance", (e.target as HTMLInputElement).value)} class="w-full text-xs" />
                         </div>
                         <div class="flex flex-col gap-0.5">
                           <span class="text-[10px] text-zinc-500 uppercase font-semibold">Slot</span>
-                          <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Слот состояния" : "State slot"}</span>
+                          <span class="text-[9px] text-zinc-600 mb-0.5">{t("boss.stateSlot", lang)}</span>
                           <input type="number" value={state.slot ?? 0} onchange={(e) => updateEmotionState(idx, "slot", (e.target as HTMLInputElement).value)} class="w-full text-xs" />
                         </div>
                         <div class="flex flex-col gap-0.5">
                           <span class="text-[10px] text-zinc-500 uppercase font-semibold">Priority</span>
-                          <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Приоритет" : "Priority"}</span>
+                          <span class="text-[9px] text-zinc-600 mb-0.5">{t("boss.priority", lang)}</span>
                           <input type="number" step="0.1" value={state.priority ?? 0.5} onchange={(e) => updateEmotionState(idx, "priority", (e.target as HTMLInputElement).value)} class="w-full text-xs" />
                         </div>
                         <div class="flex flex-col gap-0.5">
                           <span class="text-[10px] text-zinc-500 uppercase font-semibold">Accum Type</span>
-                          <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Тип накопления" : "Accumulation type"}</span>
+                          <span class="text-[9px] text-zinc-600 mb-0.5">{t("boss.accumulationType", lang)}</span>
                           <select value={state.accumType || "noaccum"} onchange={(e) => updateEmotionState(idx, "accumType", (e.target as HTMLSelectElement).value)} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300">
                             {#each accumTypes as at}<option value={at}>{at}</option>{/each}
                           </select>
                         </div>
                         <div class="flex flex-col gap-0.5">
                           <span class="text-[10px] text-zinc-500 uppercase font-semibold">HP Threshold</span>
-                          <span class="text-[9px] text-zinc-600 mb-0.5">{lang === "ru" ? "Активация при HP < %" : "Activate when HP < %"}</span>
+                          <span class="text-[9px] text-zinc-600 mb-0.5">{t("boss.activateWhenHp", lang)}</span>
                           <input type="number" step="0.05" min="0" max="1" value={state.whenHealthRelBelow ?? ""} onchange={(e) => { const v = (e.target as HTMLInputElement).value; if (v) state.whenHealthRelBelow = parseFloat(v); else delete state.whenHealthRelBelow; unsavedChanges.add(currentBoss!.path); unsavedChanges = new Set(unsavedChanges); bosses = [...bosses]; }} class="w-full text-xs" placeholder="—" />
                         </div>
                       </div>
                     </div>
                   {/each}
                   {#if (emotionStatesBehavior.states || []).length === 0}
-                    <div class="text-xs text-zinc-600 italic py-2 text-center">{lang === "ru" ? "Нет состояний" : "No states defined"}</div>
+                    <div class="text-xs text-zinc-600 italic py-2 text-center">{t("boss.noStatesDefined", lang)}</div>
                   {/if}
                 </div>
               {:else}
-                <div class="text-xs text-zinc-600 italic py-2 text-center">{lang === "ru" ? "Секция эмоциональных состояний не создана. Нажмите «Добавить секцию»." : "Emotion states section not created. Click \"Add Section\"."}</div>
+                <div class="text-xs text-zinc-600 italic py-2 text-center">{t("boss.emotionStatesSectionNotCreated", lang)}</div>
               {/if}
             </div>
           </div>
@@ -1341,8 +1333,8 @@
 
 <ConfirmDialog
   open={showDeleteBoss}
-  title={lang === "ru" ? "Удалить босса" : "Delete Boss"}
-  message={lang === "ru" ? `Удалить босса "${currentBoss?.data.code}"?` : `Delete boss "${currentBoss?.data.code}"?`}
+  title={t("boss.deleteBoss", lang)}
+  message={t("boss.deleteBoss0", lang, [currentBoss?.data.code])}
   {lang}
   onconfirm={deleteBoss}
   oncancel={() => showDeleteBoss = false}

@@ -46,7 +46,7 @@
   }
 
   async function deleteSnapshot(id: string) {
-    if (!confirm(lang === "ru" ? `Удалить снапшот?` : `Delete snapshot?`)) return;
+    if (!confirm(t("patchnotes.deleteSnapshot", lang))) return;
     try {
       await api.deleteSnapshot(modPath, id);
       await loadSnapshots();
@@ -68,7 +68,7 @@
     if (!modPath) return;
     try {
       const zipPath = await open({
-        title: lang === "ru" ? "Выбрать ZIP старой версии" : "Select ZIP of old version",
+        title: t("patchnotes.selectZipOfOldVersion", lang),
         filters: [{ name: "ZIP Archive", extensions: ["zip"] }],
       });
       if (!zipPath) return;
@@ -108,7 +108,7 @@
       // Bold
       .replace(/\*\*(.+?)\*\*/g, '<strong class="text-zinc-100 font-semibold">$1</strong>')
       // Inline code
-      .replace(/`(.+?)`/g, '<code class="bg-zinc-800 text-blue-300 px-1.5 py-0.5 rounded text-[11px] font-mono">$1</code>')
+      .replace(/`(.+?)`/g, '<code class="bg-zinc-800 text-amber-300 px-1.5 py-0.5 rounded text-[11px] font-mono">$1</code>')
       // Strikethrough
       .replace(/~~(.+?)~~/g, '<del class="text-red-400/60 line-through">$1</del>')
       // List items with indentation
@@ -128,8 +128,8 @@
 <div class="h-full flex flex-col">
   <!-- Header -->
   <div class="flex items-center gap-3 px-6 py-3 border-b border-zinc-800 bg-zinc-950">
-    <h2 class="text-sm font-semibold text-zinc-100">{lang === "ru" ? "Патчноуты" : "Patch Notes"}</h2>
-    <span class="text-xs text-zinc-500">{snapshots.length} {lang === "ru" ? "снапшотов" : "snapshots"}</span>
+    <h2 class="text-sm font-semibold text-zinc-100">{t("patchnotes.patchNotes", lang)}</h2>
+    <span class="text-xs text-zinc-500">{snapshots.length} {t("patchnotes.snapshots", lang)}</span>
     <div class="ml-auto flex items-center gap-2">
       <button onclick={loadSnapshots} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50">
         <RefreshCw size={13} class={loading ? "animate-spin" : ""} />
@@ -143,11 +143,11 @@
     <div class="w-80 border-r border-zinc-800 bg-zinc-950 flex flex-col">
       <!-- Create snapshot -->
       <div class="p-4 border-b border-zinc-800 space-y-3">
-        <div class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider">{lang === "ru" ? "Создать снапшот" : "Create Snapshot"}</div>
+        <div class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider">{t("patchnotes.createSnapshot", lang)}</div>
         <div class="flex items-center gap-2">
           <input
             type="text"
-            placeholder={lang === "ru" ? "Название версии..." : "Version label..."}
+            placeholder={t("patchnotes.versionLabel", lang)}
             bind:value={newLabel}
             onkeydown={(e) => { if (e.key === "Enter") createSnapshot(); }}
             class="flex-1 text-xs"
@@ -160,17 +160,17 @@
             <Plus size={13} />
           </button>
         </div>
-        <p class="text-[10px] text-zinc-600">{lang === "ru" ? "Снапшот сохраняет текущее состояние всех предметов, боссов и квестов" : "Snapshot saves current state of all items, bosses and quests"}</p>
+        <p class="text-[10px] text-zinc-600">{t("patchnotes.snapshotSavesCurrentStateOf", lang)}</p>
       </div>
 
       <!-- Snapshot list -->
       <div class="flex-1 overflow-y-auto p-2 space-y-1">
         {#each snapshots as snap}
-          <div class="group bg-zinc-900/50 hover:bg-zinc-900 border border-zinc-800 rounded-lg p-3 transition-colors {fromSnapshot === snap.id ? 'border-blue-500/40 bg-blue-500/5' : ''}">
+          <div class="group bg-zinc-900/50 hover:bg-zinc-900 border border-zinc-800 rounded-lg p-3 transition-colors {fromSnapshot === snap.id ? 'border-amber-500/40 bg-amber-500/5' : ''}">
             <div class="flex items-center justify-between mb-1">
               <button onclick={() => fromSnapshot = snap.id} class="flex items-center gap-2 text-left flex-1 min-w-0">
-                <GitBranch size={13} class="shrink-0 {fromSnapshot === snap.id ? 'text-blue-400' : 'text-zinc-500'}" />
-                <span class="text-xs font-semibold truncate {fromSnapshot === snap.id ? 'text-blue-400' : 'text-zinc-200'}">{snap.label}</span>
+                <GitBranch size={13} class="shrink-0 {fromSnapshot === snap.id ? 'text-amber-400' : 'text-zinc-500'}" />
+                <span class="text-xs font-semibold truncate {fromSnapshot === snap.id ? 'text-amber-400' : 'text-zinc-200'}">{snap.label}</span>
               </button>
               <button onclick={() => deleteSnapshot(snap.id)} class="p-1 text-zinc-600 hover:text-red-400 opacity-0 group-hover:opacity-100 transition-all rounded"><Trash2 size={12} /></button>
             </div>
@@ -181,7 +181,7 @@
           </div>
         {/each}
         {#if snapshots.length === 0 && !loading}
-          <div class="text-center text-zinc-600 text-xs py-8">{lang === "ru" ? "Нет снапшотов. Создай первый!" : "No snapshots. Create your first!"}</div>
+          <div class="text-center text-zinc-600 text-xs py-8">{t("patchnotes.noSnapshotsCreateYourFirst", lang)}</div>
         {/if}
       </div>
     </div>
@@ -190,10 +190,10 @@
     <div class="flex-1 flex flex-col overflow-hidden">
       <!-- Generator controls -->
       <div class="p-4 border-b border-zinc-800 space-y-3">
-        <div class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider">{lang === "ru" ? "Генератор патчноута" : "Patchnote Generator"}</div>
+        <div class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider">{t("patchnotes.patchnoteGenerator", lang)}</div>
         <div class="flex items-center gap-3">
           <div class="flex-1">
-            <span class="text-[10px] text-zinc-500 mb-1 block">{lang === "ru" ? "От (старое)" : "From (old)"}</span>
+            <span class="text-[10px] text-zinc-500 mb-1 block">{t("patchnotes.fromOld", lang)}</span>
             <select bind:value={fromSnapshot} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded-md px-2.5 py-1.5 text-zinc-300">
               {#each snapshots as snap}
                 <option value={snap.id}>{snap.label} ({formatTimestamp(snap.timestamp)})</option>
@@ -202,9 +202,9 @@
           </div>
           <ArrowRight size={16} class="text-zinc-600 mt-4 shrink-0" />
           <div class="flex-1">
-            <span class="text-[10px] text-zinc-500 mb-1 block">{lang === "ru" ? "До (новое)" : "To (new)"}</span>
+            <span class="text-[10px] text-zinc-500 mb-1 block">{t("patchnotes.toNew", lang)}</span>
             <select bind:value={toSnapshot} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded-md px-2.5 py-1.5 text-zinc-300">
-              <option value="__current__">{lang === "ru" ? "⚡ Текущее состояние" : "⚡ Current State"}</option>
+              <option value="__current__">{t("patchnotes.currentState", lang)}</option>
               {#each snapshots as snap}
                 <option value={snap.id}>{snap.label} ({formatTimestamp(snap.timestamp)})</option>
               {/each}
@@ -213,10 +213,10 @@
           <button
             onclick={generate}
             disabled={!fromSnapshot || generating}
-            class="flex items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-4 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-30 mt-4 shrink-0"
+            class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-4 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-30 mt-4 shrink-0"
           >
             <FileText size={13} />
-            {generating ? "..." : (lang === "ru" ? "Сгенерировать" : "Generate")}
+            {generating ? "..." : (t("patchnotes.generate", lang))}
           </button>
           <button
             onclick={generateFromZip}
@@ -224,7 +224,7 @@
             class="flex items-center gap-1.5 bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-purple-400 px-4 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-30 mt-2 shrink-0"
           >
             <Upload size={13} />
-            {lang === "ru" ? "Сравнить с ZIP" : "Compare with ZIP"}
+            {t("patchnotes.compareWithZip", lang)}
           </button>
         </div>
       </div>
@@ -235,17 +235,17 @@
           <div class="p-4">
             <div class="flex items-center gap-2 mb-3">
               <button onclick={copyToClipboard} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
-                <Copy size={13} />{lang === "ru" ? "Копировать" : "Copy"}
+                <Copy size={13} />{t("patchnotes.copy", lang)}
               </button>
               <button onclick={saveToFile} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
-                <Download size={13} />{lang === "ru" ? "Сохранить .md" : "Save .md"}
+                <Download size={13} />{t("patchnotes.saveMd", lang)}
               </button>
             </div>
             <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-6 prose-patch leading-relaxed">{@html renderMarkdown(patchnote)}</div>
           </div>
         {:else if !generating}
           <div class="flex-1 flex items-center justify-center text-zinc-600 text-sm p-8 text-center">
-            {lang === "ru" ? "Выбери снапшот слева и нажми «Сгенерировать» чтобы увидеть изменения" : "Select a snapshot and click Generate to see changes"}
+            {t("patchnotes.selectASnapshotAndClick", lang)}
           </div>
         {:else}
           <div class="flex-1 flex items-center justify-center text-zinc-500 text-sm"><RefreshCw size={16} class="animate-spin mr-2" /></div>

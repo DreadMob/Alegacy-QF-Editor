@@ -1,6 +1,7 @@
 <script lang="ts">
   import { RefreshCw, Save, Plus, X, AlertCircle, Trash2, Zap, ChevronDown, ChevronRight } from "@lucide/svelte";
   import { saveJsonFile, api } from "../lib/fileService";
+  import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
   import { t, type Lang } from "../lib/i18n";
   import { onEditorSave } from "../lib/useSaveShortcut";
   import LangKeySelect from "./LangKeySelect.svelte";
@@ -29,9 +30,13 @@
     expandedSection = new Set(expandedSection);
   }
 
+  const scopeKey = () => `${modPath}::modifiers`;
+  const snapshot = () => ({ modFiles });
+
   function markChanged() {
     unsaved = true;
     modFiles = [...modFiles];
+    recordChange(scopeKey(), "config", "modifiers", snapshot());
   }
 
   async function load() {
@@ -44,7 +49,7 @@
       ]);
       modFiles = mods.map((r: any) => ({ path: r.path, data: r.data }));
       if (modFiles.length > 0 && selectedFile >= modFiles.length) selectedFile = 0;
-      if (modFiles.length === 0) error = lang === "ru" ? "Файлы модификаторов не найдены (config/modifiers/*.json)" : "No modifier files found (config/modifiers/*.json)";
+      if (modFiles.length === 0) error = t("modifiers.noModifierFilesFoundConfig", lang);
 
       const locMap: Record<string, Record<string, string>> = {};
       for (const l of loc) {
@@ -56,15 +61,19 @@
         }
       }
       localizationData = locMap;
+      seedSnapshot(scopeKey(), snapshot());
     } catch (e: any) { error = e?.message || e; }
     loading = false;
   }
+
+  function applySnapshot(d: any) { modFiles = d.modFiles; unsaved = true; }
 
   async function save() {
     saveStatus = "...";
     try {
       for (const f of modFiles) await saveJsonFile(f.path, f.data, false);
-      unsaved = false; saveStatus = lang === "ru" ? "Сохранено" : "Saved";
+      markSaved(scopeKey(), snapshot());
+      unsaved = false; saveStatus = t("common.saved", lang);
       setTimeout(() => saveStatus = "", 3000);
     } catch (e: any) { saveStatus = `Error: ${e?.message || e}`; }
   }
@@ -150,11 +159,16 @@
 
   $effect(() => { if (modPath) load(); });
   $effect(() => onEditorSave(save));
+  $effect(() => onEditorHistory((entry, dir) => {
+    const data = snapshotFor(entry, dir, scopeKey());
+    if (data == null) return;
+    applySnapshot(data);
+  }));
 </script>
 
 <div class="h-full flex flex-col">
   <div class="flex items-center gap-3 px-6 py-3 border-b border-zinc-800 bg-zinc-950">
-    <h2 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><Zap size={16} class="text-yellow-400" />{lang === "ru" ? "Редактор Модификаторов" : "Modifiers Editor"}</h2>
+    <h2 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><Zap size={16} class="text-yellow-400" />{t("modifiers.modifiersEditor", lang)}</h2>
     {#if modFiles.length > 1}
       <div class="flex gap-1 ml-3">
         {#each modFiles as f, i}
@@ -164,7 +178,7 @@
     {/if}
     <div class="ml-auto flex items-center gap-2">
       <button onclick={load} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
-      {#if unsaved}<button onclick={save} class="flex items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{lang === "ru" ? "Сохранить" : "Save"}</button>{/if}
+      {#if unsaved}<button onclick={save} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("common.save", lang)}</button>{/if}
     </div>
   </div>
   {#if saveStatus}<div class="px-6 py-1.5 text-xs text-emerald-400 bg-emerald-500/5 border-b border-emerald-500/20">{saveStatus}</div>{/if}
@@ -185,7 +199,7 @@
             <div class="text-[9px] text-zinc-600 mt-0.5">w:{mod.Weight ?? 1} · {Object.keys(mod.Multipliers || {}).length}m · {Object.keys(mod.Flags || {}).length}f</div>
           </button>
         {/each}
-        <button onclick={addModifier} class="w-full flex items-center gap-1.5 px-3 py-2 rounded-md text-xs text-emerald-400 hover:bg-emerald-500/10 transition-colors mt-1"><Plus size={12} /> {lang === "ru" ? "Добавить модификатор" : "Add Modifier"}</button>
+        <button onclick={addModifier} class="w-full flex items-center gap-1.5 px-3 py-2 rounded-md text-xs text-emerald-400 hover:bg-emerald-500/10 transition-colors mt-1"><Plus size={12} /> {t("modifiers.addModifier", lang)}</button>
       </div>
 
       <!-- Main: modifier editor -->
@@ -217,9 +231,11 @@
 
             <!-- Multipliers section -->
             <div class="border border-zinc-800 rounded-lg overflow-hidden">
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <!-- svelte-ignore a11y_click_events_have_key_events -->
               <div onclick={() => toggleSection("multipliers")} class="w-full flex items-center gap-2 px-4 py-2.5 bg-zinc-900/50 hover:bg-zinc-900 transition-colors cursor-pointer">
                 {#if expandedSection.has("multipliers")}<ChevronDown size={14} class="text-zinc-500" />{:else}<ChevronRight size={14} class="text-zinc-500" />{/if}
-                <span class="text-sm font-semibold text-zinc-200">{lang === "ru" ? "Множители" : "Multipliers"}</span>
+                <span class="text-sm font-semibold text-zinc-200">{t("modifiers.multipliers", lang)}</span>
                 <span class="text-[10px] text-zinc-500 ml-auto">({Object.keys(currentMod.Multipliers || {}).length})</span>
                 <button onclick={(e) => { e.stopPropagation(); addMultiplier(); }} class="ml-2 flex items-center gap-0.5 text-emerald-400 hover:text-emerald-300 text-xs"><Plus size={12} /></button>
               </div>
@@ -227,13 +243,13 @@
                 <div class="p-3 space-y-1">
                   {#each Object.entries(currentMod.Multipliers || {}) as [mk, mv]}
                     <div class="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5">
-                      <input type="text" value={mk} onchange={(e) => updateMultiplierKey(mk, (e.target as HTMLInputElement).value)} class="flex-1 text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-blue-400" placeholder="hpMult" />
+                      <input type="text" value={mk} onchange={(e) => updateMultiplierKey(mk, (e.target as HTMLInputElement).value)} class="flex-1 text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-amber-400" placeholder="hpMult" />
                       <input type="number" step="0.1" value={mv as number} onchange={(e) => updateMultiplierValue(mk, (e.target as HTMLInputElement).value)} class="w-24 text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-amber-400" />
                       <button onclick={() => removeMultiplier(mk)} class="p-0.5 text-zinc-500 hover:text-red-400"><X size={12} /></button>
                     </div>
                   {/each}
                   {#if Object.keys(currentMod.Multipliers || {}).length === 0}
-                    <div class="text-xs text-zinc-600 italic py-2 text-center">{lang === "ru" ? "Нет множителей" : "No multipliers"}</div>
+                    <div class="text-xs text-zinc-600 italic py-2 text-center">{t("modifiers.noMultipliers", lang)}</div>
                   {/if}
                 </div>
               {/if}
@@ -241,9 +257,11 @@
 
             <!-- Flags section -->
             <div class="border border-zinc-800 rounded-lg overflow-hidden">
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <!-- svelte-ignore a11y_click_events_have_key_events -->
               <div onclick={() => toggleSection("flags")} class="w-full flex items-center gap-2 px-4 py-2.5 bg-zinc-900/50 hover:bg-zinc-900 transition-colors cursor-pointer">
                 {#if expandedSection.has("flags")}<ChevronDown size={14} class="text-zinc-500" />{:else}<ChevronRight size={14} class="text-zinc-500" />{/if}
-                <span class="text-sm font-semibold text-zinc-200">{lang === "ru" ? "Флаги" : "Flags"}</span>
+                <span class="text-sm font-semibold text-zinc-200">{t("common.flags", lang)}</span>
                 <span class="text-[10px] text-zinc-500 ml-auto">({Object.keys(currentMod.Flags || {}).length})</span>
                 <button onclick={(e) => { e.stopPropagation(); addFlag(); }} class="ml-2 flex items-center gap-0.5 text-emerald-400 hover:text-emerald-300 text-xs"><Plus size={12} /></button>
               </div>
@@ -251,13 +269,13 @@
                 <div class="p-3 space-y-1">
                   {#each Object.entries(currentMod.Flags || {}) as [fk, fv]}
                     <div class="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5">
-                      <input type="text" value={fk} onchange={(e) => updateFlagKey(fk, (e.target as HTMLInputElement).value)} class="flex-1 text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-blue-400" placeholder="bossRegen" />
+                      <input type="text" value={fk} onchange={(e) => updateFlagKey(fk, (e.target as HTMLInputElement).value)} class="flex-1 text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-amber-400" placeholder="bossRegen" />
                       <BoolToggle value={fv as boolean} onchange={(v) => updateFlagValue(fk, v)} label="" description="" />
                       <button onclick={() => removeFlag(fk)} class="p-0.5 text-zinc-500 hover:text-red-400"><X size={12} /></button>
                     </div>
                   {/each}
                   {#if Object.keys(currentMod.Flags || {}).length === 0}
-                    <div class="text-xs text-zinc-600 italic py-2 text-center">{lang === "ru" ? "Нет флагов" : "No flags"}</div>
+                    <div class="text-xs text-zinc-600 italic py-2 text-center">{t("modifiers.noFlags", lang)}</div>
                   {/if}
                 </div>
               {/if}
@@ -266,7 +284,7 @@
             <div class="text-[10px] text-zinc-600 font-mono border-t border-zinc-800 pt-3 mt-6">{currentFile.path}</div>
           </div>
         {:else}
-          <div class="flex-1 flex items-center justify-center text-sm text-zinc-500 italic">{lang === "ru" ? "Выберите модификатор или создайте новый" : "Select a modifier or create a new one"}</div>
+          <div class="flex-1 flex items-center justify-center text-sm text-zinc-500 italic">{t("modifiers.selectAModifierOrCreate", lang)}</div>
         {/if}
       </div>
     </div>
@@ -274,8 +292,8 @@
     <div class="flex-1 flex flex-col items-center justify-center gap-4 text-sm text-zinc-500">
       <Zap size={32} class="text-zinc-700" />
       <div class="text-center">
-        <div class="text-zinc-400 font-medium mb-1">{lang === "ru" ? "Файлы модификаторов не найдены" : "No modifier files found"}</div>
-        <div class="text-xs text-zinc-600">{lang === "ru" ? "Создайте config/modifiers/*.json чтобы начать" : "Create config/modifiers/*.json to get started"}</div>
+        <div class="text-zinc-400 font-medium mb-1">{t("modifiers.noModifierFilesFound", lang)}</div>
+        <div class="text-xs text-zinc-600">{t("modifiers.createConfigModifiersJsonTo", lang)}</div>
       </div>
     </div>
   {/if}

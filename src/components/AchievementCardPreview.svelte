@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Lang } from "../lib/i18n";
+  import { t, type  Lang  } from "../lib/i18n";
 
   interface Props {
     icon?: string;
@@ -75,7 +75,7 @@
         <div class="flex items-center gap-2">
           <span class="text-sm font-bold truncate" style="color: {unlocked ? rarityConfig.color : '#a1a1aa'};">
             {#if secret && !unlocked}
-              {lang === "ru" ? "Скрытое достижение" : "Hidden Achievement"}
+              {t("achievementcardpreview.hiddenAchievement", lang)}
             {:else}
               {displayTitle}
             {/if}
@@ -98,7 +98,7 @@
         {#if threshold > 0 || unlocked}
           <div class="pt-1">
             <div class="flex items-center justify-between text-[9px] mb-0.5">
-              <span class="text-zinc-500">{unlocked ? (lang === "ru" ? "Получено" : "Unlocked") : (lang === "ru" ? "Прогресс" : "Progress")}</span>
+              <span class="text-zinc-500">{unlocked ? (t("achievementcardpreview.unlocked", lang)) : (t("achievementcardpreview.progress", lang))}</span>
               <span class="font-mono text-zinc-400">{progress}/{threshold}</span>
             </div>
             <div class="h-1.5 rounded-full overflow-hidden bg-zinc-800">

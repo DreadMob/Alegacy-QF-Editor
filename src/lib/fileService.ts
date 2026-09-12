@@ -28,6 +28,10 @@ export const api = {
   loadNpcs: (modPath: string) =>
     invoke<{ path: string; code: string; quest_giver: any | null; data: any }[]>("load_npcs", { modPath }),
 
+  /** All pack asset codes (domain:code) from itemtypes/, blocktypes/, entities/. */
+  listAssetCodes: (modPath: string) =>
+    invoke<string[]>("list_asset_codes", { modPath }),
+
   loadDialogues: (modPath: string) =>
     invoke<{ path: string; name: string; data: any }[]>("load_dialogues", { modPath }),
 

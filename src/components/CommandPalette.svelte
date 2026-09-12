@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Search, Sword, Skull, ScrollText, Target, Gem, Users, Flame, Star, Languages, ArrowRight } from "@lucide/svelte";
   import { api } from "../lib/fileService";
-  import { type Lang } from "../lib/i18n";
+  import { t, type Lang } from "../lib/i18n";
 
   type View = "welcome" | "items" | "bosses" | "quests" | "npcs" | "localization" | "configs" | "patchnotes" | "achievements" | "shops" | "world-events" | "display" | "settings" | "chaos-arena";
 
@@ -147,7 +147,7 @@
           type="text"
           bind:value={query}
           onkeydown={handleKeydown}
-          placeholder={lang === "ru" ? "Поиск по ID, имени, коду..." : "Search by ID, name, code..."}
+          placeholder={t("commandpalette.searchByIdNameCode", lang)}
           class="flex-1 bg-transparent border-none text-sm text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus:ring-0"
         />
         <kbd class="text-[10px] text-zinc-600 bg-zinc-800 px-1.5 py-0.5 rounded border border-zinc-700">ESC</kbd>
@@ -157,11 +157,12 @@
       <div class="flex-1 overflow-y-auto max-h-[400px]">
         {#if filteredResults.length === 0}
           <div class="px-4 py-8 text-center text-zinc-600 text-sm">
-            {lang === "ru" ? "Ничего не найдено" : "No results"}
+            {t("commandpalette.noResults", lang)}
           </div>
         {:else}
           <div class="py-1">
             {#each filteredResults as result, idx}
+              {@const Icon = getIcon(result.type)}
               <!-- svelte-ignore a11y_no_static_element_interactions -->
               <!-- svelte-ignore a11y_click_events_have_key_events -->
               <div
@@ -169,7 +170,7 @@
                 onmouseenter={() => selectedIdx = idx}
                 class="flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors {idx === selectedIdx ? 'bg-zinc-800' : 'hover:bg-zinc-800/50'}"
               >
-                <svelte:component this={getIcon(result.type)} size={14} class="shrink-0 {idx === selectedIdx ? 'text-blue-400' : 'text-zinc-500'}" />
+                <Icon size={14} class="shrink-0 {idx === selectedIdx ? 'text-amber-400' : 'text-zinc-500'}" />
                 <div class="flex-1 min-w-0">
                   <div class="text-sm text-zinc-200 truncate font-mono">{result.id}</div>
                   {#if result.label && result.label !== result.id}
@@ -193,9 +194,9 @@
 
       <!-- Footer -->
       <div class="px-4 py-2 border-t border-zinc-800 flex items-center gap-4 text-[10px] text-zinc-600">
-        <span><kbd class="bg-zinc-800 px-1 py-0.5 rounded border border-zinc-700">↑↓</kbd> {lang === "ru" ? "навигация" : "navigate"}</span>
-        <span><kbd class="bg-zinc-800 px-1 py-0.5 rounded border border-zinc-700">Enter</kbd> {lang === "ru" ? "открыть" : "open"}</span>
-        <span class="ml-auto">{allEntities.length} {lang === "ru" ? "сущностей" : "entities"}</span>
+        <span><kbd class="bg-zinc-800 px-1 py-0.5 rounded border border-zinc-700">↑↓</kbd> {t("commandpalette.navigate", lang)}</span>
+        <span><kbd class="bg-zinc-800 px-1 py-0.5 rounded border border-zinc-700">Enter</kbd> {t("commandpalette.open", lang)}</span>
+        <span class="ml-auto">{allEntities.length} {t("commandpalette.entities", lang)}</span>
       </div>
     </div>
   </div>

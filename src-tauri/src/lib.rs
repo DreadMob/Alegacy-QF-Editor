@@ -16,6 +16,7 @@ pub fn run() {
             load_bosses,
             load_quests,
             load_npcs,
+            list_asset_codes,
             load_dialogues,
             load_reputation,
             load_quality,
@@ -74,16 +75,6 @@ pub fn run() {
             // Shape scanner
             scan_shapes,
             find_vs_game_path,
-            // Raid system
-            load_raids,
-            load_raid_packs,
-            load_raid_analytics,
-            validate_raid,
-            create_raid_file,
-            get_puzzle_mechanics,
-            get_stage_types,
-            create_raid_pack,
-            generate_raid_template,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

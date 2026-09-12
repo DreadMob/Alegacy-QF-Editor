@@ -110,6 +110,31 @@ pub fn pub_load_quests(mod_path: &str) -> Vec<QuestEntry> {
     results
 }
 
+/// Pack-wide asset code index: scans itemtypes/, blocktypes/, entities/ under
+/// every asset domain and returns fully-qualified "domain:code" values.
+/// Used for field-level reference validation and pickers.
+#[tauri::command]
+pub fn list_asset_codes(mod_path: String) -> Vec<String> {
+    let mut out = std::collections::BTreeSet::new();
+    for asset_dir in loader::get_asset_dirs(Path::new(&mod_path)) {
+        let domain = asset_dir.file_name().unwrap_or_default().to_string_lossy().to_string();
+        for sub in ["itemtypes", "blocktypes", "entities"] {
+            let dir = asset_dir.join(sub);
+            if !dir.is_dir() { continue; }
+            for file in loader::find_json_files(&dir) {
+                if let Ok(data) = loader::read_json(&file) {
+                    if let Some(code) = data.get("code").and_then(|v| v.as_str()) {
+                        let code = code.trim();
+                        if code.is_empty() { continue; }
+                        out.insert(if code.contains(':') { code.to_string() } else { format!("{}:{}", domain, code) });
+                    }
+                }
+            }
+        }
+    }
+    out.into_iter().collect()
+}
+
 #[tauri::command]
 pub fn load_npcs(mod_path: String) -> Vec<NpcEntry> {
     let mut results = Vec::new();

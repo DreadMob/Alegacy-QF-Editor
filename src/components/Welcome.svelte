@@ -3,8 +3,7 @@
   import { t, type Lang } from "../lib/i18n";
   import { api } from "../lib/fileService";
   import { ATTRIBUTE_NAMES } from "../lib/types";
-  import { validateQuestPack, type ValidationIssue } from "../lib/validation";
-  import ValidationPanel from "./ValidationPanel.svelte";
+  import { validateAll, type ValidationIssue } from "../lib/validation";
   import { save, open } from "@tauri-apps/plugin-dialog";
 
   interface Props { modPath: string; lang: Lang; onSelectFolder: () => void; }
@@ -156,16 +155,22 @@
     if (!modPath) return;
     validating = true;
     try {
-      const [quests, bosses, npcs, items, localization] = await Promise.all([
+      const [quests, bosses, npcs, items, localization, encounters] = await Promise.all([
         api.loadQuests(modPath),
         api.loadBosses(modPath),
         api.loadNpcs(modPath),
         api.loadItems(modPath),
         api.loadLocalization(modPath),
+        api.loadEncounters(modPath).catch(() => []),
       ]);
-      validationIssues = validateQuestPack(quests, bosses, [], npcs, items, localization as any);
+      validationIssues = validateAll({
+        quests, bosses, items,
+        npcs: npcs.map((n: any) => ({ path: n.path, data: n.data, questGiver: n.quest_giver })),
+        langFiles: localization.map((f: any) => ({ path: f.path, locale: f.locale, data: f.data })),
+        encounters,
+      });
     } catch (e: any) {
-      validationIssues = [{ severity: "error", entity: "system", field: "", message: `Validation failed: ${e?.message || e}`, referencedValue: "" }];
+      validationIssues = [{ severity: "error", entityType: "system", entityId: "", field: "", message: `Validation failed: ${e?.message || e}` }];
     }
     validating = false;
   }
@@ -176,7 +181,7 @@
     exportStatus = "";
     try {
       const outputPath = await save({
-        title: lang === "ru" ? "Сохранить квестпак" : "Save Quest Pack",
+        title: t("welcome.saveQuestPack", lang),
         filters: [{ name: "ZIP Archive", extensions: ["zip"] }],
       });
       if (!outputPath) { exporting = false; return; }
@@ -196,14 +201,14 @@
     importStatus = "";
     try {
       const filePath = await open({
-        title: lang === "ru" ? "Импортировать JSON" : "Import JSON",
+        title: t("welcome.importJson", lang),
         filters: [{ name: "JSON", extensions: ["json"] }],
       });
       if (!filePath) return;
       const sourcePath = filePath as string;
       const targetPath = await api.importJsonIntoMod(modPath, sourcePath);
       const fileName = targetPath.split(/[\\/]/).pop() || "imported.json";
-      importStatus = `✓ ${lang === "ru" ? "Импортировано" : "Imported"}: ${fileName}`;
+      importStatus = `✓ ${t("welcome.imported", lang)}: ${fileName}`;
       setTimeout(() => importStatus = "", 5000);
       // Reload stats
       loadStats(modPath);
@@ -240,17 +245,17 @@
     {#if !modPath}
       <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-6 text-center">
         <p class="text-zinc-400 text-sm mb-4">{t("welcome.selectPrompt", lang)}</p>
-        <button onclick={onSelectFolder} class="bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 px-4 py-2 rounded-md text-sm font-medium transition-colors border border-blue-500/30">{t("app.selectFolder", lang)}</button>
+        <button onclick={onSelectFolder} class="bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 px-4 py-2 rounded-md text-sm font-medium transition-colors border border-amber-500/30">{t("app.selectFolder", lang)}</button>
       </div>
     {:else if loadingStats}
-      <div class="text-zinc-500 text-sm">Loading analytics... <button onclick={() => { loadingStats = false; }} class="text-blue-400 underline ml-2">skip</button></div>
+      <div class="text-zinc-500 text-sm">Loading analytics... <button onclick={() => { loadingStats = false; }} class="text-amber-400 underline ml-2">skip</button></div>
     {:else if analyticsError}
       <div class="text-red-400 text-sm bg-red-500/10 border border-red-500/30 rounded p-3">{analyticsError}</div>
     {:else if stats}
       <!-- Stats Cards -->
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-4">
-          <div class="flex items-center gap-3"><Sword size={18} class="text-blue-400" /><div><div class="text-2xl font-bold text-zinc-100">{stats.item_count}</div><div class="text-[11px] text-zinc-500">{t("welcome.itemConfigs", lang)}</div></div></div>
+          <div class="flex items-center gap-3"><Sword size={18} class="text-amber-400" /><div><div class="text-2xl font-bold text-zinc-100">{stats.item_count}</div><div class="text-[11px] text-zinc-500">{t("welcome.itemConfigs", lang)}</div></div></div>
         </div>
         <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-4">
           <div class="flex items-center gap-3"><Skull size={18} class="text-red-400" /><div><div class="text-2xl font-bold text-zinc-100">{stats.boss_count}</div><div class="text-[11px] text-zinc-500">{t("welcome.bossConfigs", lang)}</div></div></div>
@@ -265,12 +270,12 @@
         <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-5">
           <div class="flex items-center gap-2 mb-3">
             <span class="text-base">🔍</span>
-            <h3 class="text-sm font-semibold text-zinc-200">{lang === "ru" ? "Хардкод текста" : "Hardcoded Text"}</h3>
+            <h3 class="text-sm font-semibold text-zinc-200">{t("welcome.hardcodedText", lang)}</h3>
             <span class="text-xs text-zinc-500 ml-auto">
               {#if hardcodeStats.total === 0}
-                <span class="text-emerald-400">{lang === "ru" ? "Всё чисто!" : "All clean!"}</span>
+                <span class="text-emerald-400">{t("welcome.allClean", lang)}</span>
               {:else}
-                {hardcodeStats.total} {lang === "ru" ? "полей с текстом вместо ключа" : "fields with text instead of key"}
+                {hardcodeStats.total} {t("welcome.fieldsWithTextInsteadOf", lang)}
               {/if}
             </span>
           </div>
@@ -278,7 +283,7 @@
             <div class="space-y-1.5 max-h-48 overflow-y-auto">
               {#each hardcodeStats.fields as f}
                 <div class="flex items-center gap-2 text-xs bg-zinc-950/50 border border-zinc-800 rounded px-2.5 py-1.5">
-                  <span class="text-[9px] font-bold uppercase shrink-0 {f.entity === 'item' ? 'text-blue-400' : f.entity === 'boss' ? 'text-red-400' : f.entity === 'npc' ? 'text-emerald-400' : 'text-purple-400'}">{f.entity}</span>
+                  <span class="text-[9px] font-bold uppercase shrink-0 {f.entity === 'item' ? 'text-amber-400' : f.entity === 'boss' ? 'text-red-400' : f.entity === 'npc' ? 'text-emerald-400' : 'text-purple-400'}">{f.entity}</span>
                   <span class="font-mono text-zinc-500 text-[10px] shrink-0">{f.code}</span>
                   <span class="text-zinc-600 text-[10px] shrink-0">→</span>
                   <span class="text-zinc-400 text-[10px] shrink-0">{f.field}</span>
@@ -287,10 +292,10 @@
               {/each}
             </div>
             <div class="text-[10px] text-zinc-600 mt-2">
-              {lang === "ru" ? "Эти поля должны содержать ключ локализации (domain:key), но содержат обычный текст" : "These fields should contain a lang key (domain:key) but have plain text"}
+              {t("welcome.theseFieldsShouldContainA", lang)}
             </div>
           {:else}
-            <div class="text-xs text-zinc-500">{lang === "ru" ? "Все поля используют ключи локализации корректно" : "All fields use localization keys correctly"}</div>
+            <div class="text-xs text-zinc-500">{t("welcome.allFieldsUseLocalizationKeys", lang)}</div>
           {/if}
         </div>
       {/if}
@@ -308,7 +313,7 @@
         <button
           onclick={exportPack}
           disabled={exporting}
-          class="flex items-center gap-2 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-4 py-2 rounded-md text-sm font-medium transition-colors disabled:opacity-50"
+          class="flex items-center gap-2 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-4 py-2 rounded-md text-sm font-medium transition-colors disabled:opacity-50"
         >
           <Download size={16} />
           {exporting ? t("common.exporting", lang) : t("validation.exportZip", lang)}
@@ -318,7 +323,7 @@
           class="flex items-center gap-2 bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-purple-400 px-4 py-2 rounded-md text-sm font-medium transition-colors"
         >
           <Upload size={16} />
-          {lang === "ru" ? "Импорт JSON" : "Import JSON"}
+          {t("welcome.importJson2", lang)}
         </button>
         {#if exportStatus}
           <span class="text-xs {exportStatus.startsWith('Error') ? 'text-red-400' : 'text-emerald-400'}">{exportStatus}</span>
@@ -330,7 +335,33 @@
 
       <!-- Validation Results -->
       {#if validationIssues !== null}
-        <ValidationPanel issues={validationIssues} {lang} onclose={() => validationIssues = null} />
+        <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-5">
+          <div class="flex items-center gap-3 mb-3">
+            <span class="text-sm font-semibold text-zinc-100">{t("welcome.validationResults", lang)}</span>
+            {#if validationIssues.length === 0}
+              <span class="text-[10px] bg-emerald-500/10 text-emerald-400 px-2 py-0.5 rounded border border-emerald-500/20">✓ OK</span>
+            {:else}
+              <span class="text-[10px] bg-red-500/10 text-red-400 px-2 py-0.5 rounded border border-red-500/20">{validationIssues.filter(i => i.severity === "error").length} err</span>
+              <span class="text-[10px] bg-amber-500/10 text-amber-400 px-2 py-0.5 rounded border border-amber-500/20">{validationIssues.filter(i => i.severity === "warning").length} warn</span>
+            {/if}
+            <button onclick={() => validationIssues = null} class="ml-auto text-zinc-500 hover:text-zinc-300 text-xs">✕</button>
+          </div>
+          {#if validationIssues.length > 0}
+            <div class="space-y-1 max-h-64 overflow-y-auto">
+              {#each validationIssues.slice(0, 200) as issue}
+                <div class="flex items-start gap-2 text-xs">
+                  <span class="shrink-0">{issue.severity === "error" ? "🔴" : issue.severity === "info" ? "🔵" : "🟡"}</span>
+                  <span class="font-mono text-zinc-500 shrink-0">{issue.entityType}:{issue.entityId}</span>
+                  <span class="text-zinc-300">{issue.message}</span>
+                  {#if issue.missingKey}<span class="font-mono text-red-400/70">{issue.missingKey}</span>{/if}
+                </div>
+              {/each}
+              {#if validationIssues.length > 200}
+                <div class="text-[10px] text-zinc-500 pt-1">+{validationIssues.length - 200} {t("welcome.moreSeeTheValidationTab", lang)}</div>
+              {/if}
+            </div>
+          {/if}
+        </div>
       {/if}
 
       <!-- Localization Progress -->
@@ -338,8 +369,8 @@
         <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-5">
           <div class="flex items-center gap-2 mb-3">
             <span class="text-base">🌐</span>
-            <h3 class="text-sm font-semibold text-zinc-200">{lang === "ru" ? "Прогресс локализации" : "Localization Progress"}</h3>
-            <span class="text-xs text-zinc-500 ml-auto">{locStats.total} {lang === "ru" ? "уникальных ключей" : "unique keys"}</span>
+            <h3 class="text-sm font-semibold text-zinc-200">{t("welcome.localizationProgress", lang)}</h3>
+            <span class="text-xs text-zinc-500 ml-auto">{locStats.total} {t("welcome.uniqueKeys", lang)}</span>
           </div>
           <div class="space-y-2.5">
             {#each Object.entries(locStats.byLocale).sort((a, b) => b[1].filled - a[1].filled) as [locale, info]}
@@ -347,7 +378,7 @@
               <div class="flex items-center gap-3">
                 <span class="text-xs font-bold text-zinc-300 uppercase w-8">{locale}</span>
                 <div class="flex-1 h-5 bg-zinc-800 rounded-md overflow-hidden relative">
-                  <div class="h-full rounded-md transition-all {pct === 100 ? 'bg-emerald-500/70' : pct > 80 ? 'bg-blue-500/60' : pct > 50 ? 'bg-amber-500/60' : 'bg-red-500/50'}" style="width: {pct}%"></div>
+                  <div class="h-full rounded-md transition-all {pct === 100 ? 'bg-emerald-500/70' : pct > 80 ? 'bg-amber-500/60' : pct > 50 ? 'bg-amber-500/60' : 'bg-red-500/50'}" style="width: {pct}%"></div>
                   <span class="absolute inset-0 flex items-center justify-center text-[10px] font-semibold text-zinc-200">{pct}%</span>
                 </div>
                 <div class="text-right w-28">
@@ -363,9 +394,9 @@
             {/each}
           </div>
           <div class="flex items-center gap-4 mt-3 text-[10px] text-zinc-600">
-            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-emerald-500/70"></span> {lang === "ru" ? "Переведено" : "Translated"}</span>
-            <span class="flex items-center gap-1"><span class="text-red-400">-N</span> {lang === "ru" ? "Отсутствует" : "Missing"}</span>
-            <span class="flex items-center gap-1"><span class="text-amber-400">⚠N</span> {lang === "ru" ? "Пустое значение" : "Empty value"}</span>
+            <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-sm bg-emerald-500/70"></span> {t("welcome.translated", lang)}</span>
+            <span class="flex items-center gap-1"><span class="text-red-400">-N</span> {t("welcome.missing", lang)}</span>
+            <span class="flex items-center gap-1"><span class="text-amber-400">⚠N</span> {t("welcome.emptyValue", lang)}</span>
           </div>
         </div>
       {/if}
@@ -377,7 +408,7 @@
           <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-5">
             <div class="flex items-center gap-2 mb-4">
               <BarChart3 size={16} class="text-red-400" />
-              <h3 class="text-sm font-semibold text-zinc-200">{lang === "ru" ? "Распределение HP боссов" : "Boss HP Distribution"}</h3>
+              <h3 class="text-sm font-semibold text-zinc-200">{t("welcome.bossHpDistribution", lang)}</h3>
             </div>
             <div class="flex items-end gap-1 h-32">
               {#each stats.boss_hp_values as hp, i}
@@ -399,7 +430,7 @@
           <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-5">
             <div class="flex items-center gap-2 mb-4">
               <ScrollText size={16} class="text-emerald-400" />
-              <h3 class="text-sm font-semibold text-zinc-200">{lang === "ru" ? "Квесты по категориям" : "Quests by Category"}</h3>
+              <h3 class="text-sm font-semibold text-zinc-200">{t("welcome.questsByCategory", lang)}</h3>
             </div>
             <div class="space-y-2">
               {#each Object.entries(stats.quests_by_category).sort((a, b) => b[1] - a[1]) as [cat, count]}
@@ -422,8 +453,8 @@
         <!-- Top Attributes -->
         <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-5">
           <div class="flex items-center gap-2 mb-4">
-            <TrendingUp size={16} class="text-blue-400" />
-            <h3 class="text-sm font-semibold text-zinc-200">{lang === "ru" ? "Популярность атрибутов" : "Attribute Usage"}</h3>
+            <TrendingUp size={16} class="text-amber-400" />
+            <h3 class="text-sm font-semibold text-zinc-200">{t("welcome.attributeUsage", lang)}</h3>
           </div>
           <div class="space-y-2">
             {#each Object.entries(stats.attribute_usage).sort((a,b)=>b[1]-a[1]).slice(0,10) as [attr, count]}
@@ -431,7 +462,7 @@
               <div class="flex items-center gap-3">
                 <span class="text-xs text-zinc-400 w-32 truncate">{getAttrName(attr)}</span>
                 <div class="flex-1 h-4 bg-zinc-800 rounded overflow-hidden">
-                  <div class="h-full bg-blue-500/40 rounded" style="width: {barWidth(count, maxCount)}%"></div>
+                  <div class="h-full bg-amber-500/40 rounded" style="width: {barWidth(count, maxCount)}%"></div>
                 </div>
                 <span class="text-[10px] text-zinc-500 w-6 text-right">{count}</span>
               </div>
@@ -443,10 +474,10 @@
         <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-5">
           <div class="flex items-center gap-2 mb-4">
             <BarChart3 size={16} class="text-amber-400" />
-            <h3 class="text-sm font-semibold text-zinc-200">{lang === "ru" ? "Диапазоны атрибутов (баланс)" : "Attribute Ranges (Balance)"}</h3>
+            <h3 class="text-sm font-semibold text-zinc-200">{t("welcome.attributeRangesBalance", lang)}</h3>
           </div>
           <div class="space-y-2.5 max-h-64 overflow-y-auto">
-            {#each Object.entries(stats.attribute_ranges).sort((a, b) => (stats.attribute_usage[b[0]]||0) - (stats.attribute_usage[a[0]]||0)).slice(0, 12) as [attr, range]}
+            {#each Object.entries(stats.attribute_ranges).sort((a, b) => (stats!.attribute_usage[b[0]]||0) - (stats!.attribute_usage[a[0]]||0)).slice(0, 12) as [attr, range]}
               <div class="flex items-center gap-2">
                 <span class="text-[10px] text-zinc-400 w-28 truncate">{getAttrName(attr)}</span>
                 <div class="flex-1 relative h-3 bg-zinc-800 rounded">
@@ -464,14 +495,14 @@
       {#if Object.keys(stats.items_by_folder).length > 1}
         <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-5">
           <div class="flex items-center gap-2 mb-4">
-            <Sword size={16} class="text-blue-400" />
-            <h3 class="text-sm font-semibold text-zinc-200">{lang === "ru" ? "Предметы по группам" : "Items by Group"}</h3>
+            <Sword size={16} class="text-amber-400" />
+            <h3 class="text-sm font-semibold text-zinc-200">{t("welcome.itemsByGroup", lang)}</h3>
           </div>
           <div class="flex items-end gap-4 h-24">
             {#each Object.entries(stats.items_by_folder) as [folder, count]}
               {@const maxCount = Math.max(...Object.values(stats.items_by_folder))}
               <div class="flex-1 flex flex-col items-center">
-                <div class="w-full bg-blue-500/40 rounded-t" style="height: {barWidth(count, maxCount)}%"></div>
+                <div class="w-full bg-amber-500/40 rounded-t" style="height: {barWidth(count, maxCount)}%"></div>
                 <span class="text-[10px] text-zinc-500 mt-1 truncate w-full text-center">{folder}</span>
                 <span class="text-[10px] text-zinc-600">{count}</span>
               </div>

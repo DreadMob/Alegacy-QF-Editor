@@ -1,7 +1,9 @@
 <script lang="ts">
   import { RefreshCw, Save, Plus, X, AlertCircle, Trash2, Hexagon, ChevronDown, ChevronRight, Sparkles, Zap, Flame, Shield } from "@lucide/svelte";
   import { saveJsonFile, api } from "../lib/fileService";
+  import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
   import { t, type Lang } from "../lib/i18n";
+  import { resolveDisplayName } from "../lib/displayNames";
   import { onEditorSave } from "../lib/useSaveShortcut";
   import LangKeySelect from "./LangKeySelect.svelte";
   import BoolToggle from "./BoolToggle.svelte";
@@ -60,9 +62,13 @@
     expandedSection = new Set(expandedSection);
   }
 
+  const scopeKey = () => `${modPath}::runes`;
+  const snapshot = () => ({ runeFiles });
+
   function markChanged() {
     unsaved = true;
     runeFiles = [...runeFiles];
+    recordChange(scopeKey(), "config", "runes", snapshot());
   }
 
   async function load() {
@@ -77,7 +83,7 @@
       coreRuneIds = runeFiles.flatMap((f: any) => (f.data?.runes || []).filter((r: any) => r.type === "core").map((r: any) => r.id)).filter((id: string) => id);
       allRuneIds = runeFiles.flatMap((f: any) => (f.data?.runes || []).map((r: any) => r.id)).filter((id: string) => id);
       if (runeFiles.length > 0 && selectedFile >= runeFiles.length) selectedFile = 0;
-      if (runeFiles.length === 0) error = lang === "ru" ? "Файлы рун не найдены (config/runes.json)" : "No rune files found (config/runes.json)";
+      if (runeFiles.length === 0) error = t("runes.noRuneFilesFoundConfig", lang);
 
       const locMap: Record<string, Record<string, string>> = {};
       for (const l of loc) {
@@ -89,6 +95,7 @@
         }
       }
       localizationData = locMap;
+      seedSnapshot(scopeKey(), snapshot());
     } catch (e: any) { error = e?.message || e; }
     loading = false;
   }
@@ -97,7 +104,8 @@
     saveStatus = "...";
     try {
       for (const f of runeFiles) await saveJsonFile(f.path, f.data, false);
-      unsaved = false; saveStatus = lang === "ru" ? "Сохранено" : "Saved";
+      markSaved(scopeKey(), snapshot());
+      unsaved = false; saveStatus = t("common.saved", lang);
       setTimeout(() => saveStatus = "", 3000);
     } catch (e: any) { saveStatus = `Error: ${e?.message || e}`; }
   }
@@ -251,18 +259,23 @@
   const attunementColors: Record<string, string> = {
     void: "text-purple-400",
     fire: "text-orange-400",
-    ice: "text-blue-400",
+    ice: "text-amber-400",
     storm: "text-yellow-400",
     neutral: "text-zinc-400",
   };
 
   $effect(() => { if (modPath) load(); });
   $effect(() => onEditorSave(save));
+  $effect(() => onEditorHistory((entry, dir) => {
+    const data = snapshotFor(entry, dir, scopeKey());
+    if (data == null) return;
+    runeFiles = (data as any).runeFiles; unsaved = true;
+  }));
 </script>
 
 <div class="h-full flex flex-col">
   <div class="flex items-center gap-3 px-6 py-3 border-b border-zinc-800 bg-zinc-950">
-    <h2 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><Hexagon size={16} class="text-purple-400" />{lang === "ru" ? "Редактор Рун" : "Rune Editor"}</h2>
+    <h2 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><Hexagon size={16} class="text-purple-400" />{t("runes.runeEditor", lang)}</h2>
     {#if runeFiles.length > 1}
       <div class="flex gap-1 ml-3">
         {#each runeFiles as f, i}
@@ -272,7 +285,7 @@
     {/if}
     <div class="ml-auto flex items-center gap-2">
       <button onclick={load} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
-      {#if unsaved}<button onclick={save} class="flex items-center gap-1.5 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{lang === "ru" ? "Сохранить" : "Save"}</button>{/if}
+      {#if unsaved}<button onclick={save} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("common.save", lang)}</button>{/if}
     </div>
   </div>
   {#if saveStatus}<div class="px-6 py-1.5 text-xs text-emerald-400 bg-emerald-500/5 border-b border-emerald-500/20">{saveStatus}</div>{/if}
@@ -288,12 +301,15 @@
           <button onclick={() => { selectedRune = idx; if (!expandedRune.has(idx)) { expandedRune = new Set([...expandedRune, idx]); } }} class="w-full text-left px-3 py-2 rounded-md text-xs transition-colors {selectedRune === idx ? 'bg-purple-500/10 text-purple-400 border border-purple-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'}">
             <div class="flex items-center gap-1.5">
               <Hexagon size={12} class="shrink-0 {attunementColors[rune.attunement] || 'text-zinc-500'}" />
-              <span class="font-mono truncate flex-1">{rune.id}</span>
+              <div class="flex-1 min-w-0">
+                <span class="truncate block text-zinc-200">{resolveDisplayName("rune", rune.id, localizationData, lang) || rune.id}</span>
+                <span class="font-mono text-[9px] text-zinc-600 truncate block">{rune.id}</span>
+              </div>
               <span class="text-[9px] text-zinc-600 uppercase">{rune.type}</span>
             </div>
           </button>
         {/each}
-        <button onclick={addRune} class="w-full flex items-center gap-1.5 px-3 py-2 rounded-md text-xs text-emerald-400 hover:bg-emerald-500/10 transition-colors mt-1"><Plus size={12} /> {lang === "ru" ? "Добавить руну" : "Add Rune"}</button>
+        <button onclick={addRune} class="w-full flex items-center gap-1.5 px-3 py-2 rounded-md text-xs text-emerald-400 hover:bg-emerald-500/10 transition-colors mt-1"><Plus size={12} /> {t("runes.addRune", lang)}</button>
       </div>
 
       <!-- Main: rune editor -->
@@ -303,7 +319,8 @@
             <!-- Header -->
             <div class="flex items-center gap-3">
               <Hexagon size={20} class={attunementColors[currentRune.attunement] || "text-zinc-400"} />
-              <h3 class="text-lg font-semibold text-zinc-100 font-mono">{currentRune.id}</h3>
+              <h3 class="text-lg font-semibold text-zinc-100">{resolveDisplayName("rune", currentRune.id, localizationData, lang) || currentRune.id}</h3>
+              <span class="text-[10px] font-mono text-zinc-500">{currentRune.id}</span>
               <button onclick={() => removeRune(selectedRune)} class="ml-auto p-1.5 text-zinc-500 hover:text-red-400 hover:bg-red-500/10 rounded"><Trash2 size={14} /></button>
             </div>
 
@@ -393,16 +410,18 @@
                 <input type="number" value={currentRune.fixedAbilitySlots ?? ""} onchange={(e) => { const v = (e.target as HTMLInputElement).value; if (v) updateRuneField("fixedAbilitySlots", parseInt(v)); else { delete currentRune.fixedAbilitySlots; markChanged(); } }} class="w-full text-sm" placeholder="—" />
               </div>
               <div class="flex items-end pb-1">
-                <BoolToggle value={currentRune.noEquipCooldown || false} onchange={(v) => updateRuneField("noEquipCooldown", v)} label="No Equip Cooldown" description={lang === "ru" ? "Пропустить кулдаун экипировки" : "Skip equip cooldown"} />
+                <BoolToggle value={currentRune.noEquipCooldown || false} onchange={(v) => updateRuneField("noEquipCooldown", v)} label="No Equip Cooldown" description={t("runes.skipEquipCooldown", lang)} />
               </div>
             </div>
 
             <!-- Case section -->
             <div class="border border-zinc-800 rounded-lg overflow-hidden">
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <!-- svelte-ignore a11y_click_events_have_key_events -->
               <div onclick={() => toggleSection("case")} class="w-full flex items-center gap-2 px-4 py-2.5 bg-zinc-900/50 hover:bg-zinc-900 transition-colors cursor-pointer">
                 {#if expandedSection.has("case")}<ChevronDown size={14} class="text-zinc-500" />{:else}<ChevronRight size={14} class="text-zinc-500" />{/if}
-                <span class="text-sm font-semibold text-zinc-200">{lang === "ru" ? "Кейс (открытие)" : "Case (opening)"}</span>
-                {#if currentRune.case}<span class="text-[10px] text-emerald-400 ml-auto">●</span>{:else}<span class="text-[10px] text-zinc-600 ml-auto">{lang === "ru" ? "нет" : "none"}</span>{/if}
+                <span class="text-sm font-semibold text-zinc-200">{t("runes.caseOpening", lang)}</span>
+                {#if currentRune.case}<span class="text-[10px] text-emerald-400 ml-auto">●</span>{:else}<span class="text-[10px] text-zinc-600 ml-auto">{t("achievements.none", lang)}</span>{/if}
               </div>
               {#if expandedSection.has("case")}
                 <div class="p-3 space-y-2">
@@ -433,9 +452,9 @@
                         </div>
                       {/each}
                     </div>
-                    <button onclick={() => { delete currentRune.case; markChanged(); runeFiles = [...runeFiles]; }} class="text-[10px] text-red-400 hover:text-red-300">{lang === "ru" ? "Удалить кейс" : "Remove case"}</button>
+                    <button onclick={() => { delete currentRune.case; markChanged(); runeFiles = [...runeFiles]; }} class="text-[10px] text-red-400 hover:text-red-300">{t("runes.removeCase", lang)}</button>
                   {:else}
-                    <button onclick={() => { currentRune.case = { cost: 100, openDurationSeconds: 2, titleLangKey: "", rewardRuneIds: [] }; markChanged(); runeFiles = [...runeFiles]; }} class="text-xs text-emerald-400 hover:text-emerald-300">+ {lang === "ru" ? "Добавить кейс" : "Add case"}</button>
+                    <button onclick={() => { currentRune.case = { cost: 100, openDurationSeconds: 2, titleLangKey: "", rewardRuneIds: [] }; markChanged(); runeFiles = [...runeFiles]; }} class="text-xs text-emerald-400 hover:text-emerald-300">+ {t("runes.addCase", lang)}</button>
                   {/if}
                 </div>
               {/if}
@@ -443,10 +462,12 @@
 
             <!-- Effects section -->
             <div class="border border-zinc-800 rounded-lg overflow-hidden">
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <!-- svelte-ignore a11y_click_events_have_key_events -->
               <div onclick={() => toggleSection("effects")} class="w-full flex items-center gap-2 px-4 py-2.5 bg-zinc-900/50 hover:bg-zinc-900 transition-colors cursor-pointer">
                 {#if expandedSection.has("effects")}<ChevronDown size={14} class="text-zinc-500" />{:else}<ChevronRight size={14} class="text-zinc-500" />{/if}
                 <Sparkles size={14} class="text-amber-400" />
-                <span class="text-sm font-semibold text-zinc-200">{lang === "ru" ? "Эффекты статов" : "Stat Effects"}</span>
+                <span class="text-sm font-semibold text-zinc-200">{t("runes.statEffects", lang)}</span>
                 <span class="text-[10px] text-zinc-500 ml-auto">({currentRune.effects?.length || 0})</span>
                 <button onclick={(e) => { e.stopPropagation(); addEffect(); }} class="ml-2 flex items-center gap-0.5 text-emerald-400 hover:text-emerald-300 text-xs"><Plus size={12} /></button>
               </div>
@@ -454,7 +475,7 @@
                 <div class="p-3 space-y-2">
                   {#each currentRune.effects || [] as eff, idx}
                     <div class="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded px-3 py-2">
-                      <select value={eff.stat || ""} onchange={(e) => updateEffect(idx, "stat", (e.target as HTMLSelectElement).value)} class="text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-blue-400 flex-1">
+                      <select value={eff.stat || ""} onchange={(e) => updateEffect(idx, "stat", (e.target as HTMLSelectElement).value)} class="text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-amber-400 flex-1">
                         {#each STAT_KEYS as sk}<option value={sk}>{sk}</option>{/each}
                         {#if eff.stat && !STAT_KEYS.includes(eff.stat)}<option value={eff.stat}>{eff.stat}</option>{/if}
                       </select>
@@ -470,7 +491,7 @@
                     </div>
                   {/each}
                   {#if (currentRune.effects || []).length === 0}
-                    <div class="text-xs text-zinc-600 italic py-2 text-center">{lang === "ru" ? "Нет эффектов" : "No effects"}</div>
+                    <div class="text-xs text-zinc-600 italic py-2 text-center">{t("item.noEffects", lang)}</div>
                   {/if}
                 </div>
               {/if}
@@ -478,10 +499,12 @@
 
             <!-- Procs section -->
             <div class="border border-zinc-800 rounded-lg overflow-hidden">
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <!-- svelte-ignore a11y_click_events_have_key_events -->
               <div onclick={() => toggleSection("procs")} class="w-full flex items-center gap-2 px-4 py-2.5 bg-zinc-900/50 hover:bg-zinc-900 transition-colors cursor-pointer">
                 {#if expandedSection.has("procs")}<ChevronDown size={14} class="text-zinc-500" />{:else}<ChevronRight size={14} class="text-zinc-500" />{/if}
                 <Zap size={14} class="text-yellow-400" />
-                <span class="text-sm font-semibold text-zinc-200">{lang === "ru" ? "Процы" : "Procs"}</span>
+                <span class="text-sm font-semibold text-zinc-200">{t("runes.procs", lang)}</span>
                 <span class="text-[10px] text-zinc-500 ml-auto">({currentRune.procs?.length || 0})</span>
                 <button onclick={(e) => { e.stopPropagation(); addProc(); }} class="ml-2 flex items-center gap-0.5 text-emerald-400 hover:text-emerald-300 text-xs"><Plus size={12} /></button>
               </div>
@@ -490,7 +513,7 @@
                   {#each currentRune.procs || [] as proc, idx}
                     <div class="bg-zinc-900 border border-zinc-800 rounded p-3 space-y-2">
                       <div class="flex items-center gap-2">
-                        <select value={proc.trigger || ""} onchange={(e) => updateProc(idx, "trigger", (e.target as HTMLSelectElement).value)} class="text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-blue-400">
+                        <select value={proc.trigger || ""} onchange={(e) => updateProc(idx, "trigger", (e.target as HTMLSelectElement).value)} class="text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-amber-400">
                           {#each PROC_TRIGGERS as pt}<option value={pt}>{pt}</option>{/each}
                         </select>
                         <select value={proc.effectType || ""} onchange={(e) => updateProc(idx, "effectType", (e.target as HTMLSelectElement).value)} class="text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-orange-400">
@@ -529,7 +552,7 @@
                     </div>
                   {/each}
                   {#if (currentRune.procs || []).length === 0}
-                    <div class="text-xs text-zinc-600 italic py-2 text-center">{lang === "ru" ? "Нет процев" : "No procs"}</div>
+                    <div class="text-xs text-zinc-600 italic py-2 text-center">{t("runes.noProcs", lang)}</div>
                   {/if}
                 </div>
               {/if}
@@ -537,10 +560,12 @@
 
             <!-- Active Abilities section -->
             <div class="border border-zinc-800 rounded-lg overflow-hidden">
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <!-- svelte-ignore a11y_click_events_have_key_events -->
               <div onclick={() => toggleSection("abilities")} class="w-full flex items-center gap-2 px-4 py-2.5 bg-zinc-900/50 hover:bg-zinc-900 transition-colors cursor-pointer">
                 {#if expandedSection.has("abilities")}<ChevronDown size={14} class="text-zinc-500" />{:else}<ChevronRight size={14} class="text-zinc-500" />{/if}
                 <Flame size={14} class="text-orange-400" />
-                <span class="text-sm font-semibold text-zinc-200">{lang === "ru" ? "Активные способности" : "Active Abilities"}</span>
+                <span class="text-sm font-semibold text-zinc-200">{t("runes.activeAbilities", lang)}</span>
                 <span class="text-[10px] text-zinc-500 ml-auto">({currentRune.activeAbilities?.length || 0})</span>
                 <button onclick={(e) => { e.stopPropagation(); addAbility(); }} class="ml-2 flex items-center gap-0.5 text-emerald-400 hover:text-emerald-300 text-xs"><Plus size={12} /></button>
               </div>
@@ -549,7 +574,7 @@
                   {#each currentRune.activeAbilities || [] as ab, idx}
                     <div class="bg-zinc-900 border border-zinc-800 rounded p-3 space-y-2">
                       <div class="flex items-center gap-2">
-                        <input type="text" value={ab.id || ""} onchange={(e) => updateAbility(idx, "id", (e.target as HTMLInputElement).value)} class="text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-blue-400 flex-1" placeholder="ability-id" list="ability-ids" />
+                        <input type="text" value={ab.id || ""} onchange={(e) => updateAbility(idx, "id", (e.target as HTMLInputElement).value)} class="text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-amber-400 flex-1" placeholder="ability-id" list="ability-ids" />
                         <select value={ab.abilityType || ""} onchange={(e) => updateAbility(idx, "abilityType", (e.target as HTMLSelectElement).value)} class="text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-orange-400">
                           {#each ABILITY_TYPES as at}<option value={at}>{at}</option>{/each}
                         </select>
@@ -608,7 +633,7 @@
                         </div>
                       </div>
                       <div class="flex items-center gap-4">
-                        <BoolToggle value={ab.locked || false} onchange={(v) => updateAbility(idx, "locked", v)} label="Locked" description={lang === "ru" ? "Заблокирована по умолчанию" : "Locked by default"} />
+                        <BoolToggle value={ab.locked || false} onchange={(v) => updateAbility(idx, "locked", v)} label="Locked" description={t("runes.lockedByDefault", lang)} />
                       </div>
                       <!-- Params -->
                       <div class="border-t border-zinc-800 pt-2">
@@ -641,7 +666,7 @@
                     </div>
                   {/each}
                   {#if (currentRune.activeAbilities || []).length === 0}
-                    <div class="text-xs text-zinc-600 italic py-2 text-center">{lang === "ru" ? "Нет активных способностей" : "No active abilities"}</div>
+                    <div class="text-xs text-zinc-600 italic py-2 text-center">{t("runes.noActiveAbilities", lang)}</div>
                   {/if}
                 </div>
               {/if}
@@ -649,10 +674,12 @@
 
             <!-- Auras section -->
             <div class="border border-zinc-800 rounded-lg overflow-hidden">
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <!-- svelte-ignore a11y_click_events_have_key_events -->
               <div onclick={() => toggleSection("auras")} class="w-full flex items-center gap-2 px-4 py-2.5 bg-zinc-900/50 hover:bg-zinc-900 transition-colors cursor-pointer">
                 {#if expandedSection.has("auras")}<ChevronDown size={14} class="text-zinc-500" />{:else}<ChevronRight size={14} class="text-zinc-500" />{/if}
-                <Shield size={14} class="text-cyan-400" />
-                <span class="text-sm font-semibold text-zinc-200">{lang === "ru" ? "Ауры" : "Auras"}</span>
+                <Shield size={14} class="text-amber-400" />
+                <span class="text-sm font-semibold text-zinc-200">{t("runes.auras", lang)}</span>
                 <span class="text-[10px] text-zinc-500 ml-auto">({currentRune.auras?.length || 0})</span>
                 <button onclick={(e) => { e.stopPropagation(); addAura(); }} class="ml-2 flex items-center gap-0.5 text-emerald-400 hover:text-emerald-300 text-xs"><Plus size={12} /></button>
               </div>
@@ -661,7 +688,7 @@
                   {#each currentRune.auras || [] as aura, idx}
                     <div class="bg-zinc-900 border border-zinc-800 rounded p-3 space-y-2">
                       <div class="flex items-center gap-2">
-                        <select value={aura.auraType || ""} onchange={(e) => updateAura(idx, "auraType", (e.target as HTMLSelectElement).value)} class="text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-cyan-400 flex-1">
+                        <select value={aura.auraType || ""} onchange={(e) => updateAura(idx, "auraType", (e.target as HTMLSelectElement).value)} class="text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-amber-400 flex-1">
                           {#each AURA_TYPES as at}<option value={at}>{at}</option>{/each}
                         </select>
                         <button onclick={() => removeAura(idx)} class="p-1 text-zinc-500 hover:text-red-400 rounded"><X size={12} /></button>
@@ -711,7 +738,7 @@
                     </div>
                   {/each}
                   {#if (currentRune.auras || []).length === 0}
-                    <div class="text-xs text-zinc-600 italic py-2 text-center">{lang === "ru" ? "Нет аур" : "No auras"}</div>
+                    <div class="text-xs text-zinc-600 italic py-2 text-center">{t("runes.noAuras", lang)}</div>
                   {/if}
                 </div>
               {/if}
@@ -719,10 +746,12 @@
 
             <!-- Modifiers section -->
             <div class="border border-zinc-800 rounded-lg overflow-hidden">
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <!-- svelte-ignore a11y_click_events_have_key_events -->
               <div onclick={() => toggleSection("modifiers")} class="w-full flex items-center gap-2 px-4 py-2.5 bg-zinc-900/50 hover:bg-zinc-900 transition-colors cursor-pointer">
                 {#if expandedSection.has("modifiers")}<ChevronDown size={14} class="text-zinc-500" />{:else}<ChevronRight size={14} class="text-zinc-500" />{/if}
                 <Sparkles size={14} class="text-amber-400" />
-                <span class="text-sm font-semibold text-zinc-200">{lang === "ru" ? "Модификаторы осколка" : "Shard Modifiers"}</span>
+                <span class="text-sm font-semibold text-zinc-200">{t("runes.shardModifiers", lang)}</span>
                 <span class="text-[10px] text-zinc-500 ml-auto">({currentRune.modifiers?.length || 0})</span>
                 <button onclick={(e) => { e.stopPropagation(); addModifier(); }} class="ml-2 flex items-center gap-0.5 text-emerald-400 hover:text-emerald-300 text-xs"><Plus size={12} /></button>
               </div>
@@ -773,7 +802,7 @@
                     </div>
                   {/each}
                   {#if (currentRune.modifiers || []).length === 0}
-                    <div class="text-xs text-zinc-600 italic py-2 text-center">{lang === "ru" ? "Нет модификаторов" : "No modifiers"}</div>
+                    <div class="text-xs text-zinc-600 italic py-2 text-center">{t("runes.noModifiers", lang)}</div>
                   {/if}
                 </div>
               {/if}
@@ -782,7 +811,7 @@
             <div class="text-[10px] text-zinc-600 font-mono border-t border-zinc-800 pt-3 mt-6">{currentFile.path}</div>
           </div>
         {:else}
-          <div class="flex-1 flex items-center justify-center text-sm text-zinc-500 italic">{lang === "ru" ? "Выберите руну или создайте новую" : "Select a rune or create a new one"}</div>
+          <div class="flex-1 flex items-center justify-center text-sm text-zinc-500 italic">{t("runes.selectARuneOrCreate", lang)}</div>
         {/if}
       </div>
     </div>
@@ -790,11 +819,11 @@
     <div class="flex-1 flex flex-col items-center justify-center gap-4 text-sm text-zinc-500">
       <Hexagon size={32} class="text-zinc-700" />
       <div class="text-center">
-        <div class="text-zinc-400 font-medium mb-1">{lang === "ru" ? "Файлы рун не найдены" : "No rune files found"}</div>
-        <div class="text-xs text-zinc-600">{lang === "ru" ? "Создайте config/runes.json чтобы начать" : "Create config/runes.json to get started"}</div>
+        <div class="text-zinc-400 font-medium mb-1">{t("runes.noRuneFilesFound", lang)}</div>
+        <div class="text-xs text-zinc-600">{t("runes.createConfigRunesJsonTo", lang)}</div>
       </div>
       <button onclick={createRunesFile} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-2 rounded-md text-xs font-medium transition-colors">
-        <Plus size={14} /> {lang === "ru" ? "Создать runes.json" : "Create runes.json"}
+        <Plus size={14} /> {t("runes.createRunesJson", lang)}
       </button>
     </div>
   {/if}

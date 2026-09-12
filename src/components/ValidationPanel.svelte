@@ -1,11 +1,20 @@
 <script lang="ts">
   import { AlertCircle, AlertTriangle, RefreshCw, ChevronDown, ChevronRight, Key, Link, Copy } from "@lucide/svelte";
   import { api } from "../lib/fileService";
-  import { validateAll, type ValidationIssue } from "../lib/validator";
-  import { type Lang } from "../lib/i18n";
+  import { validateAll, type ValidationIssue } from "../lib/validation";
+  import { t, type Lang } from "../lib/i18n";
 
-  interface Props { modPath: string; lang: Lang; }
-  let { modPath, lang }: Props = $props();
+  interface Props { modPath: string; lang: Lang; onNavigate?: (view: string, filter?: string) => void; }
+  let { modPath, lang, onNavigate }: Props = $props();
+
+  const typeToView: Record<string, string> = {
+    quest: "quests", item: "items", boss: "bosses", npc: "npcs",
+    encounter: "encounters", localization: "localization",
+  };
+  function navigateTo(issue: ValidationIssue) {
+    const view = typeToView[issue.entityType];
+    if (view && onNavigate) onNavigate(view, issue.entityId !== "(empty)" && issue.entityId !== "*" ? issue.entityId : undefined);
+  }
 
   let issues = $state<ValidationIssue[]>([]);
   let loading = $state(false);
@@ -32,26 +41,27 @@
     if (!modPath) return;
     loading = true;
     try {
-      const [items, bosses, quests, npcs, langFilesRaw] = await Promise.all([
+      const [items, bosses, quests, npcs, langFilesRaw, encounters] = await Promise.all([
         api.loadItems(modPath).catch(() => []),
         api.loadBosses(modPath).catch(() => []),
         api.loadQuests(modPath).catch(() => []),
         api.loadNpcs(modPath).catch(() => []),
         api.loadLocalization(modPath).catch(() => []),
+        api.loadEncounters(modPath).catch(() => []),
       ]);
 
       const langFiles = langFilesRaw.map((f: any) => ({ locale: f.locale, data: f.data }));
 
-      issues = validateAll(
-        items.map((i: any) => ({ item: i.item })),
-        bosses.map((b: any) => ({ data: b.data })),
-        quests.map((q: any) => ({ data: q.data, category: q.category })),
-        [],
-        npcs.map((n: any) => ({ data: n.data, questGiver: n.quest_giver })),
-        langFiles
-      );
+      issues = validateAll({
+        items: items.map((i: any) => ({ path: i.path, item: i.item })),
+        bosses: bosses.map((b: any) => ({ path: b.path, data: b.data })),
+        quests: quests.map((q: any) => ({ path: q.path, data: q.data, category: q.category })),
+        npcs: npcs.map((n: any) => ({ path: n.path, data: n.data, questGiver: n.quest_giver })),
+        encounters,
+        langFiles,
+      });
     } catch (e: any) {
-      issues = [{ severity: "error", entityType: "item", entityId: "", field: "", message: `Validation failed: ${e?.message || e}` }];
+      issues = [{ severity: "error", entityType: "system", entityId: "", field: "", message: `Validation failed: ${e?.message || e}` }];
     }
     loading = false;
   }
@@ -69,9 +79,10 @@
       boss: { ru: "Боссы", en: "Bosses" },
       quest: { ru: "Квесты", en: "Quests" },
       npc: { ru: "NPC", en: "NPC" },
+      encounter: { ru: "Энкаунтеры", en: "Encounters" },
       localization: { ru: "Локализация", en: "Localization" },
     };
-    const sevLabel = severity === "error" ? "❌" : "⚠️";
+    const sevLabel = severity === "error" ? "❌" : severity === "info" ? "ℹ️" : "⚠️";
     return `${sevLabel} ${typeLabels[type]?.[lang] || type}`;
   }
 
@@ -86,13 +97,13 @@
 
 <div class="h-full flex flex-col">
   <div class="flex items-center gap-3 px-6 py-3 border-b border-zinc-800 bg-zinc-950">
-    <h2 class="text-sm font-semibold text-zinc-100">{lang === "ru" ? "Валидация" : "Validation"}</h2>
+    <h2 class="text-sm font-semibold text-zinc-100">{t("validationpanel.validation", lang)}</h2>
     <div class="flex items-center gap-2">
       {#if errorCount > 0}
-        <span class="text-[10px] bg-red-500/10 text-red-400 px-2 py-0.5 rounded border border-red-500/20">{errorCount} {lang === "ru" ? "ошибок" : "errors"}</span>
+        <span class="text-[10px] bg-red-500/10 text-red-400 px-2 py-0.5 rounded border border-red-500/20">{errorCount} {t("validationpanel.errors", lang)}</span>
       {/if}
       {#if warningCount > 0}
-        <span class="text-[10px] bg-amber-500/10 text-amber-400 px-2 py-0.5 rounded border border-amber-500/20">{warningCount} {lang === "ru" ? "предупреждений" : "warnings"}</span>
+        <span class="text-[10px] bg-amber-500/10 text-amber-400 px-2 py-0.5 rounded border border-amber-500/20">{warningCount} {t("validationpanel.warnings", lang)}</span>
       {/if}
       {#if issues.length === 0 && !loading}
         <span class="text-[10px] bg-emerald-500/10 text-emerald-400 px-2 py-0.5 rounded border border-emerald-500/20">✓ OK</span>
@@ -101,11 +112,11 @@
     <div class="ml-auto flex items-center gap-2">
       {#if missingLangKeys.length > 0}
         <button onclick={copyMissingKeys} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
-          <Copy size={13} />{lang === "ru" ? "Копировать ключи" : "Copy keys"}
+          <Copy size={13} />{t("validationpanel.copyKeys", lang)}
         </button>
       {/if}
       <button onclick={runValidation} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50">
-        <RefreshCw size={13} class={loading ? "animate-spin" : ""} />{lang === "ru" ? "Проверить" : "Validate"}
+        <RefreshCw size={13} class={loading ? "animate-spin" : ""} />{t("validationpanel.validate", lang)}
       </button>
     </div>
   </div>
@@ -117,7 +128,7 @@
       {#if issues.length === 0}
         <div class="flex flex-col items-center justify-center h-full text-zinc-500 gap-2">
           <span class="text-4xl">✅</span>
-          <span class="text-sm">{lang === "ru" ? "Проблем не обнаружено" : "No issues found"}</span>
+          <span class="text-sm">{t("validationpanel.noIssuesFound", lang)}</span>
         </div>
       {:else}
         <!-- Missing lang keys summary -->
@@ -125,7 +136,7 @@
           <div class="mx-4 mt-4 bg-amber-500/5 border border-amber-500/20 rounded-lg p-4">
             <div class="flex items-center gap-2 mb-3">
               <Key size={14} class="text-amber-400" />
-              <span class="text-sm font-semibold text-zinc-200">{lang === "ru" ? "Ненайденные ключи локализации" : "Missing Localization Keys"} ({missingLangKeys.length})</span>
+              <span class="text-sm font-semibold text-zinc-200">{t("validationpanel.missingLocalizationKeys", lang)} ({missingLangKeys.length})</span>
             </div>
             <div class="space-y-1 max-h-48 overflow-y-auto">
               {#each [...new Set(missingLangKeys.map(i => i.missingKey))] as key}
@@ -155,7 +166,9 @@
               {#if expandedTypes.has(groupKey)}
                 <div class="divide-y divide-zinc-800/50">
                   {#each groupIssues as issue}
-                    <div class="px-4 py-2.5 hover:bg-zinc-900/30">
+                    <!-- svelte-ignore a11y_no_static_element_interactions -->
+                    <!-- svelte-ignore a11y_click_events_have_key_events -->
+                    <div class="px-4 py-2.5 hover:bg-zinc-900/30 {typeToView[issue.entityType] && onNavigate ? 'cursor-pointer' : ''}" onclick={() => navigateTo(issue)} title={typeToView[issue.entityType] ? t("validation.openEntity", lang) : undefined}>
                       <div class="flex items-start gap-2">
                         {#if issue.severity === "error"}
                           <AlertCircle size={13} class="text-red-400 shrink-0 mt-0.5" />

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Plus, X, Gift } from "@lucide/svelte";
-  import { type Lang } from "../lib/i18n";
+  import { t, type Lang } from "../lib/i18n";
 
   interface Reward {
     type?: string;
@@ -37,7 +37,8 @@
   }
 
   function update(idx: number, field: string, value: any) {
-    rewards![idx][field] = value;
+    const r = rewards![idx] as Record<string, any>;
+    r[field] = value;
     onchange();
   }
 
@@ -57,9 +58,9 @@
   <div class="flex items-center justify-between mb-1">
     <div class="flex items-center gap-1.5">
       <Gift size={12} class="text-amber-400" />
-      <span class="text-[10px] text-zinc-500 uppercase font-semibold">{lang === "ru" ? "Награды" : "Rewards"}</span>
+      <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("questgraph.rewards", lang)}</span>
     </div>
-    <button onclick={add} class="flex items-center gap-0.5 text-[10px] text-emerald-400 hover:text-emerald-300"><Plus size={10} /> {lang === "ru" ? "добавить" : "add"}</button>
+    <button onclick={add} class="flex items-center gap-0.5 text-[10px] text-emerald-400 hover:text-emerald-300"><Plus size={10} /> {t("reward.add", lang)}</button>
   </div>
   {#each rewards || [] as reward, idx}
     <div class="flex items-center gap-1.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5">
@@ -73,6 +74,6 @@
     </div>
   {/each}
   {#if (rewards || []).length === 0}
-    <div class="text-[10px] text-zinc-600 italic py-1 text-center">{lang === "ru" ? "Нет наград" : "No rewards"}</div>
+    <div class="text-[10px] text-zinc-600 italic py-1 text-center">{t("reward.noRewards", lang)}</div>
   {/if}
 </div>
