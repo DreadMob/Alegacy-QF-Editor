@@ -10,8 +10,8 @@
   import BoolToggle from "./BoolToggle.svelte";
   import AutocompleteInput from "./AutocompleteInput.svelte";
 
-  interface Props { modPath: string; lang: Lang; }
-  let { modPath, lang }: Props = $props();
+  interface Props { modPath: string; lang: Lang; forceTab?: "shops" | "private" | "reroll" | "promo" | "quiz"; }
+  let { modPath, lang, forceTab }: Props = $props();
 
   let shopFiles = $state<{ path: string; data: any }[]>([]);
   let privateFiles = $state<{ path: string; data: any }[]>([]);
@@ -22,7 +22,7 @@
   let error = $state("");
   let unsaved = $state(false);
   let saveStatus = $state("");
-  let tab = $state<"shops" | "private" | "reroll" | "promo" | "quiz">("shops");
+  let tab = $state<"shops" | "private" | "reroll" | "promo" | "quiz">(forceTab ?? "shops");
   let selectedShop = $state(0);
   let expandedShops = $state<Set<number>>(new Set([0]));
   let expandedItems = $state<Set<string>>(new Set());
@@ -232,14 +232,16 @@
 
 <div class="h-full flex flex-col">
   <div class="flex items-center gap-3 px-6 py-3 border-b border-zinc-800 bg-zinc-950">
-    <h2 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><Store size={16} class="text-emerald-400" />{t("shops.shopsSystems", lang)}</h2>
-    <div class="flex items-center gap-0.5 bg-zinc-900 border border-zinc-800 rounded-md p-0.5 ml-3">
-      <button onclick={() => { tab = "shops"; selectedShop = 0; }} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'shops' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{t("shops.shops", lang)}</button>
-      <button onclick={() => { tab = "private"; selectedShop = 0; }} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'private' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{t("shops.private", lang)}</button>
-      <button onclick={() => { tab = "reroll"; }} class="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'reroll' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Shuffle size={12} />Reroll</button>
-      <button onclick={() => { tab = "promo"; }} class="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'promo' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Ticket size={12} />Promo</button>
-      <button onclick={() => { tab = "quiz"; }} class="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'quiz' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><HelpCircle size={12} />Quiz</button>
-    </div>
+    <h2 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><Store size={16} class="text-emerald-400" />{tab === "shops" ? t("shops.shops", lang) : tab === "private" ? t("shops.private", lang) : tab === "reroll" ? t("sidebar.reroll", lang) : tab === "promo" ? t("sidebar.promo", lang) : t("sidebar.quiz", lang)}</h2>
+    {#if !forceTab}
+      <div class="flex items-center gap-0.5 bg-zinc-900 border border-zinc-800 rounded-md p-0.5 ml-3">
+        <button onclick={() => { tab = "shops"; selectedShop = 0; }} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'shops' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{t("shops.shops", lang)}</button>
+        <button onclick={() => { tab = "private"; selectedShop = 0; }} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'private' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{t("shops.private", lang)}</button>
+        <button onclick={() => { tab = "reroll"; }} class="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'reroll' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Shuffle size={12} />Reroll</button>
+        <button onclick={() => { tab = "promo"; }} class="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'promo' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Ticket size={12} />Promo</button>
+        <button onclick={() => { tab = "quiz"; }} class="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'quiz' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><HelpCircle size={12} />Quiz</button>
+      </div>
+    {/if}
     {#if (tab === "shops" || tab === "private") && currentShops().length > 1}
       <div class="flex gap-1 ml-2">
         {#each currentShops() as f, i}

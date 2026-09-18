@@ -118,7 +118,7 @@
         <!-- Template option -->
         <div class="border border-zinc-700/50 rounded-lg p-3 space-y-3">
           <label class="flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" bind:checked={withTemplate} class="w-4 h-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500/30" />
+            <input data-tour="pack-template" type="checkbox" bind:checked={withTemplate} class="w-4 h-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500/30" />
             <div class="flex items-center gap-1.5">
               <Sparkles size={12} class="text-emerald-400" />
               <span class="text-xs font-medium text-zinc-200">{t("createpackdialog.createWithTemplateContent", lang)}</span>
@@ -163,7 +163,7 @@
         <button onclick={handleCancel} class="px-4 py-2 text-xs font-medium text-zinc-400 hover:text-zinc-200 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 rounded-md transition-colors">
           {t("common.cancel", lang)}
         </button>
-        <button onclick={handleSubmit} disabled={!isValid} class="px-4 py-2 text-xs font-medium text-white bg-amber-600 hover:bg-amber-500 rounded-md transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+        <button data-tour="pack-create-confirm" onclick={handleSubmit} disabled={!isValid} class="px-4 py-2 text-xs font-medium text-white bg-amber-600 hover:bg-amber-500 rounded-md transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
           {t("common.create", lang)}
         </button>
       </div>

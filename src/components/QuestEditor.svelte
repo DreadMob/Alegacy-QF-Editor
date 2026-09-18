@@ -618,10 +618,10 @@
     </div>
 
     <div class="ml-auto flex items-center gap-2">
-      <button onclick={() => showCreateForm = !showCreateForm} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("create.quest", lang)}</button>
+      <button data-tour="quest-create" onclick={() => showCreateForm = !showCreateForm} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("create.quest", lang)}</button>
       <button onclick={loadQuests} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
       {#if currentQuest}<button onclick={duplicateQuest} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Copy size={13} /></button><button onclick={() => showDeleteDialog = true} class="flex items-center gap-1.5 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Trash2 size={13} /></button>{/if}
-      {#if unsavedChanges.size > 0}<button onclick={saveCurrentQuest} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("quests.save", lang)}</button>{/if}
+      {#if unsavedChanges.size > 0}<button data-tour="quest-save" onclick={saveCurrentQuest} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("quests.save", lang)}</button>{/if}
     </div>
   </div>
   {#if showCreateForm}
@@ -629,7 +629,7 @@
     <div class="flex items-end gap-3">
       <div class="flex flex-col gap-1">
         <span class="text-xs text-zinc-400">{t("form.questId", lang)}</span>
-        <input type="text" bind:value={newQuestId} placeholder="my-quest-id" class="bg-zinc-950 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-200 w-48 focus:border-emerald-500/50 focus:outline-none" />
+        <input data-tour="quest-id-input" type="text" bind:value={newQuestId} placeholder="my-quest-id" class="bg-zinc-950 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-200 w-48 focus:border-emerald-500/50 focus:outline-none" />
       </div>
       <div class="flex flex-col gap-1">
         <span class="text-xs text-zinc-400">{t("form.category", lang)}</span>
@@ -641,13 +641,13 @@
           <input type="text" bind:value={newQuestCategory} placeholder="new-category" class="bg-zinc-950 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-200 w-32 focus:border-emerald-500/50 focus:outline-none" />
         </div>
       </div>
-      <button onclick={createQuest} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("common.create", lang)}</button>
+      <button data-tour="quest-create-confirm" onclick={createQuest} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("common.create", lang)}</button>
       <button onclick={() => { showCreateForm = false; createError = ""; }} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><X size={13} /></button>
     </div>
     <!-- Template gallery -->
     <div class="mt-3">
       <div class="text-[10px] text-zinc-500 uppercase tracking-wider mb-1.5">{t("form.template", lang)}</div>
-      <div class="grid grid-cols-5 gap-1.5">
+      <div data-tour="quest-templates" class="grid grid-cols-5 gap-1.5">
         {#each (Object.keys(QUEST_TEMPLATES) as QuestTemplateType[]) as tpl}
           {@const meta = QUEST_TEMPLATES[tpl]}
           <button

@@ -5,10 +5,12 @@
   import { t, type Lang } from "../lib/i18n";
   import LangKeySelect from "./LangKeySelect.svelte";
 
-  interface Props { modPath: string; lang: Lang; }
-  let { modPath, lang }: Props = $props();
+  interface Props { modPath: string; lang: Lang;  tabsProp?: ("gui" | "mobnames" | "icons" | "infogui")[]; }
+  let { modPath, lang, tabsProp }: Props = $props();
 
-  let tab = $state<"gui" | "mobnames" | "icons" | "infogui">("gui");
+  let visibleTabs = $derived<string[]>(tabsProp ?? ["gui", "mobnames", "icons", "infogui"]);
+  let tab = $state<string>(visibleTabs[0] ?? "gui");
+  let titleKey = $derived(tabsProp ? (visibleTabs.includes("icons") ? "sidebar.namesIcons" : "sidebar.interface") : "display.display");
   let loading = $state(false);
   let error = $state("");
   let unsaved = $state(false);
@@ -125,13 +127,15 @@
 
 <div class="h-full flex flex-col">
   <div class="flex items-center gap-3 px-6 py-3 border-b border-zinc-800 bg-zinc-950">
-    <h2 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><Monitor size={16} class="text-amber-400" />{t("display.display", lang)}</h2>
-    <div class="flex items-center gap-0.5 bg-zinc-900 border border-zinc-800 rounded-md p-0.5 ml-3">
-      <button onclick={() => tab = "gui"} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'gui' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{t("display.gui", lang)}</button>
-      <button onclick={() => tab = "mobnames"} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'mobnames' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{t("display.mobs", lang)}</button>
-      <button onclick={() => tab = "icons"} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'icons' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{t("display.icons", lang)}</button>
-      <button onclick={() => tab = "infogui"} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'infogui' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{t("display.infoGui", lang)}</button>
-    </div>
+    <h2 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><Monitor size={16} class="text-amber-400" />{t(titleKey, lang)}</h2>
+    {#if visibleTabs.length > 1}
+      <div class="flex items-center gap-0.5 bg-zinc-900 border border-zinc-800 rounded-md p-0.5 ml-3">
+        {#if visibleTabs.includes("gui")}<button data-tour="display-tab-gui" onclick={() => tab = "gui"} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'gui' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{t("display.gui", lang)}</button>{/if}
+        {#if visibleTabs.includes("mobnames")}<button data-tour="display-tab-mobnames" onclick={() => tab = "mobnames"} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'mobnames' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{t("display.mobs", lang)}</button>{/if}
+        {#if visibleTabs.includes("icons")}<button data-tour="display-tab-icons" onclick={() => tab = "icons"} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'icons' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{t("display.icons", lang)}</button>{/if}
+        {#if visibleTabs.includes("infogui")}<button data-tour="display-tab-infogui" onclick={() => tab = "infogui"} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'infogui' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{t("display.infoGui", lang)}</button>{/if}
+      </div>
+    {/if}
     <div class="flex items-center gap-2 ml-auto">
       <button onclick={load} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
       {#if unsaved}<button onclick={save} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("common.save", lang)}</button>{/if}

@@ -24,6 +24,34 @@
   let currentModifiers = $derived(currentFile?.data?.modifiers || []);
   let currentMod = $derived(currentModifiers[selectedMod] || null);
 
+  // Real files are camelCase; older editor builds wrote PascalCase. Read both, write camelCase.
+  function field(m: any, name: string): any {
+    if (m == null) return undefined;
+    return m[name] ?? m[name[0].toUpperCase() + name.slice(1)];
+  }
+  function setField(m: any, name: string, v: any) {
+    if (m == null) return;
+    delete m[name[0].toUpperCase() + name.slice(1)];
+    m[name] = v;
+  }
+  function dictField(m: any, name: string): Record<string, any> {
+    return (m?.[name] ?? m?.[name[0].toUpperCase() + name.slice(1)] ?? {}) as Record<string, any>;
+  }
+
+  const KNOWN_MULTIPLIERS: { key: string; hint: Record<Lang, string> }[] = [
+    { key: "hpMult", hint: { ru: "Множитель HP босса", en: "Boss HP multiplier" } },
+    { key: "damageMult", hint: { ru: "Множитель урона босса", en: "Boss damage multiplier" } },
+    { key: "speedMult", hint: { ru: "Скорость босса", en: "Boss move speed" } },
+    { key: "shardMult", hint: { ru: "Осколки с энкаунтера", en: "Encounter shard reward" } },
+    { key: "reputationMult", hint: { ru: "Репутация с энкаунтера", en: "Encounter reputation reward" } },
+    { key: "enrageTimerMult", hint: { ru: "Таймер энрейджа (<1 = быстрее)", en: "Enrage timer (<1 = faster)" } },
+    { key: "vulnDurationMult", hint: { ru: "Длительность вулна", en: "Vulnerability window duration" } },
+    { key: "vulnDamageMult", hint: { ru: "Урон по боссу во время вулна", en: "Damage dealt during vuln" } },
+    { key: "abilityCooldownMult", hint: { ru: "КД способностей босса (<1 = чаще)", en: "Boss ability cooldowns (<1 = faster)" } },
+    { key: "bossRegenMult", hint: { ru: "Регенерация босса", en: "Boss regeneration" } },
+    { key: "playerHealingMult", hint: { ru: "Лечение игроков (<1 = дебафф)", en: "Player healing (<1 = debuff)" } },
+  ];
+
   function toggleSection(key: string) {
     if (expandedSection.has(key)) expandedSection.delete(key);
     else expandedSection.add(key);
@@ -82,11 +110,10 @@
     if (!currentFile) return;
     if (!currentFile.data.modifiers) currentFile.data.modifiers = [];
     currentFile.data.modifiers.push({
-      Key: "new-modifier",
-      NameKey: "",
-      Weight: 1,
-      Multipliers: {},
-      Flags: {},
+      key: "new-modifier",
+      nameKey: "",
+      weight: 1,
+      multipliers: {},
     });
     selectedMod = currentFile.data.modifiers.length - 1;
     markChanged();
@@ -99,61 +126,74 @@
     markChanged();
   }
 
-  function updateField(field: string, value: any) {
+  function updateField(f: string, value: any) {
     if (!currentMod) return;
-    currentMod[field] = value;
+    setField(currentMod, f, value);
     markChanged();
   }
 
   // ── Multipliers helpers ─────────────────────────────────────────────────
   function addMultiplier() {
     if (!currentMod) return;
-    if (!currentMod.Multipliers) currentMod.Multipliers = {};
-    const k = `mult${Object.keys(currentMod.Multipliers).length + 1}`;
-    currentMod.Multipliers[k] = 1.0;
+    const dict = dictField(currentMod, "multipliers");
+    const unused = KNOWN_MULTIPLIERS.map(k => k.key).filter(k => !(k in dict));
+    dict[unused[0] ?? `mult${Object.keys(dict).length + 1}`] = 1.0;
+    setField(currentMod, "multipliers", dict);
     markChanged();
   }
   function removeMultiplier(key: string) {
-    if (!currentMod?.Multipliers) return;
-    delete currentMod.Multipliers[key];
+    if (!currentMod) return;
+    const dict = dictField(currentMod, "multipliers");
+    delete dict[key];
+    setField(currentMod, "multipliers", dict);
     markChanged();
   }
   function updateMultiplierKey(oldKey: string, newKey: string) {
-    if (!currentMod?.Multipliers) return;
-    const val = currentMod.Multipliers[oldKey];
-    delete currentMod.Multipliers[oldKey];
-    currentMod.Multipliers[newKey] = val;
+    if (!currentMod || !newKey) return;
+    const dict = dictField(currentMod, "multipliers");
+    const val = dict[oldKey];
+    delete dict[oldKey];
+    dict[newKey] = val;
+    setField(currentMod, "multipliers", dict);
     markChanged();
   }
   function updateMultiplierValue(key: string, value: any) {
-    if (!currentMod?.Multipliers) return;
-    currentMod.Multipliers[key] = parseFloat(value);
+    if (!currentMod) return;
+    const dict = dictField(currentMod, "multipliers");
+    dict[key] = parseFloat(value);
+    setField(currentMod, "multipliers", dict);
     markChanged();
   }
 
   // ── Flags helpers ───────────────────────────────────────────────────────
   function addFlag() {
     if (!currentMod) return;
-    if (!currentMod.Flags) currentMod.Flags = {};
-    const k = `flag${Object.keys(currentMod.Flags).length + 1}`;
-    currentMod.Flags[k] = false;
+    const dict = dictField(currentMod, "flags");
+    dict[`flag${Object.keys(dict).length + 1}`] = false;
+    setField(currentMod, "flags", dict);
     markChanged();
   }
   function removeFlag(key: string) {
-    if (!currentMod?.Flags) return;
-    delete currentMod.Flags[key];
+    if (!currentMod) return;
+    const dict = dictField(currentMod, "flags");
+    delete dict[key];
+    setField(currentMod, "flags", dict);
     markChanged();
   }
   function updateFlagKey(oldKey: string, newKey: string) {
-    if (!currentMod?.Flags) return;
-    const val = currentMod.Flags[oldKey];
-    delete currentMod.Flags[oldKey];
-    currentMod.Flags[newKey] = val;
+    if (!currentMod || !newKey) return;
+    const dict = dictField(currentMod, "flags");
+    const val = dict[oldKey];
+    delete dict[oldKey];
+    dict[newKey] = val;
+    setField(currentMod, "flags", dict);
     markChanged();
   }
   function updateFlagValue(key: string, value: boolean) {
-    if (!currentMod?.Flags) return;
-    currentMod.Flags[key] = value;
+    if (!currentMod) return;
+    const dict = dictField(currentMod, "flags");
+    dict[key] = value;
+    setField(currentMod, "flags", dict);
     markChanged();
   }
 
@@ -194,9 +234,9 @@
           <button onclick={() => selectedMod = idx} class="w-full text-left px-3 py-2 rounded-md text-xs transition-colors {selectedMod === idx ? 'bg-yellow-500/10 text-yellow-400 border border-yellow-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'}">
             <div class="flex items-center gap-1.5">
               <Zap size={12} class="shrink-0 text-yellow-500" />
-              <span class="font-mono truncate flex-1">{mod.Key}</span>
+              <span class="font-mono truncate flex-1">{field(mod, "key")}</span>
             </div>
-            <div class="text-[9px] text-zinc-600 mt-0.5">w:{mod.Weight ?? 1} · {Object.keys(mod.Multipliers || {}).length}m · {Object.keys(mod.Flags || {}).length}f</div>
+            <div class="text-[9px] text-zinc-600 mt-0.5">w:{field(mod, "weight") ?? 1} · {Object.keys(dictField(mod, "multipliers")).length}m · {Object.keys(dictField(mod, "flags")).length}f</div>
           </button>
         {/each}
         <button onclick={addModifier} class="w-full flex items-center gap-1.5 px-3 py-2 rounded-md text-xs text-emerald-400 hover:bg-emerald-500/10 transition-colors mt-1"><Plus size={12} /> {t("modifiers.addModifier", lang)}</button>
@@ -209,7 +249,7 @@
             <!-- Header -->
             <div class="flex items-center gap-3">
               <Zap size={20} class="text-yellow-400" />
-              <h3 class="text-lg font-semibold text-zinc-100 font-mono">{currentMod.Key}</h3>
+              <h3 class="text-lg font-semibold text-zinc-100 font-mono">{field(currentMod, "key")}</h3>
               <button onclick={() => removeModifier(selectedMod)} class="ml-auto p-1.5 text-zinc-500 hover:text-red-400 hover:bg-red-500/10 rounded"><Trash2 size={14} /></button>
             </div>
 
@@ -217,15 +257,15 @@
             <div class="grid grid-cols-2 lg:grid-cols-3 gap-3">
               <div class="flex flex-col gap-0.5">
                 <span class="text-[10px] text-zinc-500 uppercase font-semibold">Key</span>
-                <input type="text" value={currentMod.Key || ""} onchange={(e) => updateField("Key", (e.target as HTMLInputElement).value)} class="w-full text-sm font-mono bg-zinc-950 border border-zinc-800 rounded px-3 py-2 text-zinc-300 focus:outline-none focus:border-zinc-700" placeholder="bosshpup" />
+                <input type="text" value={field(currentMod, "key") || ""} onchange={(e) => updateField("key", (e.target as HTMLInputElement).value)} class="w-full text-sm font-mono bg-zinc-950 border border-zinc-800 rounded px-3 py-2 text-zinc-300 focus:outline-none focus:border-zinc-700" placeholder="bosshpup" />
               </div>
               <div class="flex flex-col gap-0.5">
                 <span class="text-[10px] text-zinc-500 uppercase font-semibold">Weight</span>
-                <input type="number" value={currentMod.Weight ?? 1} onchange={(e) => updateField("Weight", parseInt((e.target as HTMLInputElement).value) || 1)} class="w-full text-sm bg-zinc-950 border border-zinc-800 rounded px-3 py-2 text-zinc-300 focus:outline-none focus:border-zinc-700" />
+                <input type="number" value={field(currentMod, "weight") ?? 1} onchange={(e) => updateField("weight", parseInt((e.target as HTMLInputElement).value) || 1)} class="w-full text-sm bg-zinc-950 border border-zinc-800 rounded px-3 py-2 text-zinc-300 focus:outline-none focus:border-zinc-700" />
               </div>
               <div class="flex flex-col gap-0.5">
                 <span class="text-[10px] text-zinc-500 uppercase font-semibold">Name Lang Key</span>
-                <LangKeySelect value={currentMod.NameKey || ""} {lang} {localizationData} onchange={(v) => updateField("NameKey", v)} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
+                <LangKeySelect value={field(currentMod, "nameKey") || ""} {lang} {localizationData} onchange={(v) => updateField("nameKey", v)} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} />
               </div>
             </div>
 
@@ -236,19 +276,22 @@
               <div onclick={() => toggleSection("multipliers")} class="w-full flex items-center gap-2 px-4 py-2.5 bg-zinc-900/50 hover:bg-zinc-900 transition-colors cursor-pointer">
                 {#if expandedSection.has("multipliers")}<ChevronDown size={14} class="text-zinc-500" />{:else}<ChevronRight size={14} class="text-zinc-500" />{/if}
                 <span class="text-sm font-semibold text-zinc-200">{t("modifiers.multipliers", lang)}</span>
-                <span class="text-[10px] text-zinc-500 ml-auto">({Object.keys(currentMod.Multipliers || {}).length})</span>
+                <span class="text-[10px] text-zinc-500 ml-auto">({Object.keys(dictField(currentMod, "multipliers")).length})</span>
                 <button onclick={(e) => { e.stopPropagation(); addMultiplier(); }} class="ml-2 flex items-center gap-0.5 text-emerald-400 hover:text-emerald-300 text-xs"><Plus size={12} /></button>
               </div>
               {#if expandedSection.has("multipliers")}
                 <div class="p-3 space-y-1">
-                  {#each Object.entries(currentMod.Multipliers || {}) as [mk, mv]}
+                  {#each Object.entries(dictField(currentMod, "multipliers")) as [mk, mv]}
                     <div class="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5">
-                      <input type="text" value={mk} onchange={(e) => updateMultiplierKey(mk, (e.target as HTMLInputElement).value)} class="flex-1 text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-amber-400" placeholder="hpMult" />
+                      <input type="text" list="modifier-mult-keys" value={mk} onchange={(e) => updateMultiplierKey(mk, (e.target as HTMLInputElement).value)} class="flex-1 text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-amber-400" placeholder="hpMult" />
+                      {#if KNOWN_MULTIPLIERS.find(k => k.key === mk)}
+                        <span class="text-[10px] text-zinc-500 w-40 truncate" title={KNOWN_MULTIPLIERS.find(k => k.key === mk)!.hint[lang]}>{KNOWN_MULTIPLIERS.find(k => k.key === mk)!.hint[lang]}</span>
+                      {/if}
                       <input type="number" step="0.1" value={mv as number} onchange={(e) => updateMultiplierValue(mk, (e.target as HTMLInputElement).value)} class="w-24 text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-amber-400" />
                       <button onclick={() => removeMultiplier(mk)} class="p-0.5 text-zinc-500 hover:text-red-400"><X size={12} /></button>
                     </div>
                   {/each}
-                  {#if Object.keys(currentMod.Multipliers || {}).length === 0}
+                  {#if Object.keys(dictField(currentMod, "multipliers")).length === 0}
                     <div class="text-xs text-zinc-600 italic py-2 text-center">{t("modifiers.noMultipliers", lang)}</div>
                   {/if}
                 </div>
@@ -262,19 +305,19 @@
               <div onclick={() => toggleSection("flags")} class="w-full flex items-center gap-2 px-4 py-2.5 bg-zinc-900/50 hover:bg-zinc-900 transition-colors cursor-pointer">
                 {#if expandedSection.has("flags")}<ChevronDown size={14} class="text-zinc-500" />{:else}<ChevronRight size={14} class="text-zinc-500" />{/if}
                 <span class="text-sm font-semibold text-zinc-200">{t("common.flags", lang)}</span>
-                <span class="text-[10px] text-zinc-500 ml-auto">({Object.keys(currentMod.Flags || {}).length})</span>
+                <span class="text-[10px] text-zinc-500 ml-auto">({Object.keys(dictField(currentMod, "flags")).length})</span>
                 <button onclick={(e) => { e.stopPropagation(); addFlag(); }} class="ml-2 flex items-center gap-0.5 text-emerald-400 hover:text-emerald-300 text-xs"><Plus size={12} /></button>
               </div>
               {#if expandedSection.has("flags")}
                 <div class="p-3 space-y-1">
-                  {#each Object.entries(currentMod.Flags || {}) as [fk, fv]}
+                  {#each Object.entries(dictField(currentMod, "flags")) as [fk, fv]}
                     <div class="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded px-3 py-1.5">
                       <input type="text" value={fk} onchange={(e) => updateFlagKey(fk, (e.target as HTMLInputElement).value)} class="flex-1 text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-amber-400" placeholder="bossRegen" />
                       <BoolToggle value={fv as boolean} onchange={(v) => updateFlagValue(fk, v)} label="" description="" />
                       <button onclick={() => removeFlag(fk)} class="p-0.5 text-zinc-500 hover:text-red-400"><X size={12} /></button>
                     </div>
                   {/each}
-                  {#if Object.keys(currentMod.Flags || {}).length === 0}
+                  {#if Object.keys(dictField(currentMod, "flags")).length === 0}
                     <div class="text-xs text-zinc-600 italic py-2 text-center">{t("modifiers.noFlags", lang)}</div>
                   {/if}
                 </div>
@@ -297,4 +340,7 @@
       </div>
     </div>
   {/if}
+<datalist id="modifier-mult-keys">
+    {#each KNOWN_MULTIPLIERS as km}<option value={km.key}>{km.hint[lang]}</option>{/each}
+  </datalist>
 </div>

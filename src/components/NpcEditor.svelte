@@ -532,10 +532,10 @@
     <h2 class="text-sm font-semibold text-zinc-100">NPCs</h2>
     <span class="text-xs text-zinc-500">{npcs.length}</span>
     <div class="ml-auto flex items-center gap-2">
-      <button onclick={() => showCreateNpc = !showCreateNpc} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("create.npc", lang)}</button>
+      <button data-tour="npc-create" onclick={() => showCreateNpc = !showCreateNpc} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("create.npc", lang)}</button>
       <button onclick={load} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
       {#if current}<button onclick={() => showDeleteNpc = true} class="flex items-center gap-1.5 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><X size={13} /></button>{/if}
-      {#if unsavedChanges.size > 0}<button onclick={save} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("quests.save", lang)}</button>{/if}
+      {#if unsavedChanges.size > 0}<button data-tour="npc-save" onclick={save} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("quests.save", lang)}</button>{/if}
     </div>
   </div>
   {#if showCreateNpc}
@@ -543,7 +543,7 @@
       <div class="flex items-center gap-3 flex-wrap">
         <div class="flex-1 min-w-48">
           <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("form.npcCode", lang)}</span>
-          <input type="text" bind:value={newNpcCode} placeholder="my-npc-name" class="w-full mt-0.5 text-sm font-mono bg-zinc-900 border border-zinc-700 rounded px-2 py-1.5 text-zinc-200 placeholder:text-zinc-600 focus:border-emerald-500/50 focus:outline-none" />
+          <input data-tour="npc-code-input" type="text" bind:value={newNpcCode} placeholder="my-npc-name" class="w-full mt-0.5 text-sm font-mono bg-zinc-900 border border-zinc-700 rounded px-2 py-1.5 text-zinc-200 placeholder:text-zinc-600 focus:border-emerald-500/50 focus:outline-none" />
         </div>
         <div class="flex flex-col gap-1">
           <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("npc.npcType", lang)}</span>
@@ -567,7 +567,7 @@
           <input type="checkbox" bind:checked={newNpcIsQuestGiver} class="w-4 h-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500/30" />
           <span class="text-xs text-zinc-300">{t("form.questGiver", lang)}</span>
         </label>
-        <button onclick={createNpc} class="mt-5 flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-4 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("common.create", lang)}</button>
+        <button data-tour="npc-create-confirm" onclick={createNpc} class="mt-5 flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-4 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("common.create", lang)}</button>
         <button onclick={() => { showCreateNpc = false; createNpcError = ""; newNpcCode = ""; }} class="mt-5 p-1.5 text-zinc-500 hover:text-zinc-300 rounded"><X size={14} /></button>
       </div>
       {#if createNpcError}<div class="flex items-center gap-1.5 text-xs text-red-400"><AlertCircle size={12} />{createNpcError}</div>{/if}
@@ -605,11 +605,11 @@
 
             <!-- Tabs -->
             <div class="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-md p-0.5 w-fit">
-              <button onclick={() => tab = "config"} class="px-3 py-1.5 rounded text-xs font-medium transition-colors {tab === 'config' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><ScrollText size={12} class="inline mr-1.5" />Quest Giver</button>
+              <button data-tour="npc-tab-config" onclick={() => tab = "config"} class="px-3 py-1.5 rounded text-xs font-medium transition-colors {tab === 'config' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><ScrollText size={12} class="inline mr-1.5" />Quest Giver</button>
               <button onclick={() => tab = "appearance"} class="px-3 py-1.5 rounded text-xs font-medium transition-colors {tab === 'appearance' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Bot size={12} class="inline mr-1.5" />{t("boss.appearance", lang)}</button>
-              <button onclick={() => tab = "dialogue"} class="px-3 py-1.5 rounded text-xs font-medium transition-colors {tab === 'dialogue' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><MessageSquare size={12} class="inline mr-1.5" />Dialogue {currentDialogue ? `(${currentDialogue.data.components.length})` : ""}</button>
+              <button data-tour="npc-tab-dialogue" onclick={() => tab = "dialogue"} class="px-3 py-1.5 rounded text-xs font-medium transition-colors {tab === 'dialogue' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><MessageSquare size={12} class="inline mr-1.5" />Dialogue {currentDialogue ? `(${currentDialogue.data.components.length})` : ""}</button>
               <button onclick={() => tab = "preview"} class="px-3 py-1.5 rounded text-xs font-medium transition-colors {tab === 'preview' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><MessageSquare size={12} class="inline mr-1.5" />{t("npc.preview", lang)}</button>
-              <button onclick={() => tab = "reputation"} class="px-3 py-1.5 rounded text-xs font-medium transition-colors {tab === 'reputation' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Star size={12} class="inline mr-1.5" />{t("achievements.reputation", lang)}</button>
+              <button data-tour="npc-tab-reputation" onclick={() => tab = "reputation"} class="px-3 py-1.5 rounded text-xs font-medium transition-colors {tab === 'reputation' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Star size={12} class="inline mr-1.5" />{t("achievements.reputation", lang)}</button>
             </div>
 
             {#if tab === "config" && current.questGiver}

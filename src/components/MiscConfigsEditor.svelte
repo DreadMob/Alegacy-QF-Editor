@@ -8,10 +8,10 @@
   import LangKeySelect from "./LangKeySelect.svelte";
   import BoolToggle from "./BoolToggle.svelte";
 
-  interface Props { modPath: string; lang: Lang; }
-  let { modPath, lang }: Props = $props();
+  interface Props { modPath: string; lang: Lang; forceTab?: "questland" | "progression"; }
+  let { modPath, lang, forceTab }: Props = $props();
 
-  let tab = $state<"questland" | "progression">("questland");
+  let tab = $state<"questland" | "progression">(forceTab ?? "questland");
   let loading = $state(false);
   let error = $state("");
   let unsaved = $state(false);
@@ -157,11 +157,13 @@
 
 <div class="h-full flex flex-col">
   <div class="flex items-center gap-3 px-6 py-3 border-b border-zinc-800 bg-zinc-950">
-    <h2 class="text-sm font-semibold text-zinc-100">{t("miscconfigs.configs", lang)}</h2>
-    <div class="flex items-center gap-0.5 bg-zinc-900 border border-zinc-800 rounded-md p-0.5 ml-3">
-      <button onclick={() => tab = "questland"} class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'questland' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Map size={12} />QuestLand</button>
-      <button onclick={() => tab = "progression"} class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'progression' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><TrendingUp size={12} />{t("miscconfigs.progress", lang)}</button>
-    </div>
+    <h2 class="text-sm font-semibold text-zinc-100">{tab === "questland" ? t("sidebar.regions", lang) : t("miscconfigs.progress", lang)}</h2>
+    {#if !forceTab}
+      <div class="flex items-center gap-0.5 bg-zinc-900 border border-zinc-800 rounded-md p-0.5 ml-3">
+        <button onclick={() => tab = "questland"} class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'questland' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Map size={12} />QuestLand</button>
+        <button onclick={() => tab = "progression"} class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'progression' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><TrendingUp size={12} />{t("miscconfigs.progress", lang)}</button>
+      </div>
+    {/if}
     <div class="ml-auto flex items-center gap-2">
       <button onclick={load} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
       {#if unsaved}<button onclick={save} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("common.save", lang)}</button>{/if}

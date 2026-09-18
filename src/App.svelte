@@ -19,17 +19,19 @@
   import ChaosArenaEditor from "./components/ChaosArenaEditor.svelte";
   import ModifiersEditor from "./components/ModifiersEditor.svelte";
   import EncounterEditor from "./components/EncounterEditor.svelte";
-  import ValidationPanel from "./components/ValidationPanel.svelte";
   import CreatePackDialog from "./components/CreatePackDialog.svelte";
   import ConfirmDialog from "./components/ConfirmDialog.svelte";
   import CommandPalette from "./components/CommandPalette.svelte";
   import Welcome from "./components/Welcome.svelte";
+  import GuideMode from "./components/GuideMode.svelte";
+  import TourOverlay from "./components/TourOverlay.svelte";
   import { openFolderDialog, api } from "./lib/fileService";
   import { invoke } from "@tauri-apps/api/core";
   import { getLang, setLang, t, type Lang } from "./lib/i18n";
+  import type { Guide } from "./lib/guides";
   import { canUndo, canRedo, undo, redo, subscribe as subscribeHistory } from "./lib/history";
 
-  type View = "welcome" | "items" | "bosses" | "quests" | "npcs" | "localization" | "configs" | "patchnotes" | "achievements" | "shops" | "world-events" | "display" | "settings" | "chaos-arena" | "runes" | "seasonpass" | "modifiers" | "encounters" | "validate";
+  type View = "welcome" | "guide" | "items" | "bosses" | "quests" | "npcs" | "localization" | "patchnotes" | "achievements" | "shops" | "private-shops" | "reroll" | "promo" | "quiz" | "world-events" | "interface" | "names-icons" | "display" | "settings" | "chaos-arena" | "runes" | "seasonpass" | "modifiers" | "encounters" | "regions" | "progression" | "validate";
   let currentView = $state<View>("welcome");
   let questsRoot = $state<string>(localStorage.getItem("alegacy-quests-root") || "");
   let questPacks = $state<string[]>([]);
@@ -49,6 +51,21 @@
   let autoSaveEnabled = $state(localStorage.getItem("alegacy-autosave") === "true");
   let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
   let autoSaveStatus = $state("");
+
+  // ── Interactive tour state ──
+  let tourSteps = $state<import("./lib/guides").GuideStep[] | null>(null);
+  let tourIndex = $state(0);
+
+  function startTour(guide: Guide, step = 0) {
+    tourSteps = guide.steps;
+    setTourStep(step);
+  }
+  function setTourStep(i: number) {
+    tourIndex = i;
+    const st = tourSteps?.[i];
+    if (st?.view && st.view !== currentView) onNavigate(st.view as View);
+  }
+  function endTour() { tourSteps = null; }
 
   // Track unsaved changes from editors
   export function setUnsaved(dirty: boolean) {
@@ -294,9 +311,11 @@
     <div class="px-6 py-2 bg-red-500/10 border-b border-red-500/30 text-red-400 text-sm">{folderError}</div>
   {/if}
 
-  <div class="flex-1 overflow-hidden" style="background: var(--bg-surface)">
+  <div data-tour="main-content" class="flex-1 overflow-hidden" style="background: var(--bg-surface)">
     {#if currentView === "welcome"}
       <Welcome modPath={activeModPath} {lang} onSelectFolder={selectFolder} />
+    {:else if currentView === "guide"}
+      <GuideMode {lang} onNavigate={(v) => onNavigate(v as View)} onStartTour={startTour} />
     {:else if currentView === "items"}
       <ItemEditor {modPath} {lang} initialFilter={searchFilter} />
     {:else if currentView === "bosses"}
@@ -310,9 +329,11 @@
     {:else if currentView === "npcs"}
       <NpcEditor {modPath} {lang} initialFilter={searchFilter} />
     {:else if currentView === "localization"}
-      <LocalizationEditor modPath={activeModPath} {lang} />
-    {:else if currentView === "configs"}
-      <MiscConfigsEditor {modPath} {lang} />
+      <LocalizationEditor modPath={activeModPath} {lang} onNavigate={navigateFromSearch} />
+    {:else if currentView === "regions"}
+      <MiscConfigsEditor {modPath} {lang} forceTab="questland" />
+    {:else if currentView === "progression"}
+      <MiscConfigsEditor {modPath} {lang} forceTab="progression" />
     {:else if currentView === "settings"}
       <SettingsEditor {lang} onSelectFolder={selectFolder} />
     {:else if currentView === "chaos-arena"}
@@ -322,9 +343,21 @@
     {:else if currentView === "achievements"}
       <AchievementsEditor modPath={activeModPath} {lang} />
     {:else if currentView === "shops"}
-      <ShopsEditor modPath={activeModPath} {lang} />
+      <ShopsEditor modPath={activeModPath} {lang} forceTab="shops" />
+    {:else if currentView === "private-shops"}
+      <ShopsEditor modPath={activeModPath} {lang} forceTab="private" />
+    {:else if currentView === "reroll"}
+      <ShopsEditor modPath={activeModPath} {lang} forceTab="reroll" />
+    {:else if currentView === "promo"}
+      <ShopsEditor modPath={activeModPath} {lang} forceTab="promo" />
+    {:else if currentView === "quiz"}
+      <ShopsEditor modPath={activeModPath} {lang} forceTab="quiz" />
     {:else if currentView === "world-events"}
       <WorldEventsEditor modPath={activeModPath} {lang} />
+    {:else if currentView === "interface"}
+      <DisplayEditor modPath={activeModPath} {lang} tabsProp={["gui", "infogui"]} />
+    {:else if currentView === "names-icons"}
+      <DisplayEditor modPath={activeModPath} {lang} tabsProp={["mobnames", "icons"]} />
     {:else if currentView === "display"}
       <DisplayEditor modPath={activeModPath} {lang} />
     {:else if currentView === "modifiers"}
@@ -332,10 +365,14 @@
     {:else if currentView === "encounters"}
       <EncounterEditor modPath={activeModPath} {lang} initialFilter={searchFilter} />
     {:else if currentView === "validate"}
-      <ValidationPanel modPath={activeModPath} {lang} onNavigate={navigateFromSearch} />
+      <LocalizationEditor modPath={activeModPath} {lang} onNavigate={navigateFromSearch} initialTab="validate" />
     {/if}
   </div>
 </main>
+
+{#if tourSteps}
+  <TourOverlay steps={tourSteps} index={tourIndex} {lang} onStep={setTourStep} onEnd={endTour} />
+{/if}
 
 <ConfirmDialog
   open={showUnsavedDialog}

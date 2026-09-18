@@ -1,12 +1,13 @@
 <script lang="ts">
-  import { RefreshCw, Save, Plus, Search, X, AlertCircle, Languages, FileText, Trash2, FolderTree, FilePlus, BookOpen } from "@lucide/svelte";
+  import { RefreshCw, Save, Plus, Search, X, AlertCircle, Languages, FileText, Trash2, FolderTree, FilePlus, BookOpen, ShieldCheck } from "@lucide/svelte";
   import { saveJsonFile, api } from "../lib/fileService";
   import { t, type Lang } from "../lib/i18n";
   import { onEditorSave } from "../lib/useSaveShortcut";
+  import ValidationPanel from "./ValidationPanel.svelte";
   import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
 
-  interface Props { modPath: string; lang: Lang; }
-  let { modPath, lang }: Props = $props();
+  interface Props { modPath: string; lang: Lang; onNavigate?: (view: string, filter?: string) => void; initialTab?: "keys" | "journal" | "validate"; }
+  let { modPath, lang, onNavigate, initialTab }: Props = $props();
 
   interface LangFile { path: string; relativePath: string; locale: string; data: Record<string, string>; }
 
@@ -27,7 +28,7 @@
   let creating = $state(false);
 
   // ─── Journal sub-tab ──────────────────────────────────────────────────────
-  let tab = $state<"keys" | "journal">("keys");
+  let tab = $state<"keys" | "journal" | "validate">(initialTab ?? "keys");
   interface JournalEntry { key: string; text: Record<string, string>; source: string; trigger: string; }
   let journalEntries = $state<JournalEntry[]>([]);
   let journalFilter = $state("");
@@ -255,7 +256,7 @@
       <button onclick={() => { showCreateDialog = true; createError = ""; }} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><FilePlus size={13} />{t("localization.createFile", lang)}</button>
       <button onclick={load} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
       {#if unsavedChanges.size > 0}
-        <button onclick={save} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("quests.save", lang)} ({unsavedChanges.size})</button>
+        <button data-tour="loc-save" onclick={save} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("quests.save", lang)} ({unsavedChanges.size})</button>
       {/if}
     </div>
   </div>
@@ -264,12 +265,17 @@
 
   <!-- Sub-tab toggle -->
   <div class="flex items-center gap-0.5 bg-zinc-900 border-b border-zinc-800 px-6 py-1">
-    <button onclick={() => tab = "keys"} class="px-3 py-1 rounded text-xs font-medium transition-colors {tab === 'keys' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Languages size={11} class="inline mr-1" />{t("localization.keys", lang)}</button>
+    <button data-tour="loc-tab-keys" onclick={() => tab = "keys"} class="px-3 py-1 rounded text-xs font-medium transition-colors {tab === 'keys' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Languages size={11} class="inline mr-1" />{t("localization.keys", lang)}</button>
     <button onclick={() => tab = "journal"} class="px-3 py-1 rounded text-xs font-medium transition-colors {tab === 'journal' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><BookOpen size={11} class="inline mr-1" />{t("journal.journal", lang)} ({journalEntries.length})</button>
+    <button data-tour="loc-tab-validate" onclick={() => tab = "validate"} class="px-3 py-1 rounded text-xs font-medium transition-colors {tab === 'validate' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><ShieldCheck size={11} class="inline mr-1" />{t("common.validate", lang)}</button>
   </div>
 
   {#if loading}
     <div class="flex-1 flex items-center justify-center text-zinc-500 text-sm"><RefreshCw size={16} class="animate-spin mr-2" /></div>
+  {:else if tab === "validate"}
+    <div class="flex-1 overflow-hidden">
+      <ValidationPanel {modPath} {lang} {onNavigate} />
+    </div>
   {:else if tab === "journal"}
     <!-- Journal tab -->
     {#if journalEntries.length > 0}

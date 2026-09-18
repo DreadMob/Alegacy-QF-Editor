@@ -653,7 +653,7 @@
     </div>
 
     <div class="ml-auto flex items-center gap-2">
-      <button onclick={() => (showCreateItem = !showCreateItem)} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
+      <button data-tour="item-create" onclick={() => (showCreateItem = !showCreateItem)} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
         <Plus size={13} />
         {t("items.newItem", lang)}
       </button>
@@ -662,7 +662,7 @@
         {t("items.refresh", lang)}
       </button>
       {#if unsavedChanges.size > 0}
-        <button onclick={saveAll} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
+        <button data-tour="item-save" onclick={saveAll} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
           <Save size={13} />
           {t("items.save", lang)} ({unsavedChanges.size})
         </button>
@@ -675,17 +675,17 @@
       <div class="flex items-end gap-3 flex-wrap">
         <div class="flex flex-col gap-1">
           <span class="text-xs text-zinc-500">{t("form.itemId", lang)} *</span>
-          <input type="text" bind:value={newItemId} placeholder="unique-item-id" maxlength={64} class="px-2.5 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded-md text-zinc-200 w-48 focus:border-violet-500 focus:outline-none" />
+          <input data-tour="item-id-input" type="text" bind:value={newItemId} placeholder="unique-item-id" maxlength={64} class="px-2.5 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded-md text-zinc-200 w-48 focus:border-violet-500 focus:outline-none" />
         </div>
         <div class="flex flex-col gap-1">
           <span class="text-xs text-zinc-500">{t("form.itemCode", lang)} *</span>
-          <input type="text" bind:value={newItemCode} placeholder="game:itemcode" maxlength={64} class="px-2.5 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded-md text-zinc-200 w-48 focus:border-violet-500 focus:outline-none" />
+          <input data-tour="item-code-input" type="text" bind:value={newItemCode} placeholder="game:itemcode" maxlength={64} class="px-2.5 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded-md text-zinc-200 w-48 focus:border-violet-500 focus:outline-none" />
         </div>
         <div class="flex flex-col gap-1">
           <span class="text-xs text-zinc-500">{t("form.itemName", lang)}</span>
           <input type="text" bind:value={newItemName} placeholder="Display Name" class="px-2.5 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded-md text-zinc-200 w-48 focus:border-violet-500 focus:outline-none" />
         </div>
-        <button onclick={createItem} class="flex items-center gap-1.5 bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/30 text-violet-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
+        <button data-tour="item-create-confirm" onclick={createItem} class="flex items-center gap-1.5 bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/30 text-violet-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
           <Plus size={13} />
           {t("common.create", lang)}
         </button>

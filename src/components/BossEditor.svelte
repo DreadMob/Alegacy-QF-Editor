@@ -549,6 +549,7 @@
 
     <div class="ml-auto flex items-center gap-2">
       <button
+        data-tour="boss-create"
         onclick={() => (showCreateBoss = !showCreateBoss)}
         class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
       >
@@ -582,6 +583,7 @@
       {/if}
       {#if unsavedChanges.size > 0}
         <button
+          data-tour="boss-save"
           onclick={saveCurrentBoss}
           class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
         >
@@ -598,6 +600,7 @@
         <div class="flex flex-col gap-1">
           <span class="text-[10px] text-zinc-500 uppercase tracking-wider">{t("form.bossCode", lang)}</span>
           <input
+            data-tour="boss-code-input"
             type="text"
             bind:value={newBossCode}
             placeholder="my-boss"
@@ -643,7 +646,7 @@
         </div>
         <div class="flex items-end gap-2 mt-auto">
           <button
-            onclick={createBoss}
+            data-tour="boss-create-confirm" onclick={createBoss}
             class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
           >
             <Plus size={13} />
