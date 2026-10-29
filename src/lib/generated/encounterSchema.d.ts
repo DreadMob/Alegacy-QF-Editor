@@ -128,7 +128,6 @@ rotationDays?: number
 rerollOnRotation?: boolean
 modifierIntervalDays?: number
 activationRange?: number
-summonActivationRange?: number
 anchorCooldownDays?: number
 anchorCooldownDaysPerTier?: {
 [k: string]: number
@@ -148,33 +147,18 @@ watchedAttributePrefix?: string
 soloViolationLangKey?: string
 legacyReputationKey?: string
 soloDamageSharePercent?: number
-soloIgnoreNonPlayerDamage?: boolean
-disconnectedPlayerDamageTimeoutMinutes?: number
-armorScanIntervalMs?: number
 showFailureReasons?: boolean
 rolledChallengeCount?: number
 rolledChallengeCountPerTier?: {
 [k: string]: unknown
 }
-rotationNotificationId?: string
 ranks?: unknown[]
-tierSet?: {
-[k: string]: unknown
-}
-tierSetAsset?: string
 challengeSet?: {
 [k: string]: unknown
 }
-challengeSetAsset?: string
-rewardTable?: {
-[k: string]: unknown
-}
-rewardTableAsset?: string
 progression?: {
 [k: string]: unknown
 }
-progressionAsset?: string
-triggerActions?: unknown[]
 baseRewards?: {
 [k: string]: unknown
 }
