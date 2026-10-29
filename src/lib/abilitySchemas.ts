@@ -1,6 +1,8 @@
 // Typed schema for boss ability stage/flat properties.
 // Derived from C# BossAbilityStage subclasses in the alegacy quest framework.
 
+import { GENERATED_BOSS_ABILITIES } from "./generated/bossAbilityFields";
+
 export type FieldType = "number" | "text" | "boolean" | "select" | "color";
 
 export interface AbilityFieldDef {
@@ -325,7 +327,6 @@ export const NON_STAGED_ABILITIES = new Set([
   "bossmovementstyle",
   "bossshieldphase",
   "bossdespair",
-  "bosshuntcombatmarker",
   "bosshealthbaroverride",
   "boss",
   "bossmusic",
@@ -940,9 +941,6 @@ export const ABILITY_FLAT_FIELDS: Record<string, AbilityFieldDef[]> = {
     { key: "musicKey", type: "text", label: { ru: "Ключ музыки", en: "Music Key" } },
     { key: "range", type: "number", label: { ru: "Радиус", en: "Range" }, default: 60 },
   ],
-  bosshuntcombatmarker: [
-    { key: "trackCombatTime", type: "boolean", label: { ru: "Отслеживать бой", en: "Track Combat" }, default: true },
-  ],
   bosshealthbaroverride: [
     { key: "overrideRange", type: "number", label: { ru: "Радиус полосы HP", en: "HP Bar Range" }, default: 60 },
   ],
@@ -971,20 +969,35 @@ export const ABILITY_FLAT_FIELDS: Record<string, AbilityFieldDef[]> = {
   ],
 };
 
+// Fields read from the framework sources (npm run sync-abilities) that have no hand-written entry yet:
+// they show up with the raw key as label, so new abilities are editable without touching this file.
+function generatedFields(code: string, known: AbilityFieldDef[]): AbilityFieldDef[] {
+  const gen = GENERATED_BOSS_ABILITIES[code];
+  if (!gen) return [];
+  const have = new Set(known.map((f) => f.key));
+  return gen.fields
+    .filter((f) => !have.has(f.key))
+    .map((f) => ({ key: f.key, type: f.type, label: { ru: f.key, en: f.key }, default: f.default, group: "generated" }));
+}
+
 // Helper: get all stage fields (common + specific) for an ability code
 export function getStageFields(code: string): AbilityFieldDef[] {
   const specific = ABILITY_STAGE_FIELDS[code] || [];
-  return [...COMMON_STAGE_FIELDS, ...specific];
+  const known = [...COMMON_STAGE_FIELDS, ...specific];
+  return [...known, ...generatedFields(code, known)];
 }
 
 // Helper: get flat fields for a non-staged ability
 export function getFlatFields(code: string): AbilityFieldDef[] {
-  return ABILITY_FLAT_FIELDS[code] || [];
+  const known = ABILITY_FLAT_FIELDS[code] || [];
+  return [...known, ...generatedFields(code, known)];
 }
 
-// Helper: check if an ability uses stages
+// Helper: check if an ability uses stages (hand-written lists win; otherwise what the C# class does)
 export function isStagedAbility(code: string): boolean {
-  return !NON_STAGED_ABILITIES.has(code);
+  if (NON_STAGED_ABILITIES.has(code)) return false;
+  if (ABILITY_STAGE_FIELDS[code] || ABILITY_FLAT_FIELDS[code]) return true;
+  return GENERATED_BOSS_ABILITIES[code]?.staged ?? true;
 }
 
 // Helper: get field def by key from a list

@@ -32,6 +32,8 @@ export const FRAMEWORK_ACTION_IDS = [
   /** src/Quests/Actions/Core/QuestActionRegistry.cs */
   "checkobjective",
   /** src/Quests/Actions/Core/QuestActionRegistry.cs */
+  "cleartransmog",
+  /** src/Quests/Actions/Core/QuestActionRegistry.cs */
   "closedialogue",
   /** src/Quests/Actions/Core/QuestActionRegistry.cs */
   "completequest",
@@ -59,6 +61,8 @@ export const FRAMEWORK_ACTION_IDS = [
   "givecontainer",
   /** src/Quests/Actions/Core/QuestActionRegistry.cs */
   "giveitem",
+  /** src/Quests/Actions/Core/QuestActionRegistry.cs */
+  "giveitemattr",
   /** src/Guide/GuideActionRegistrar.cs */
   "guidecheck",
   /** src/Guide/GuideActionRegistrar.cs */
@@ -124,8 +128,6 @@ export const FRAMEWORK_ACTION_IDS = [
   /** src/Quests/Actions/Core/QuestActionRegistry.cs */
   "resettimer",
   /** src/Quests/Actions/Core/QuestActionRegistry.cs */
-  "resettrialtrackergeneric",
-  /** src/Quests/Actions/Core/QuestActionRegistry.cs */
   "resetwalkdistance",
   /** src/Quests/Actions/Core/QuestActionRegistry.cs */
   "revealname",
@@ -164,10 +166,6 @@ export const FRAMEWORK_ACTION_IDS = [
   /** src/Quests/Actions/Core/QuestActionRegistry.cs */
   "trackencounter",
   /** src/Quests/Actions/Core/QuestActionRegistry.cs */
-  "tracktrialbossgeneric",
-  /** src/Quests/Actions/Core/QuestActionRegistry.cs */
-  "trialchallengebonusesgeneric",
-  /** src/Quests/Actions/Core/QuestActionRegistry.cs */
   "unlockachievement",
   /** src/Quests/Actions/Core/QuestActionRegistry.cs */
   "unlockaspect",
@@ -201,9 +199,7 @@ export const FRAMEWORK_OBJECTIVE_IDS = [
   /** src/Quests/Registry/QuestObjectiveRegistry.cs */
   "killactiontarget",
   /** src/Quests/Registry/QuestObjectiveRegistry.cs */
-  "killactivetrial",
-  /** src/Quests/Registry/QuestObjectiveRegistry.cs */
-  "killactivetrialgeneric",
+  "killactiveencounter",
   /** src/Quests/Registry/QuestObjectiveRegistry.cs */
   "killnear",
   /** src/Quests/Registry/QuestObjectiveRegistry.cs */
@@ -248,3 +244,154 @@ export const FRAMEWORK_TRACKER_TYPES = [
   /** src/Quests/Objectives/ObjectiveTrackerRegistry.cs */
   "survive",
 ] as const;
+
+/** Named args per action objective (src/Quests/Core/ActionObjectiveArgs.cs): name? optional, name=x default, name~ droppable, ...name rest. */
+export const ACTION_OBJECTIVE_SIGNATURES: Record<string, string[]> = {
+  "plantflowers": [
+    "count"
+  ],
+  "hasattribute": [
+    "attribute",
+    "value"
+  ],
+  "interactat": [
+    "...pos"
+  ],
+  "interactcount": [
+    "...pos"
+  ],
+  "reachwaypoint": [
+    "pos",
+    "radius?"
+  ],
+  "hasitem": [
+    "item",
+    "count"
+  ],
+  "wearing": [
+    "item",
+    "slot?"
+  ],
+  "interactwithentity": [
+    "questId",
+    "target",
+    "count"
+  ],
+  "inland": [
+    "claim",
+    "mode?"
+  ],
+  "landgate": [
+    "claim",
+    "objective?",
+    "prefix?",
+    "hidePrefix?"
+  ],
+  "killnear": [
+    "questId",
+    "objectiveId",
+    "pos",
+    "radius",
+    "mob=",
+    "count"
+  ],
+  "killactiontarget": [
+    "questId",
+    "objectiveId",
+    "target",
+    "count"
+  ],
+  "killactiveencounter": [
+    "tier",
+    "questId",
+    "objectiveId",
+    "count"
+  ],
+  "sequence": [
+    "questId",
+    "sequenceId",
+    "...steps"
+  ],
+  "temporalstorm": [
+    "questId",
+    "objectiveId",
+    "count"
+  ],
+  "checkvariable": [
+    "variable",
+    "op",
+    "value",
+    "actions?"
+  ],
+  "randomkill": [
+    "questId"
+  ],
+  "walkdistance": [
+    "questId",
+    "slot~",
+    "meters"
+  ],
+  "timeofday": [
+    "mode=day",
+    "objective?"
+  ],
+  "killwithweapon": [
+    "questId",
+    "objectiveId",
+    "target",
+    "count"
+  ],
+  "harvestcrop": [
+    "questId",
+    "objectiveId",
+    "crop",
+    "count"
+  ],
+  "mineblock": [
+    "questId",
+    "objectiveId",
+    "block",
+    "count"
+  ],
+  "placeblock": [
+    "questId",
+    "objectiveId",
+    "block",
+    "count"
+  ],
+  "fishcatch": [
+    "questId",
+    "objectiveId",
+    "item",
+    "count"
+  ],
+  "craftitem": [
+    "questId",
+    "objectiveId",
+    "item",
+    "count"
+  ],
+  "smeltitem": [
+    "questId",
+    "objectiveId",
+    "item",
+    "count"
+  ],
+  "timer": [
+    "questId",
+    "objectiveId",
+    "seconds"
+  ],
+  "defendpoint": [
+    "questId",
+    "objectiveId",
+    "count"
+  ],
+  "timedkill": [
+    "questId",
+    "objectiveId",
+    "entity",
+    "count",
+    "seconds"
+  ]
+};

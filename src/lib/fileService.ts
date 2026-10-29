@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { createNpcTemplate, createDialogueTemplate, createQuestTemplate } from "./templates";
+import { normalizeQuest } from "./questNormalize";
 
 // ─── Thin wrapper over Rust backend ─────────────────────────────────────────
 // All business logic lives in Rust. Frontend only calls invoke().
@@ -22,8 +23,10 @@ export const api = {
   loadBosses: (modPath: string) =>
     invoke<{ path: string; folder: string; data: any }[]>("load_bosses", { modPath }),
 
+  /** Quests come back in the long form (action strings / named args expanded, see questNormalize). */
   loadQuests: (modPath: string) =>
-    invoke<{ path: string; category: string; data: any }[]>("load_quests", { modPath }),
+    invoke<{ path: string; category: string; data: any }[]>("load_quests", { modPath })
+      .then((list) => list.map((q) => ({ ...q, data: normalizeQuest(q.data) }))),
 
   loadNpcs: (modPath: string) =>
     invoke<{ path: string; code: string; quest_giver: any | null; data: any }[]>("load_npcs", { modPath }),
@@ -79,6 +82,9 @@ export const api = {
 
   loadSeasonPass: (modPath: string) =>
     invoke<{ path: string; data: any }[]>("load_seasonpass", { modPath }),
+
+  loadAltars: (modPath: string) =>
+    invoke<{ blocks: { path: string; data: any }[]; books: { path: string; data: any }[] }>("load_altars", { modPath }),
 
   loadEncounters: (modPath: string) =>
     invoke<{ path: string; data: any }[]>("load_encounters", { modPath }),

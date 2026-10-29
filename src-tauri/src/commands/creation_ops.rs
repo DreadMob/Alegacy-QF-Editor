@@ -211,8 +211,6 @@ pub fn import_json_into_mod(mod_path: String, source_file_path: String) -> Resul
         } else {
             asset.join("entities").join("npc")
         }
-    } else if data.get("bossKey").is_some() && data.get("questId").is_some() {
-        asset.join("config").join("bosshunt")
     } else {
         asset
     };

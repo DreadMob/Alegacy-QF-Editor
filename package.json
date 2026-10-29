@@ -10,6 +10,7 @@
     "tauri": "tauri",
     "sync-framework": "node tools/gen-framework-catalog.mjs",
     "sync-schemas": "node tools/gen-schema-types.mjs",
+    "sync-abilities": "node tools/gen-boss-abilities.mjs",
     "lint:i18n": "node tools/check-i18n.mjs"
   },
   "dependencies": {

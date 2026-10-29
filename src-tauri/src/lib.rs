@@ -41,6 +41,7 @@ pub fn run() {
             load_runes,
             load_seasonpass,
             load_encounters,
+            load_altars,
             // Analytics
             load_analytics,
             // File operations

@@ -5,7 +5,10 @@
  * Quest definition for Alegacy Quest Framework. Place under assets/<domain>/config/quests/ (one object or an array per file). See docs/questpack-guide.md.
  */
 export type AlegacyQuest = ((Quest | Quest[]) & ((Quest | Quest[]) | ((Quest | Quest[]) & unknown[])))
-export type ActionList = Action[]
+/**
+ * Actions as objects, or as an action string "id arg 'arg with spaces'; id2 ..." (whole list or single entries). $quest = this quest's id.
+ */
+export type ActionList = (string | (Action | string)[])
 export type CustomObjective = (Objective & {
 /**
  * Tracker type registered via ObjectiveTrackerRegistry (mod-defined).
@@ -171,7 +174,7 @@ export interface ActionObjective {
 /**
  * Action-objective id (killactiontarget, interactwithentity, timer, sequence, ...) — NOT an action id.
  */
-id: ("plantflowers" | "hasattribute" | "interactat" | "interactcount" | "reachwaypoint" | "hasitem" | "wearing" | "interactwithentity" | "inland" | "landgate" | "killnear" | "killactiontarget" | "killactivetrial" | "killactivetrialgeneric" | "sequence" | "temporalstorm" | "checkvariable" | "randomkill" | "walkdistance" | "timeofday" | "killwithweapon" | "harvestcrop" | "mineblock" | "placeblock" | "fishcatch" | "timer" | "craftitem" | "smeltitem" | "escort" | "defendpoint" | "timedkill")
+id: ("plantflowers" | "hasattribute" | "interactat" | "interactcount" | "reachwaypoint" | "hasitem" | "wearing" | "interactwithentity" | "inland" | "landgate" | "killnear" | "killactiontarget" | "killactiveencounter" | "sequence" | "temporalstorm" | "checkvariable" | "randomkill" | "walkdistance" | "timeofday" | "killwithweapon" | "harvestcrop" | "mineblock" | "placeblock" | "fishcatch" | "timer" | "craftitem" | "smeltitem" | "escort" | "defendpoint" | "timedkill")
 /**
  * Free-form key some objectives use (e.g. killactiontarget boss key).
  */
@@ -180,7 +183,12 @@ objectiveId?: string
  * Action string fired when this objective completes.
  */
 onCompleteActions?: string
-args?: string[]
+/**
+ * Positional array, or named object ({"target": "a:king", "count": 3}); questId/objectiveId may be omitted. Names: docs/questpack-guide.md.
+ */
+args?: (string[] | {
+[k: string]: unknown
+})
 [k: string]: unknown
 }
 export interface ItemReward {

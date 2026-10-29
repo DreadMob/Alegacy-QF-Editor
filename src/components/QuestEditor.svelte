@@ -11,6 +11,8 @@
   import ItemPicker from "./ItemPicker.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import QuestGraph from "./QuestGraph.svelte";
+  import QuestList from "./QuestList.svelte";
+  import QuestMetaFields from "./QuestMetaFields.svelte";
 
   interface Props { modPath: string; lang: Lang; initialFilter?: string; }
   let { modPath, lang, initialFilter = "" }: Props = $props();
@@ -681,42 +683,7 @@
   {:else if quests.length > 0}
     <div class="flex-1 flex overflow-hidden">
       <!-- Quest list -->
-      <div class="w-64 border-r border-zinc-800 bg-zinc-950 flex flex-col">
-        <div class="p-3 border-b border-zinc-800"><div class="relative"><Search size={13} class="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500" /><input type="text" placeholder={t("common.filter", lang)} bind:value={filter} class="pl-8 pr-3 py-1.5 w-full text-xs" /></div></div>
-        <div class="flex-1 overflow-y-auto p-2">
-          {#each categories as cat}
-            <div class="mb-3">
-              <div class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider px-2 mb-1">{cat}</div>
-              {#each filteredQuests.filter(q => q.category === cat) as quest}
-                {@const idx = quests.indexOf(quest)}
-                <button onclick={() => { selectedQuest = idx; selectedStage = 0; }} class="w-full text-left px-3 py-1.5 rounded text-[11px] transition-colors {selectedQuest === idx ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'} {unsavedChanges.has(quest.path) ? '!border-emerald-500/40' : ''}">
-                  {#if quest.data.stages?.length && getQuestTitle(quest.data.id)}
-                    <div class="flex items-center gap-1.5">
-                      <Layers size={10} class="text-purple-400 shrink-0" />
-                      <div class="flex-1 min-w-0">
-                        <div class="truncate text-zinc-200">{getQuestTitle(quest.data.id)}</div>
-                        <div class="truncate font-mono text-[9px] text-zinc-600">{quest.data.id.split(":").pop()}</div>
-                      </div>
-                    </div>
-                  {:else if getQuestTitle(quest.data.id)}
-                    <div class="flex items-center gap-1.5">
-                      <div class="flex-1 min-w-0">
-                        <div class="truncate text-zinc-200">{getQuestTitle(quest.data.id)}</div>
-                        <div class="truncate font-mono text-[9px] text-zinc-600">{quest.data.id.split(":").pop()}</div>
-                      </div>
-                    </div>
-                  {:else}
-                    <div class="flex items-center gap-1.5">
-                      {#if quest.data.stages?.length}<Layers size={10} class="text-purple-400 shrink-0" />{/if}
-                      <span class="truncate font-mono">{quest.data.id.split(":").pop()}</span>
-                    </div>
-                  {/if}
-                </button>
-              {/each}
-            </div>
-          {/each}
-        </div>
-      </div>
+      <QuestList {quests} {filteredQuests} {categories} {selectedQuest} {unsavedChanges} bind:filter {lang} {getQuestTitle} onSelect={(idx) => { selectedQuest = idx; selectedStage = 0; }} />
 
       <!-- Quest details -->
       <div class="flex-1 overflow-y-auto p-6">
@@ -740,65 +707,7 @@
               </div>
             {/if}
 
-            <!-- Meta -->
-            <div class="grid grid-cols-4 gap-3">
-              <div><span class="text-[10px] text-zinc-500 uppercase">Cooldown</span><input type="number" value={currentQuest.data.cooldown ?? -1} onchange={(e) => updateMeta("cooldown", (e.target as HTMLInputElement).value)} class="w-full text-xs mt-0.5" /></div>
-              <div><span class="text-[10px] text-zinc-500 uppercase">Max Charges</span><input type="number" min="1" value={currentQuest.data.maxCharges ?? 1} onchange={(e) => updateMeta("maxCharges", (e.target as HTMLInputElement).value)} class="w-full text-xs mt-0.5" /></div>
-              <div><span class="text-[10px] text-zinc-500 uppercase">Charge Cooldown</span><input type="number" value={currentQuest.data.chargeCooldown ?? 0} onchange={(e) => updateMeta("chargeCooldown", (e.target as HTMLInputElement).value)} class="w-full text-xs mt-0.5" /></div>
-              <div><span class="text-[10px] text-zinc-500 uppercase">Per Player</span><select value={currentQuest.data.perPlayer ? "true" : "false"} onchange={(e) => updateMeta("perPlayer", (e.target as HTMLSelectElement).value)} class="w-full text-xs mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
-              <div><span class="text-[10px] text-zinc-500 uppercase">Predecessor</span>
-                <AutocompleteInput
-                  value={currentQuest.data.predecessor || ""}
-                  suggestions={allQuestIds}
-                  placeholder="none"
-                  className="w-full text-xs mt-0.5 font-mono"
-                  onchange={(v) => updateMeta("predecessor", v)}
-                />
-              </div>
-              <div><span class="text-[10px] text-zinc-500 uppercase">Predecessors</span>
-                <AutocompleteInput
-                  value={(currentQuest.data.predecessors ?? []).join(", ")}
-                  suggestions={allQuestIds}
-                  placeholder="quest-a, quest-b"
-                  className="w-full text-xs mt-0.5 font-mono"
-                  onchange={(v) => updateMeta("predecessors", v)}
-                />
-              </div>
-              <div><span class="text-[10px] text-zinc-500 uppercase">Notify On Complete</span>
-                <select value={currentQuest.data.notifyOnComplete === undefined ? "" : String(currentQuest.data.notifyOnComplete)} onchange={(e) => updateMeta("notifyOnComplete", (e.target as HTMLSelectElement).value)} class="w-full text-xs mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300">
-                  <option value="">default</option><option value="true">true</option><option value="false">false</option>
-                </select>
-              </div>
-              <div><span class="text-[10px] text-zinc-500 uppercase">Ambient Active Boss</span>
-                <AutocompleteInput value={currentQuest.data.ambientActiveBoss ?? ""} suggestions={entityCodes} placeholder="bossKey (gate by rotation)" className="w-full text-xs mt-0.5 font-mono" onchange={(v) => updateMeta("ambientActiveBoss", v)} />
-              </div>
-              <div class="flex items-end">
-                {#if !hasStages}<button onclick={convertToStaged} class="w-full flex items-center justify-center gap-1.5 bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-purple-400 px-2 py-1.5 rounded text-xs transition-colors"><Layers size={12} />{t("quest.stages", lang)}</button>{/if}
-              </div>
-            </div>
-
-            <!-- Localization & sounds -->
-            <div class="grid grid-cols-4 gap-3">
-              <div><span class="text-[10px] text-zinc-500 uppercase">Description Lang Key</span>
-                <LangKeyInput
-                  value={currentQuest.data.descriptionLangKey ?? ""}
-                  {lang}
-                  {localizationData}
-                  placeholder="questId-desc (default)"
-                  onchange={(v) => updateMeta("descriptionLangKey", v)}
-                  oncreatekey={handleCreateLangKey}
-                />
-              </div>
-              <div><span class="text-[10px] text-zinc-500 uppercase">Kill Obj. Complete Sound</span>
-                <input type="text" value={currentQuest.data.killObjectiveCompleteSound ?? ""} placeholder="sounds/..." onchange={(e) => updateMeta("killObjectiveCompleteSound", (e.target as HTMLInputElement).value)} class="w-full text-xs mt-0.5 font-mono" />
-              </div>
-              <div><span class="text-[10px] text-zinc-500 uppercase">Sound Pitch</span>
-                <input type="number" step="0.05" value={currentQuest.data.killObjectiveCompleteSoundPitch ?? ""} placeholder="1.0" onchange={(e) => updateMeta("killObjectiveCompleteSoundPitch", (e.target as HTMLInputElement).value)} class="w-full text-xs mt-0.5" />
-              </div>
-              <div><span class="text-[10px] text-zinc-500 uppercase">Sound Volume</span>
-                <input type="number" step="0.05" value={currentQuest.data.killObjectiveCompleteSoundVolume ?? ""} placeholder="1.0" onchange={(e) => updateMeta("killObjectiveCompleteSoundVolume", (e.target as HTMLInputElement).value)} class="w-full text-xs mt-0.5" />
-              </div>
-            </div>
+            <QuestMetaFields quest={currentQuest.data} {hasStages} {allQuestIds} {entityCodes} {localizationData} {lang} onUpdate={updateMeta} onConvertToStaged={convertToStaged} onCreateLangKey={handleCreateLangKey} />
 
             {#if hasStages}
               <!-- STAGED QUEST -->

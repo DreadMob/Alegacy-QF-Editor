@@ -26,6 +26,11 @@ const targets = [
   { file: "achievements.schema.json", out: "achievementsSchema.d.ts" },
   { file: "entity.schema.json", out: "entitySchema.d.ts" },
   { file: "shopconfig.schema.json", out: "shopconfigSchema.d.ts" },
+  { file: "runesconfig.schema.json", out: "runesconfigSchema.d.ts" },
+  { file: "worldevents.schema.json", out: "worldeventsSchema.d.ts" },
+  { file: "chaosarena.schema.json", out: "chaosarenaSchema.d.ts" },
+  { file: "modifiers.schema.json", out: "modifiersSchema.d.ts" },
+  { file: "privateshop.schema.json", out: "privateshopSchema.d.ts" },
 ];
 
 for (const { file, out } of targets) {

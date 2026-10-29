@@ -5,7 +5,7 @@ export type GuideTargetView =
   | "configs" | "patchnotes" | "achievements" | "shops" | "world-events"
   | "display" | "settings" | "chaos-arena" | "runes" | "seasonpass"
   | "modifiers" | "encounters" | "validate"
-  | "private-shops" | "reroll" | "promo" | "quiz" | "regions" | "progression";
+  | "private-shops" | "reroll" | "promo" | "quiz" | "regions" | "progression" | "names-icons" | "interface" | "altars" | "runes-config";
 
 export interface GuideStep {
   title: Record<Lang, string>;
@@ -334,8 +334,8 @@ export const GUIDES: Guide[] = [
       {
         title: { ru: "Новый босс", en: "New boss" },
         body: {
-          ru: "Форма: код, HP, хитбокс, шаблон (basic/phased/summoner/tank/fast/bosshunt).",
-          en: "The form: code, HP, hitbox, template (basic/phased/summoner/tank/fast/bosshunt)."
+          ru: "Форма: код, HP, хитбокс, шаблон (basic/phased/summoner/tank/fast).",
+          en: "The form: code, HP, hitbox, template (basic/phased/summoner/tank/fast)."
         },
         selector: '[data-tour="boss-create"]',
         task: { ru: "Нажми «+ Создать босса»", en: "Click «+ Create boss»" },

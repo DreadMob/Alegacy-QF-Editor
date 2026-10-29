@@ -390,13 +390,16 @@ export const BOSS_ABILITIES: Record<string, Record<string, string>> = {
   bossmusic: { ru: "Музыка босса", en: "Boss music" },
   bossmusicurl: { ru: "URL музыка босса", en: "Boss music URL" },
   bossnametag: { ru: "Имя босса (надпись)", en: "Boss name tag" },
-  bosshuntcombatmarker: { ru: "Маркер боя охоты на босса", en: "Boss hunt combat marker" },
   bossdespair: { ru: "Отчаяние (аура)", en: "Despair (aura)" },
   bossniletorrent: { ru: "Нильский поток (волна + лужа)", en: "Nile Torrent (wave + puddle)" },
   bossandstormveil: { ru: "Песчаная завеса (аура + уязвимость)", en: "Sandstorm Veil (aura + vulnerability)" },
   explodeondeath: { ru: "Взрыв при смерти", en: "Explode on death" },
 };
 
+// Hand-described abilities first, then every other boss behavior the framework registers (npm run sync-abilities).
+for (const code of Object.keys(GENERATED_BOSS_ABILITIES)) {
+  if (!BOSS_ABILITIES[code]) BOSS_ABILITIES[code] = { ru: code, en: code };
+}
 export const BOSS_ABILITY_CODES = Object.keys(BOSS_ABILITIES);
 
 
@@ -429,8 +432,7 @@ export const QUEST_OBJECTIVES: Record<string, { ru: string; en: string }> = {
   craftitem: { ru: "Скрафтить предметы", en: "Craft items" },
   smeltitem: { ru: "Выплавить предметы", en: "Smelt items" },
   // Encounter / trial / bounty objectives
-  killactivetrial: { ru: "Убить босса активного триала", en: "Kill the active trial boss" },
-  killactivetrialgeneric: { ru: "Убить босса триала (универсальный)", en: "Kill trial boss (generic)" },
+  killactiveencounter: { ru: "Убить босса активного энкаунтера", en: "Kill the active encounter boss" },
   timedkill: { ru: "Убить цель за отведённое время", en: "Kill target within time limit" },
   defendpoint: { ru: "Защитить точку", en: "Defend point" },
   escort: { ru: "Сопроводить сущность", en: "Escort entity" },
@@ -443,6 +445,7 @@ export const QUEST_OBJECTIVES: Record<string, { ru: string; en: string }> = {
 // framework actually registers (generated/frameworkCatalog.ts). Ids without a
 // human label render as their raw id — they are still valid.
 import { FRAMEWORK_ACTION_IDS, FRAMEWORK_OBJECTIVE_IDS, FRAMEWORK_TRACKER_TYPES } from "./generated/frameworkCatalog";
+import { GENERATED_BOSS_ABILITIES } from "./generated/bossAbilityFields";
 
 export const QUEST_OBJECTIVE_CODES = [...new Set([...Object.keys(QUEST_OBJECTIVES), ...FRAMEWORK_OBJECTIVE_IDS])];
 
@@ -537,22 +540,18 @@ export const QUEST_ACTIONS: Record<string, { ru: string; en: string }> = {
   // Teleport / tracking
   teleportto: { ru: "Телепорт к точке", en: "Teleport to point" },
   trackencounter: { ru: "Трекер энкаунтера", en: "Track encounter" },
-  tracktrialbossgeneric: { ru: "Трекер босса триала", en: "Track trial boss" },
   resetbosstrackergeneric: { ru: "Сбросить трекер босса", en: "Reset boss tracker" },
-  resettrialtrackergeneric: { ru: "Сбросить трекер триала", en: "Reset trial tracker" },
   resetencountertracker: { ru: "Сбросить трекер энкаунтера", en: "Reset encounter tracker" },
   // Achievements / encounters
   fireachievementevent: { ru: "Событие достижения", en: "Fire achievement event" },
   unlockachievement: { ru: "Разблокировать достижение", en: "Unlock achievement" },
   encounterchallengebonuses: { ru: "Бонусы челленджей энкаунтера", en: "Encounter challenge bonuses" },
-  trialchallengebonusesgeneric: { ru: "Бонусы челленджей триала", en: "Trial challenge bonuses" },
   // Misc
   givecontainer: { ru: "Выдать контейнер", en: "Give container" },
   repairheldany: { ru: "Починить предмет в руке", en: "Repair held item" },
   markduelparticipation: { ru: "Отметить участие в дуэли", en: "Mark duel participation" },
   // Dual action/objective ids (registered as both)
-  killactivetrial: { ru: "Убить босса активного триала", en: "Kill the active trial boss" },
-  killactivetrialgeneric: { ru: "Убить босса триала (универсальный)", en: "Kill trial boss (generic)" },
+  killactiveencounter: { ru: "Убить босса активного энкаунтера", en: "Kill the active encounter boss" },
   timedkill: { ru: "Убить цель за отведённое время", en: "Kill target within time limit" },
   defendpoint: { ru: "Защитить точку", en: "Defend point" },
   escort: { ru: "Сопроводить сущность", en: "Escort entity" },
@@ -640,3 +639,12 @@ export const ENTITY_TEXTURES: Record<string, { ru: string; en: string }> = {
 };
 
 export const ENTITY_TEXTURE_CODES = Object.keys(ENTITY_TEXTURES);
+
+// ─── Config files with generated schema types (npm run sync-schemas) ───────
+// Editors for these files had no hand-written interfaces; these aliases give
+// them one name to import instead of `any`.
+export type { AlegacyRunesConfigModConfigAlegacyvsquestRunesConfigJson as RunesConfigFile } from "./generated/runesconfigSchema";
+export type { AlegacyWorldEventConfigWorldeventsJson as WorldEventDefinition } from "./generated/worldeventsSchema";
+export type { AlegacyChaosArenaConfigChaosarenaJson as ChaosArenaPackConfig } from "./generated/chaosarenaSchema";
+export type { AlegacyTemporaryModifiersConfigModifiersJson as ModifiersFile, ModifierDefinition } from "./generated/modifiersSchema";
+export type { AlegacyPrivateShopConfigPrivateshopJson as PrivateShopFile, PrivateShopItem } from "./generated/privateshopSchema";

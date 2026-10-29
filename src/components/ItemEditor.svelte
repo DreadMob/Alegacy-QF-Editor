@@ -10,6 +10,8 @@
   import LangKeySelect from "./LangKeySelect.svelte";
   import BoolToggle from "./BoolToggle.svelte";
   import InfoTooltip from "./InfoTooltip.svelte";
+  import ItemQualityPanel, { type QualityConfig } from "./ItemQualityPanel.svelte";
+  import ItemEffectsSection from "./ItemEffectsSection.svelte";
 
   interface Props {
     modPath: string;
@@ -40,8 +42,6 @@
   let newItemCode = $state("");
   let newItemName = $state("");
   let createItemError = $state("");
-  let showEffectPicker = $state(false);
-  let newEffectArgKey = $state<Record<number, { key: string; value: string }>>({});
 
   // All known attribute keys for dropdown
   let allKnownAttrs = $derived.by(() => Object.keys(ATTRIBUTE_NAMES));
@@ -218,88 +218,7 @@
     markChanged();
   }
 
-  // ── Effects ──────────────────────────────────────────────────────────
-  function addEffect(effectId: string) {
-    if (!currentItem) return;
-    if (!currentItem.item.effects) currentItem.item.effects = [];
-    const schema = EFFECT_TYPES[effectId];
-    const newEffect: ItemEffect = {
-      trigger: "onUse",
-      id: effectId,
-      args: {},
-    };
-    if (schema) {
-      for (const arg of schema.args) {
-        newEffect.args![arg.key] = arg.default ?? (arg.type === "number" ? 0 : arg.type === "boolean" ? false : "");
-      }
-    }
-    currentItem.item.effects.push(newEffect);
-    showEffectPicker = false;
-    markChanged();
-  }
-
-  function removeEffect(idx: number) {
-    if (!currentItem?.item.effects) return;
-    currentItem.item.effects.splice(idx, 1);
-    markChanged();
-  }
-
-  function updateEffectField(idx: number, field: "trigger" | "id", value: string) {
-    if (!currentItem?.item.effects) return;
-    currentItem.item.effects[idx][field] = value;
-    if (field === "id") {
-      // Reset args to schema defaults when effect type changes
-      const schema = EFFECT_TYPES[value];
-      if (schema) {
-        const newArgs: Record<string, any> = {};
-        for (const arg of schema.args) {
-          newArgs[arg.key] = arg.default ?? (arg.type === "number" ? 0 : arg.type === "boolean" ? false : "");
-        }
-        currentItem.item.effects[idx].args = newArgs;
-      }
-    }
-    markChanged();
-  }
-
-  function updateEffectArg(idx: number, argKey: string, value: string) {
-    if (!currentItem?.item.effects) return;
-    const effect = currentItem.item.effects[idx];
-    if (!effect.args) effect.args = {};
-    const schema = EFFECT_TYPES[effect.id];
-    const argSchema = schema?.args.find(a => a.key === argKey);
-    if (argSchema?.type === "number") {
-      const num = parseFloat(value);
-      effect.args[argKey] = isNaN(num) ? 0 : num;
-    } else if (argSchema?.type === "boolean") {
-      effect.args[argKey] = value === "true";
-    } else {
-      effect.args[argKey] = value;
-    }
-    markChanged();
-  }
-
-  function addEffectArg(idx: number, key: string, value: string) {
-    if (!currentItem?.item.effects || !key.trim()) return;
-    const effect = currentItem.item.effects[idx];
-    if (!effect.args) effect.args = {};
-    const numVal = parseFloat(value);
-    if (!isNaN(numVal) && value.trim() !== "" && /^-?\d+\.?\d*$/.test(value.trim())) {
-      effect.args[key.trim()] = numVal;
-    } else if (value === "true" || value === "false") {
-      effect.args[key.trim()] = value === "true";
-    } else {
-      effect.args[key.trim()] = value;
-    }
-    markChanged();
-  }
-
-  function removeEffectArg(idx: number, argKey: string) {
-    if (!currentItem?.item.effects) return;
-    const effect = currentItem.item.effects[idx];
-    if (!effect.args) return;
-    delete effect.args[argKey];
-    markChanged();
-  }
+  // Effects editing lives in ItemEffectsSection.svelte
 
   function toggleBlockField(field: "blockMove" | "blockEquip" | "blockDrop" | "blockDeath" | "blockGroundStorage") {
     if (!currentItem) return;
@@ -526,17 +445,10 @@
   }
 
   // ─── Quality config ──────────────────────────────────────────────────────
-  interface QualityTier {
-    id: string; name: string; color: string; chance: number;
-    minBonusPercent: number; maxBonusPercent: number;
-    bonusMode: string; perAttribute: boolean; exclusive: boolean;
-    applicableItems: string[];
-  }
-  interface QualityConfig { qualities: QualityTier[]; }
+  // QualityTier / QualityConfig live in ItemQualityPanel.svelte
   let qualityConfig = $state<QualityConfig | null>(null);
   let qualityPath = $state("");
   let selectedQuality = $state<number>(-1);
-  let currentQuality = $derived.by(() => qualityConfig && selectedQuality >= 0 && selectedQuality < qualityConfig.qualities.length ? qualityConfig.qualities[selectedQuality] : null);
 
   async function loadQuality() {
     if (!modPath) return;
@@ -558,47 +470,6 @@
       unsavedChanges = new Set(unsavedChanges);
     }
     qualityConfig = { ...qualityConfig! };
-  }
-
-  function updateQualityField(field: string, value: string) {
-    if (!currentQuality) return;
-    if (["chance","minBonusPercent","maxBonusPercent"].includes(field)) {
-      const n = parseFloat(value); if (!isNaN(n)) (currentQuality as any)[field] = n;
-    } else if (["perAttribute","exclusive"].includes(field)) {
-      (currentQuality as any)[field] = value === "true";
-    } else { (currentQuality as any)[field] = value; }
-    markQualityChanged();
-  }
-
-  function addQualityTier() {
-    if (!qualityConfig) return;
-    qualityConfig.qualities.push({ id: "new-tier", name: "NEW", color: "#FFFFFF", chance: 0.1, minBonusPercent: 0, maxBonusPercent: 10, bonusMode: "all", perAttribute: true, exclusive: false, applicableItems: [] });
-    selectedQuality = qualityConfig.qualities.length - 1; markQualityChanged();
-  }
-
-  function removeQualityTier(idx: number) {
-    if (!qualityConfig) return;
-    qualityConfig.qualities.splice(idx, 1);
-    if (selectedQuality >= qualityConfig.qualities.length) selectedQuality = qualityConfig.qualities.length - 1;
-    markQualityChanged();
-  }
-
-  function addQualityItem() {
-    if (!currentQuality) return;
-    currentQuality.applicableItems.push("modid:item-id");
-    markQualityChanged();
-  }
-
-  function removeQualityItem(idx: number) {
-    if (!currentQuality) return;
-    currentQuality.applicableItems.splice(idx, 1);
-    markQualityChanged();
-  }
-
-  function updateQualityItem(idx: number, value: string) {
-    if (!currentQuality) return;
-    currentQuality.applicableItems[idx] = value;
-    markQualityChanged();
   }
 
   $effect(() => { if (modPath) loadItems(); });
@@ -798,61 +669,7 @@
     {:else if viewMode === "quality"}
       <!-- QUALITY MODE -->
       {#if qualityConfig}
-        <div class="flex-1 flex overflow-hidden">
-          <div class="w-56 border-r border-zinc-800 bg-zinc-950 flex flex-col overflow-y-auto p-2 space-y-0.5">
-            {#each qualityConfig.qualities as tier, idx}
-              <button onclick={() => selectedQuality = idx} class="w-full flex items-center gap-2 px-3 py-2 rounded-md text-xs transition-colors {selectedQuality === idx ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'}">
-                <div class="w-3 h-3 rounded-full shrink-0" style="background-color: {tier.color}"></div>
-                <span class="truncate font-medium">{tier.name}</span>
-                <span class="text-[10px] text-zinc-600 ml-auto">{(tier.chance * 100).toFixed(0)}%</span>
-              </button>
-            {/each}
-            <button onclick={addQualityTier} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-2 rounded-md text-xs font-medium transition-colors mt-2"><Plus size={13} />{t("common.add", lang)}</button>
-          </div>
-
-          <div class="flex-1 overflow-y-auto p-6">
-            {#if currentQuality}
-              <div class="max-w-3xl space-y-5">
-                <div class="flex items-center justify-between">
-                  <div class="flex items-center gap-3">
-                    <div class="w-6 h-6 rounded-md border border-zinc-700" style="background-color: {currentQuality.color}"></div>
-                    <h3 class="text-lg font-bold" style="color: {currentQuality.color}">{currentQuality.name}</h3>
-                  </div>
-                  <button onclick={() => removeQualityTier(selectedQuality)} class="flex items-center gap-1.5 text-red-400 hover:bg-red-500/10 px-2 py-1 rounded text-xs"><Trash2 size={13} />{t("common.delete", lang)}</button>
-                </div>
-
-                <div class="grid grid-cols-2 gap-4">
-                  <div><span class="text-[10px] text-zinc-500 uppercase">ID</span><input type="text" value={currentQuality.id} onchange={(e) => updateQualityField("id", (e.target as HTMLInputElement).value)} class="w-full text-sm font-mono mt-0.5" /></div>
-                  <div><span class="text-[10px] text-zinc-500 uppercase">Name</span><input type="text" value={currentQuality.name} onchange={(e) => updateQualityField("name", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
-                  <div><span class="text-[10px] text-zinc-500 uppercase">Color</span><div class="flex gap-2 mt-0.5"><input type="color" value={currentQuality.color} oninput={(e) => updateQualityField("color", (e.target as HTMLInputElement).value)} class="w-10 h-8 rounded border border-zinc-700 cursor-pointer bg-transparent p-0.5" /><input type="text" value={currentQuality.color} onchange={(e) => updateQualityField("color", (e.target as HTMLInputElement).value)} class="flex-1 text-sm font-mono" /></div></div>
-                  <div><span class="text-[10px] text-zinc-500 uppercase flex items-center gap-1">Chance <InfoTooltip text={t("item.dropChanceForThisQuality", lang)} size={10} /></span><input type="number" step="0.01" value={currentQuality.chance} onchange={(e) => updateQualityField("chance", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
-                  <div><span class="text-[10px] text-zinc-500 uppercase">Min Bonus %</span><input type="number" value={currentQuality.minBonusPercent} onchange={(e) => updateQualityField("minBonusPercent", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
-                  <div><span class="text-[10px] text-zinc-500 uppercase">Max Bonus %</span><input type="number" value={currentQuality.maxBonusPercent} onchange={(e) => updateQualityField("maxBonusPercent", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" /></div>
-                  <div><span class="text-[10px] text-zinc-500 uppercase flex items-center gap-1">Bonus Mode <InfoTooltip text={t("item.whichAttributesToAffectAll", lang)} size={10} /></span><select value={currentQuality.bonusMode} onchange={(e) => updateQualityField("bonusMode", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="all">all</option><option value="buffs">buffs</option><option value="debuffs">debuffs</option></select></div>
-                  <div><span class="text-[10px] text-zinc-500 uppercase flex items-center gap-1">Per Attribute <InfoTooltip text={t("item.ifTrueEachAttributeGets", lang)} size={10} /></span><select value={currentQuality.perAttribute ? "true" : "false"} onchange={(e) => updateQualityField("perAttribute", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
-                  <div><span class="text-[10px] text-zinc-500 uppercase flex items-center gap-1">Exclusive <InfoTooltip text={t("item.ifTrueOnlyOneQuality", lang)} size={10} /></span><select value={currentQuality.exclusive ? "true" : "false"} onchange={(e) => updateQualityField("exclusive", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>
-                </div>
-
-                <div class="border border-zinc-800 rounded-lg p-4">
-                  <div class="flex items-center justify-between mb-3">
-                    <h4 class="text-sm font-semibold text-zinc-100 flex items-center gap-1.5">Applicable Items <InfoTooltip text={t("item.listOfItemIdsAction", lang)} size={12} /> <span class="text-zinc-500 font-normal">({currentQuality.applicableItems.length})</span></h4>
-                    <button onclick={addQualityItem} class="flex items-center gap-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 px-2 py-1 rounded text-xs"><Plus size={11} /></button>
-                  </div>
-                  <div class="space-y-1.5 max-h-60 overflow-y-auto">
-                    {#each currentQuality.applicableItems as item, idx}
-                      <div class="flex items-center gap-2">
-                        <input type="text" value={item} onchange={(e) => updateQualityItem(idx, (e.target as HTMLInputElement).value)} class="flex-1 text-xs font-mono" />
-                        <button onclick={() => removeQualityItem(idx)} class="p-1 text-zinc-500 hover:text-red-400 rounded"><X size={12} /></button>
-                      </div>
-                    {/each}
-                  </div>
-                </div>
-              </div>
-            {:else}
-              <div class="h-full flex items-center justify-center text-zinc-500 text-sm">{t("item.selectAQualityTier", lang)}</div>
-            {/if}
-          </div>
-        </div>
+        <ItemQualityPanel bind:qualityConfig bind:selectedQuality {lang} onChange={markQualityChanged} />
       {:else}
         <div class="flex-1 flex items-center justify-center text-zinc-500 text-sm">{t("item.qualityconfigJsonNotFound", lang)}</div>
       {/if}
@@ -1049,183 +866,7 @@
               </div>
             </div>
 
-            <!-- Effects -->
-            <div>
-              <div class="flex items-center justify-between mb-3">
-                <h4 class="text-sm font-semibold text-zinc-100 flex items-center gap-1.5">
-                  <Zap size={13} class="text-amber-400" />
-                  {t("item.effects", lang)}
-                  <span class="text-zinc-500 font-normal">({currentItem.item.effects?.length || 0})</span>
-                </h4>
-                <button
-                  onclick={() => showEffectPicker = !showEffectPicker}
-                  class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"
-                >
-                  <Plus size={13} />
-                  {t("item.addEffect", lang)}
-                </button>
-              </div>
-
-              {#if showEffectPicker}
-                <div class="border border-zinc-700 bg-zinc-900 rounded-lg p-2 mb-3 max-h-56 overflow-y-auto space-y-0.5">
-                  {#each EFFECT_TYPE_CODES as code}
-                    <button
-                      onclick={() => addEffect(code)}
-                      class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-xs text-left hover:bg-zinc-800 transition-colors text-zinc-300 hover:text-zinc-100"
-                    >
-                      <span class="font-mono text-amber-400 font-semibold w-40 shrink-0">{code}</span>
-                      <span class="text-zinc-500 truncate">{EFFECT_TYPES[code]?.desc?.[lang] || EFFECT_TYPES[code]?.desc?.["en"] || ""}</span>
-                    </button>
-                  {/each}
-                </div>
-              {/if}
-
-              <div class="space-y-2">
-                {#each currentItem.item.effects || [] as effect, effIdx}
-                  <div class="border border-zinc-800 rounded-lg overflow-hidden bg-zinc-900/50">
-                    <!-- Effect header -->
-                    <div class="flex items-center gap-2 px-3 py-2 bg-zinc-900/50">
-                      <span class="font-mono text-xs text-amber-400 font-semibold flex-1 truncate">{effect.id}</span>
-                      <span class="text-[10px] text-zinc-500">{EFFECT_TYPES[effect.id]?.desc?.[lang] || EFFECT_TYPES[effect.id]?.desc?.["en"] || ""}</span>
-                      <button
-                        onclick={() => removeEffect(effIdx)}
-                        class="p-1 text-zinc-500 hover:text-red-400 hover:bg-red-500/10 rounded transition-colors"
-                      >
-                        <X size={12} />
-                      </button>
-                    </div>
-                    <!-- Effect body -->
-                    <div class="p-3 space-y-3">
-                      <!-- Trigger & ID selectors -->
-                      <div class="grid grid-cols-2 gap-2">
-                        <div class="flex flex-col gap-0.5">
-                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Trigger</span>
-                          <select
-                            value={effect.trigger}
-                            onchange={(e) => updateEffectField(effIdx, "trigger", (e.target as HTMLSelectElement).value)}
-                            class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200"
-                          >
-                            {#each EFFECT_TRIGGER_CODES as tr}
-                              <option value={tr}>{EFFECT_TRIGGERS[tr]?.[lang] || EFFECT_TRIGGERS[tr]?.["en"] || tr}</option>
-                            {/each}
-                            {#if !EFFECT_TRIGGER_CODES.includes(effect.trigger)}
-                              <option value={effect.trigger}>{effect.trigger}</option>
-                            {/if}
-                          </select>
-                        </div>
-                        <div class="flex flex-col gap-0.5">
-                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Effect ID</span>
-                          <select
-                            value={effect.id}
-                            onchange={(e) => updateEffectField(effIdx, "id", (e.target as HTMLSelectElement).value)}
-                            class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200"
-                          >
-                            {#each EFFECT_TYPE_CODES as code}
-                              <option value={code}>{code}</option>
-                            {/each}
-                            {#if !EFFECT_TYPE_CODES.includes(effect.id)}
-                              <option value={effect.id}>{effect.id}</option>
-                            {/if}
-                          </select>
-                        </div>
-                      </div>
-
-                      <!-- Args -->
-                      {#if effect.args && Object.keys(effect.args).length > 0}
-                        <div class="grid grid-cols-2 md:grid-cols-3 gap-2">
-                          {#each Object.keys(effect.args) as argKey}
-                            {@const schema = EFFECT_TYPES[effect.id]?.args.find(a => a.key === argKey)}
-                            <div class="flex flex-col gap-0.5">
-                              <div class="flex items-center gap-1">
-                                <span class="text-[10px] text-zinc-500 font-mono flex-1 truncate" title={schema?.label?.[lang] || argKey}>
-                                  {schema?.label?.[lang] || schema?.label?.["en"] || argKey}
-                                </span>
-                                <button
-                                  onclick={() => removeEffectArg(effIdx, argKey)}
-                                  class="text-zinc-600 hover:text-red-400 shrink-0"
-                                  title={t("item.remove", lang)}
-                                ><X size={9} /></button>
-                              </div>
-                              {#if schema?.type === "boolean" || typeof effect.args[argKey] === "boolean"}
-                                <BoolToggle value={effect.args[argKey]} onchange={(v: boolean) => updateEffectArg(effIdx, argKey, String(v))} />
-                              {:else if typeof effect.args[argKey] === "object"}
-                                <textarea
-                                  class="text-[10px] font-mono min-h-[36px] resize-y bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200"
-                                  value={JSON.stringify(effect.args[argKey], null, 1)}
-                                  onchange={(e) => {
-                                    try {
-                                      if (effect.args) {
-                                        effect.args[argKey] = JSON.parse((e.target as HTMLTextAreaElement).value);
-                                        markChanged();
-                                      }
-                                    } catch {}
-                                  }}
-                                ></textarea>
-                              {:else}
-                                <input
-                                  type="text"
-                                  class="text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200"
-                                  value={effect.args[argKey]}
-                                  onchange={(e) => updateEffectArg(effIdx, argKey, (e.target as HTMLInputElement).value)}
-                                />
-                              {/if}
-                            </div>
-                          {/each}
-                        </div>
-                      {/if}
-
-                      <!-- Add new arg -->
-                      <div class="flex items-center gap-1.5 pt-2 border-t border-zinc-800">
-                        <input
-                          type="text"
-                          placeholder={t("item.key", lang)}
-                          class="flex-1 text-[10px] font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1"
-                          value={newEffectArgKey[effIdx]?.key ?? ""}
-                          oninput={(e) => {
-                            newEffectArgKey[effIdx] = { key: (e.target as HTMLInputElement).value, value: newEffectArgKey[effIdx]?.value ?? "" };
-                            newEffectArgKey = { ...newEffectArgKey };
-                          }}
-                        />
-                        <input
-                          type="text"
-                          placeholder={t("item.value", lang)}
-                          class="flex-1 text-[10px] bg-zinc-950 border border-zinc-800 rounded px-2 py-1"
-                          value={newEffectArgKey[effIdx]?.value ?? ""}
-                          oninput={(e) => {
-                            newEffectArgKey[effIdx] = { key: newEffectArgKey[effIdx]?.key ?? "", value: (e.target as HTMLInputElement).value };
-                            newEffectArgKey = { ...newEffectArgKey };
-                          }}
-                          onkeydown={(e) => {
-                            if (e.key === "Enter") {
-                              const na = newEffectArgKey[effIdx];
-                              if (na && na.key.trim()) {
-                                addEffectArg(effIdx, na.key.trim(), na.value);
-                                newEffectArgKey[effIdx] = { key: "", value: "" };
-                                newEffectArgKey = { ...newEffectArgKey };
-                              }
-                            }
-                          }}
-                        />
-                        <button
-                          onclick={() => {
-                            const na = newEffectArgKey[effIdx];
-                            if (na && na.key.trim()) {
-                              addEffectArg(effIdx, na.key.trim(), na.value);
-                              newEffectArgKey[effIdx] = { key: "", value: "" };
-                              newEffectArgKey = { ...newEffectArgKey };
-                            }
-                          }}
-                          class="text-[10px] text-emerald-400 hover:text-emerald-300 px-2 py-1 border border-emerald-500/30 rounded hover:bg-emerald-500/10"
-                        ><Plus size={10} /></button>
-                      </div>
-                    </div>
-                  </div>
-                {/each}
-                {#if !currentItem.item.effects || currentItem.item.effects.length === 0}
-                  <div class="text-xs text-zinc-600 italic py-2 text-center">{t("item.noEffects", lang)}</div>
-                {/if}
-              </div>
-            </div>
+            <ItemEffectsSection item={currentItem.item} {lang} onChange={markChanged} />
 
             <!-- Block Fields -->
             <div>

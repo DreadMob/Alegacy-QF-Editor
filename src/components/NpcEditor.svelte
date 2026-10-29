@@ -12,12 +12,14 @@
   import DialogueFlowchart from "./DialogueFlowchart.svelte";
   import BoolToggle from "./BoolToggle.svelte";
   import AutocompleteInput from "./AutocompleteInput.svelte";
+  import NpcDialoguePreview from "./NpcDialoguePreview.svelte";
+  import NpcReputationPanel from "./NpcReputationPanel.svelte";
   import { loadShapes, groupShapesByCategory, type ShapeEntry, type ShapeGroup } from "../lib/shapeStore";
 
   interface Props { modPath: string; lang: Lang; initialFilter?: string; }
   let { modPath, lang, initialFilter = "" }: Props = $props();
 
-  interface QuestGiverBehavior { code: string; quests?: string[]; alwaysquests?: string[]; priorityquests?: string[]; rotationpool?: string[]; reputationnpc?: string; singlequestatatime?: boolean; chaincooldowndays?: number; maxavailablequests?: number; bosshuntactiveonly?: boolean; trialactiveonly?: boolean; [key: string]: any; }
+  interface QuestGiverBehavior { code: string; quests?: string[]; alwaysquests?: string[]; priorityquests?: string[]; rotationpool?: string[]; reputationnpc?: string; singlequestatatime?: boolean; chaincooldowndays?: number; maxavailablequests?: number; trialactiveonly?: boolean; [key: string]: any; }
   interface NpcEntity { code: string; class?: string; server?: { behaviors?: any[]; [key: string]: any }; client?: { behaviors?: any[]; [key: string]: any }; [key: string]: any; }
   interface TextEntry { value: string; jumpTo?: string; trigger?: string; }
   interface DialogueComponent { code: string; owner: string; type: string; text: TextEntry[]; jumpTo?: string; trigger?: string; }
@@ -303,7 +305,7 @@
 
   function updateQgField(field: string, value: string) {
     if (!current?.questGiver) return;
-    if (["singlequestatatime","bosshuntactiveonly","trialactiveonly"].includes(field)) (current.questGiver as any)[field] = value === "true";
+    if (["singlequestatatime","trialactiveonly"].includes(field)) (current.questGiver as any)[field] = value === "true";
     else if (["chaincooldowndays","maxavailablequests"].includes(field)) { const n = parseInt(value); if (!isNaN(n)) (current.questGiver as any)[field] = n; }
     else { if (value) (current.questGiver as any)[field] = value; else delete (current.questGiver as any)[field]; }
     markChanged();
@@ -549,7 +551,6 @@
           <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("npc.npcType", lang)}</span>
           <select bind:value={newNpcTemplate} class="text-xs bg-zinc-900 border border-zinc-700 rounded px-2 py-1.5 text-zinc-200">
             <option value="questgiver">{t("npc.questGiver", lang)}</option>
-            <option value="bosshunter">{t("npc.bossHunter", lang)}</option>
             <option value="trader">{t("npc.trader", lang)}</option>
             <option value="plain">{t("npc.plain", lang)}</option>
           </select>
@@ -599,7 +600,6 @@
               <Users size={20} class="text-emerald-400" />
               <h3 class="text-lg font-semibold text-zinc-100">{resolveDisplayName("npc", current.data.code, localizationData, lang) || current.data.code}</h3>
               <span class="text-[10px] font-mono text-zinc-500">{current.data.code}</span>
-              {#if current.questGiver?.bosshuntactiveonly}<span class="text-[10px] bg-amber-500/10 text-amber-400 px-2 py-0.5 rounded border border-amber-500/20">Boss Hunt</span>{/if}
               {#if current.questGiver?.trialactiveonly}<span class="text-[10px] bg-purple-500/10 text-purple-400 px-2 py-0.5 rounded border border-purple-500/20">Trial</span>{/if}
             </div>
 
@@ -677,7 +677,6 @@
                   <AutocompleteInput value={(current.questGiver.quests || []).join(", ")} suggestions={questIds} placeholder="quest-id" className="w-full text-xs font-mono mt-0.5" onchange={(v) => updateQuestList("quests", v)} />
                 </div>
                 <div class="flex gap-6 pt-2">
-                  <BoolToggle value={current.questGiver.bosshuntactiveonly ?? false} onchange={(v) => updateQgField("bosshuntactiveonly", v ? "true" : "false")} label="Boss Hunt Only" description={t("npc.activeOnlyDuringBossHunt", lang)} />
                   <BoolToggle value={current.questGiver.trialactiveonly ?? false} onchange={(v) => updateQgField("trialactiveonly", v ? "true" : "false")} label="Trial Only" description={t("npc.activeOnlyDuringTrial", lang)} />
                 </div>
               </div>
@@ -894,77 +893,7 @@
             {/if}
 
             {#if tab === "preview"}
-              {#if currentDialogue}
-                <div class="border border-zinc-800 rounded-lg overflow-hidden">
-                  <div class="px-4 py-2.5 bg-zinc-900/50 border-b border-zinc-800 flex items-center gap-2">
-                    <MessageSquare size={14} class="text-zinc-400" />
-                    <span class="text-xs font-semibold text-zinc-200">{t("npc.dialogueFlow", lang)}</span>
-                    <span class="text-[10px] text-zinc-600 ml-auto">{t("npc.messageAndChoiceFlow", lang)}</span>
-                  </div>
-                  <div class="p-4 max-h-[500px] overflow-y-auto bg-zinc-950/50">
-                    {#snippet renderNode(node: PreviewNode)}
-                      <div class="mb-2" style="padding-left: {node.depth > 0 ? node.depth * 20 : 0}px">
-                        <!-- Speaker label -->
-                        <div class="text-[9px] text-zinc-600 mb-0.5 flex items-center gap-1">
-                          {#if node.depth > 0}
-                            <span class="text-zinc-700">↳</span>
-                          {/if}
-                          {#if node.comp.owner === "npc"}
-                            <span class="text-zinc-500">{current.data.code}</span>
-                          {:else}
-                            <span class="text-amber-500/70">{t("npc.player", lang)}</span>
-                          {/if}
-                          <span class="text-zinc-700 font-mono">[{node.comp.code}]</span>
-                          {#if node.comp.owner === "player" && node.comp.text.length > 1}
-                            <span class="text-amber-500/50 text-[8px]">{node.comp.text.length} {t("npc.choices", lang)}</span>
-                          {/if}
-                        </div>
-                        <!-- Messages -->
-                        {#if node.comp.owner === "player"}
-                          <!-- Player: show all text entries as choices -->
-                          {#each node.comp.text as entry, tIdx}
-                            {@const translated = getTranslatedText(entry.value)}
-                            <div class="rounded-lg px-3 py-1.5 text-xs leading-relaxed mb-0.5 bg-amber-500/10 text-amber-200/90 border border-amber-500/15 rounded-br-sm">
-                              <span class="text-[8px] text-amber-500/50 mr-1">{tIdx + 1}.</span>
-                              {#if translated}{translated}{:else}<span class="font-mono text-zinc-500 text-[10px]">{entry.value}</span>{/if}
-                              {#if entry.jumpTo}<span class="text-[8px] text-zinc-600 ml-1">→ {entry.jumpTo}</span>{/if}
-                              {#if entry.trigger}<span class="text-[8px] text-amber-500/70 block mt-0.5">⚡ {entry.trigger}</span>{/if}
-                            </div>
-                          {/each}
-                        {:else}
-                          <!-- NPC: show all text entries -->
-                          {#each node.comp.text as entry}
-                            {@const translated = getTranslatedText(entry.value)}
-                            <div class="rounded-lg px-3 py-1.5 text-xs leading-relaxed mb-0.5 bg-zinc-800 text-zinc-200 border border-zinc-700 rounded-bl-sm">
-                              {#if translated}{translated}{:else}<span class="font-mono text-zinc-500 text-[10px]">{entry.value}</span>{/if}
-                              {#if entry.trigger}<span class="text-[8px] text-amber-500/70 block mt-0.5">⚡ {entry.trigger}</span>{/if}
-                            </div>
-                          {/each}
-                        {/if}
-                        {#if node.comp.jumpTo}
-                          <div class="text-[8px] text-zinc-700 mt-0.5 mb-1">→ {node.comp.jumpTo}</div>
-                        {/if}
-                        <!-- Children -->
-                        {#if node.children.length > 0}
-                          <div class="mt-1.5 border-l border-zinc-800/50 ml-2 pl-2">
-                            {#each node.children as child}
-                              {@render renderNode(child)}
-                            {/each}
-                          </div>
-                        {/if}
-                      </div>
-                    {/snippet}
-                    {#each previewTree as node}
-                      {@render renderNode(node)}
-                    {/each}
-                    {#if previewTree.length === 0}
-                      <div class="text-center text-sm text-zinc-500 italic">{t("npc.noDialogueComponents", lang)}</div>
-                    {/if}
-                  </div>
-                </div>
-              {:else}
-                <div class="text-sm text-zinc-500 italic">{t("npc.noDialogueFound", lang)}</div>
-              {/if}
+              <NpcDialoguePreview tree={previewTree} hasDialogue={!!currentDialogue} npcCode={current.data.code} {lang} translate={getTranslatedText} />
             {/if}
 
             {#if tab === "reputation"}
@@ -1002,82 +931,7 @@
               {#if !reputationConfig}
                 <div class="text-sm text-zinc-500 italic">{t("npc.reputationJsonNotFound", lang)}</div>
               {:else if currentNpcReputation}
-                <div class="max-w-3xl space-y-5">
-                  <div class="flex items-center gap-3">
-                    <Star size={20} class="text-amber-400" />
-                    <h3 class="text-lg font-semibold text-zinc-100">{resolveDisplayName("npc", current.data.code, localizationData, lang) || current.data.code}</h3>
-                    <span class="text-[10px] font-mono text-zinc-500">{current.data.code}</span>
-                    <span class="text-xs text-zinc-500">{currentNpcReputation.ranks.length} {t("npc.ranks", lang)}</span>
-                  </div>
-
-                  <div>
-                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">Title Lang Key</span>
-                    <div class="mt-0.5">
-                      <LangKeyInput
-                        value={currentNpcReputation.titleLangKey}
-                        {lang}
-                        {localizationData}
-                        placeholder="npc-reputation-title"
-                        onchange={(v) => { currentNpcReputation.titleLangKey = v; markReputationChanged(); }}
-                        oncreatekey={handleCreateLangKey}
-                      />
-                    </div>
-                  </div>
-
-                  <!-- Reputation progress visualization -->
-                  <div class="bg-zinc-900 rounded-lg p-4">
-                    <div class="text-[10px] text-zinc-500 uppercase mb-2">Progression</div>
-                    <div class="relative h-8 bg-zinc-800 rounded overflow-hidden">
-                      {#each currentNpcReputation.ranks as rank, idx}
-                        {@const maxRep = currentNpcReputation.ranks[currentNpcReputation.ranks.length - 1]?.min || 1}
-                        <div class="absolute top-0 bottom-0 border-l border-amber-500/50" style="left: {(rank.min / maxRep) * 100}%" title="{rank.min}: {rank.rankLangKey}">
-                          <div class="absolute -top-0.5 -left-1 w-2 h-2 bg-amber-400 rounded-full"></div>
-                        </div>
-                      {/each}
-                      <div class="absolute inset-0 bg-gradient-to-r from-zinc-700/50 to-amber-500/20 rounded"></div>
-                    </div>
-                    <div class="flex justify-between text-[10px] text-zinc-600 mt-1">
-                      <span>0</span>
-                      <span>{currentNpcReputation.ranks[currentNpcReputation.ranks.length - 1]?.min || 0}</span>
-                    </div>
-                  </div>
-
-                  <!-- Ranks -->
-                  <div class="border border-zinc-800 rounded-lg p-4">
-                    <div class="flex items-center justify-between mb-3">
-                      <h4 class="text-sm font-semibold text-zinc-100">Ranks ({currentNpcReputation.ranks.length})</h4>
-                      <button onclick={addRank} class="flex items-center gap-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 px-2 py-1 rounded text-xs"><Plus size={11} /></button>
-                    </div>
-                    <div class="space-y-2">
-                      {#each currentNpcReputation.ranks as rank, idx}
-                        <div class="bg-zinc-900 border border-zinc-800 rounded-md p-3">
-                          <div class="flex items-center gap-3">
-                            <div class="flex items-center gap-2 shrink-0">
-                              <TrendingUp size={12} class="text-amber-400" />
-                              <input type="number" value={rank.min} onchange={(e) => updateRank(idx, "min", (e.target as HTMLInputElement).value)} class="w-16 text-xs text-center" />
-                            </div>
-                            <div class="flex-1">
-                              <LangKeyInput
-                                value={rank.rankLangKey}
-                                {lang}
-                                {localizationData}
-                                placeholder="rank-lang-key"
-                                onchange={(v) => updateRank(idx, "rankLangKey", v)}
-                                oncreatekey={handleCreateLangKey}
-                              />
-                            </div>
-                            <button onclick={() => removeRank(idx)} class="p-1 text-zinc-500 hover:text-red-400 rounded"><X size={12} /></button>
-                          </div>
-                          {#if rank.rewardAction !== undefined || idx > 0}
-                            <div class="mt-2">
-                              <input type="text" value={rank.rewardAction || ""} onchange={(e) => updateRank(idx, "rewardAction", (e.target as HTMLInputElement).value)} class="w-full text-[11px] font-mono text-emerald-400/70" placeholder="reward action..." />
-                            </div>
-                          {/if}
-                        </div>
-                      {/each}
-                    </div>
-                  </div>
-                </div>
+                <NpcReputationPanel rep={currentNpcReputation} npcCode={current.data.code} displayName={resolveDisplayName("npc", current.data.code, localizationData, lang) || current.data.code} {lang} {localizationData} onChange={markReputationChanged} onAddRank={addRank} onRemoveRank={removeRank} onUpdateRank={updateRank} onCreateLangKey={handleCreateLangKey} />
               {:else}
                 <div class="flex flex-col items-center gap-4 py-12">
                   <Star size={32} class="text-zinc-700" />

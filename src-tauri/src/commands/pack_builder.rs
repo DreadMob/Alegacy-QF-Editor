@@ -21,7 +21,7 @@ pub fn create_quest_pack(quests_root: String, pack_name: String, domain: String)
     }
 
     let asset_dir = pack_dir.join("assets").join(&domain);
-    let dirs = ["config/quests", "config/itemconfig", "config/bosshunt", "config/dialogue", "entities/boss", "entities/npc", "lang/en", "lang/ru"];
+    let dirs = ["config/quests", "config/itemconfig", "config/encounters", "config/dialogue", "entities/boss", "entities/npc", "lang/en", "lang/ru"];
     for dir in &dirs {
         fs::create_dir_all(asset_dir.join(dir)).map_err(|e| format!("Failed to create {}: {}", dir, e))?;
     }

@@ -374,3 +374,43 @@ pub fn load_encounters(mod_path: String) -> Vec<ConfigFile> {
     }
     results
 }
+
+/// Block classes the framework registers for altars (ModClassRegistry.cs).
+const ALTAR_BLOCK_CLASSES: &[&str] = &["BlockKnowledgeAltar", "ALBaseAltarTemporal", "ALBaseAltarHealing"];
+
+#[derive(serde::Serialize)]
+pub struct AltarsData {
+    /// blocktypes/**/*.json whose `class` is an altar block class
+    pub blocks: Vec<ConfigFile>,
+    /// config/knowledge/*.json (knowledge altar books)
+    pub books: Vec<ConfigFile>,
+}
+
+#[tauri::command]
+pub fn load_altars(mod_path: String) -> AltarsData {
+    let mut blocks = Vec::new();
+    let mut books = Vec::new();
+    for asset_dir in loader::get_asset_dirs(Path::new(&mod_path)) {
+        let bt = asset_dir.join("blocktypes");
+        if bt.is_dir() {
+            for file in loader::find_json_files(&bt) {
+                // blocktypes may be JSON5; files that don't parse as JSON are skipped
+                if let Ok(data) = loader::read_json(&file) {
+                    let class = data.get("class").and_then(|c| c.as_str()).unwrap_or("");
+                    if ALTAR_BLOCK_CLASSES.contains(&class) {
+                        blocks.push(ConfigFile { path: file.to_string_lossy().to_string(), data });
+                    }
+                }
+            }
+        }
+        let kb = asset_dir.join("config").join("knowledge");
+        if kb.is_dir() {
+            for file in loader::find_json_files(&kb) {
+                if let Ok(data) = loader::read_json(&file) {
+                    books.push(ConfigFile { path: file.to_string_lossy().to_string(), data });
+                }
+            }
+        }
+    }
+    AltarsData { blocks, books }
+}

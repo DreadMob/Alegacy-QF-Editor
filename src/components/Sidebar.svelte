@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { Home, Sword, Skull, ScrollText, Package, FolderOpen, Target, Users, Languages, Settings, GitBranch, Plus, Shield, Zap, Map, Trophy, Store, Globe, Monitor, Hexagon, Swords, BookOpen, Ticket, HelpCircle, Shuffle, TrendingUp, Lock, Star } from "@lucide/svelte";
+  import { Home, Sword, Skull, ScrollText, Package, FolderOpen, Target, Users, Languages, Settings, GitBranch, Plus, Shield, Zap, Map, Trophy, Store, Globe, Monitor, Hexagon, Swords, BookOpen, Ticket, HelpCircle, Shuffle, TrendingUp, Lock, Star, ChevronRight, Flame, SlidersHorizontal } from "@lucide/svelte";
   import { t, type Lang } from "../lib/i18n";
 
-  type View = "welcome" | "guide" | "items" | "bosses" | "quests" | "npcs" | "localization" | "patchnotes" | "achievements" | "shops" | "private-shops" | "reroll" | "promo" | "quiz" | "world-events" | "interface" | "names-icons" | "display" | "settings" | "chaos-arena" | "runes" | "seasonpass" | "modifiers" | "encounters" | "regions" | "progression" | "validate";
+  type View = "welcome" | "guide" | "items" | "bosses" | "quests" | "npcs" | "localization" | "patchnotes" | "achievements" | "shops" | "private-shops" | "reroll" | "promo" | "quiz" | "world-events" | "interface" | "names-icons" | "display" | "settings" | "chaos-arena" | "runes" | "seasonpass" | "modifiers" | "encounters" | "regions" | "progression" | "validate" | "altars" | "runes-config";
 
   interface Props {
     currentView: View;
@@ -17,6 +17,76 @@
   }
 
   let { currentView, modPath, questPacks, activePack, lang, onNavigate, onSelectFolder, onSelectPack, onCreatePack }: Props = $props();
+
+  type Accent = "amber" | "emerald" | "yellow" | "purple";
+  const ACCENT_BG: Record<Accent, string> = {
+    amber: "bg-amber-500/10 text-amber-400",
+    emerald: "bg-emerald-500/10 text-emerald-400",
+    yellow: "bg-yellow-500/10 text-yellow-400",
+    purple: "bg-purple-500/10 text-purple-400",
+  };
+  const ACCENT_TEXT: Record<Accent, string> = { amber: "text-amber-400", emerald: "text-emerald-400", yellow: "text-yellow-400", purple: "text-purple-400" };
+
+  interface NavItem { view: View; tour: string; icon: typeof Home; labelKey?: string; label?: (l: Lang) => string; accent?: Accent }
+  interface NavGroup { key: string; experimental?: boolean; items: NavItem[] }
+
+  // One list instead of a hand-copied button per view; data-tour ids stay as the guided tours expect.
+  const NAV_GROUPS: NavGroup[] = [
+    { key: "sidebar.core", items: [
+      { view: "welcome", tour: "nav-welcome", icon: Home, labelKey: "nav.home" },
+      { view: "guide", tour: "nav-guide", icon: BookOpen, labelKey: "nav.guide", accent: "emerald" },
+      { view: "quests", tour: "nav-quests", icon: ScrollText, labelKey: "nav.quests" },
+      { view: "items", tour: "nav-items", icon: Sword, labelKey: "nav.items" },
+      { view: "bosses", tour: "nav-bosses", icon: Skull, labelKey: "nav.bosses" },
+      { view: "encounters", tour: "nav-encounters", icon: Map, labelKey: "encounter.encounters" },
+      { view: "npcs", tour: "nav-npcs", icon: Users, label: () => "NPCs" },
+    ] },
+    { key: "sidebar.economy", items: [
+      { view: "shops", tour: "nav-shops", icon: Store, labelKey: "shops.shops" },
+      { view: "private-shops", tour: "nav-private-shops", icon: Lock, labelKey: "shops.private" },
+      { view: "reroll", tour: "nav-reroll", icon: Shuffle, labelKey: "sidebar.reroll" },
+    ] },
+    { key: "sidebar.content", items: [
+      { view: "achievements", tour: "nav-achievements", icon: Trophy, labelKey: "achievements.achievements" },
+      { view: "promo", tour: "nav-promo", icon: Ticket, labelKey: "sidebar.promo" },
+      { view: "quiz", tour: "nav-quiz", icon: HelpCircle, labelKey: "sidebar.quiz" },
+      { view: "altars", tour: "nav-altars", icon: Flame, labelKey: "sidebar.altars" },
+    ] },
+    { key: "sidebar.tools", items: [
+      { view: "localization", tour: "nav-localization", icon: Languages, labelKey: "nav.localization" },
+      { view: "interface", tour: "nav-interface", icon: Monitor, labelKey: "sidebar.interface" },
+      { view: "names-icons", tour: "nav-names-icons", icon: Star, labelKey: "sidebar.namesIcons" },
+      { view: "regions", tour: "nav-regions", icon: Map, labelKey: "sidebar.regions" },
+      { view: "progression", tour: "nav-progression", icon: TrendingUp, labelKey: "miscconfigs.progress" },
+      { view: "patchnotes", tour: "nav-patchnotes", icon: GitBranch, labelKey: "patchnotes.patchNotes" },
+    ] },
+    // Systems under development; editable but de-prioritized (collapsed by default).
+    { key: "sidebar.experiments", experimental: true, items: [
+      { view: "modifiers", tour: "nav-modifiers", icon: Zap, labelKey: "progression.modifiers", accent: "yellow" },
+      { view: "runes", tour: "nav-runes", icon: Hexagon, labelKey: "sidebar.runes", accent: "purple" },
+      { view: "runes-config", tour: "nav-runes-config", icon: SlidersHorizontal, labelKey: "sidebar.runesConfig", accent: "purple" },
+      { view: "chaos-arena", tour: "nav-chaos-arena", icon: Swords, labelKey: "sidebar.chaosArena" },
+      { view: "seasonpass", tour: "nav-seasonpass", icon: Trophy, labelKey: "seasonpass.seasonPass" },
+      { view: "world-events", tour: "nav-world-events", icon: Globe, labelKey: "sidebar.worldEvents" },
+    ] },
+  ];
+
+  const COLLAPSE_KEY = "aqf.sidebar.collapsed";
+  function readCollapsed(): Record<string, boolean> {
+    try { return JSON.parse(localStorage.getItem(COLLAPSE_KEY) ?? "null") ?? { "sidebar.experiments": true }; }
+    catch { return { "sidebar.experiments": true }; }
+  }
+  let collapsed = $state<Record<string, boolean>>(readCollapsed());
+
+  // The group holding the open view never hides it (tours and command palette jump anywhere).
+  function isCollapsed(group: NavGroup): boolean {
+    return !!collapsed[group.key] && !group.items.some((i) => i.view === currentView);
+  }
+
+  function toggleGroup(key: string) {
+    collapsed = { ...collapsed, [key]: !collapsed[key] };
+    try { localStorage.setItem(COLLAPSE_KEY, JSON.stringify(collapsed)); } catch {}
+  }
 </script>
 
 <aside class="w-60 bg-zinc-950 border-r border-zinc-800 flex flex-col z-10">
@@ -68,146 +138,31 @@
 
   <!-- Navigation -->
   <nav class="flex-1 px-3 py-3 space-y-0.5 overflow-y-auto">
-      <!-- Core -->
-      <div class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider mb-2 px-2">{t("sidebar.core", lang)}</div>
-
-      <button data-tour="nav-welcome" onclick={() => onNavigate("welcome")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'welcome' ? 'bg-amber-500/10 text-amber-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <Home size={15} class={currentView === "welcome" ? "text-amber-400" : "text-zinc-500"} />
-        {t("nav.home", lang)}
+    {#each NAV_GROUPS as group, gi}
+      <button
+        onclick={() => toggleGroup(group.key)}
+        class="w-full flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider px-2 {gi === 0 ? 'mb-2' : 'mt-4 mb-2'} {group.experimental ? 'text-zinc-600' : 'text-zinc-500'} hover:text-zinc-300"
+      >
+        <ChevronRight size={10} class="transition-transform {isCollapsed(group) ? '' : 'rotate-90'}" />
+        {t(group.key, lang)}
       </button>
-
-      <button data-tour="nav-guide" onclick={() => onNavigate("guide")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'guide' ? 'bg-emerald-500/10 text-emerald-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <BookOpen size={15} class={currentView === "guide" ? "text-emerald-400" : "text-zinc-500"} />
-        {t("nav.guide", lang)}
-      </button>
-
-      <button data-tour="nav-quests" onclick={() => onNavigate("quests")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'quests' ? 'bg-amber-500/10 text-amber-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <ScrollText size={15} class={currentView === "quests" ? "text-amber-400" : "text-zinc-500"} />
-        {t("nav.quests", lang)}
-      </button>
-
-      <button data-tour="nav-items" onclick={() => onNavigate("items")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'items' ? 'bg-amber-500/10 text-amber-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <Sword size={15} class={currentView === "items" ? "text-amber-400" : "text-zinc-500"} />
-        {t("nav.items", lang)}
-      </button>
-
-      <button data-tour="nav-bosses" onclick={() => onNavigate("bosses")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'bosses' ? 'bg-amber-500/10 text-amber-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <Skull size={15} class={currentView === "bosses" ? "text-amber-400" : "text-zinc-500"} />
-        {t("nav.bosses", lang)}
-      </button>
-
-      <button data-tour="nav-npcs" onclick={() => onNavigate("npcs")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'npcs' ? 'bg-amber-500/10 text-amber-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <Users size={15} class={currentView === "npcs" ? "text-amber-400" : "text-zinc-500"} />
-        NPCs
-      </button>
-
-      <!-- Economy -->
-      <div class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider mt-4 mb-2 px-2">{t("sidebar.economy", lang)}</div>
-
-      <button data-tour="nav-shops" onclick={() => onNavigate("shops")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'shops' ? 'bg-amber-500/10 text-amber-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <Store size={15} class={currentView === "shops" ? "text-amber-400" : "text-zinc-500"} />
-        {t("shops.shops", lang)}
-      </button>
-
-      <button data-tour="nav-private-shops" onclick={() => onNavigate("private-shops")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'private-shops' ? 'bg-amber-500/10 text-amber-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <Lock size={15} class={currentView === "private-shops" ? "text-amber-400" : "text-zinc-500"} />
-        {t("shops.private", lang)}
-      </button>
-
-      <button data-tour="nav-reroll" onclick={() => onNavigate("reroll")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'reroll' ? 'bg-amber-500/10 text-amber-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <Shuffle size={15} class={currentView === "reroll" ? "text-amber-400" : "text-zinc-500"} />
-        {t("sidebar.reroll", lang)}
-      </button>
-
-      <!-- Content -->
-      <div class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider mt-4 mb-2 px-2">{t("sidebar.content", lang)}</div>
-
-      <button data-tour="nav-achievements" onclick={() => onNavigate("achievements")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'achievements' ? 'bg-amber-500/10 text-amber-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <Trophy size={15} class={currentView === "achievements" ? "text-amber-400" : "text-zinc-500"} />
-        {t("achievements.achievements", lang)}
-      </button>
-
-      <button data-tour="nav-promo" onclick={() => onNavigate("promo")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'promo' ? 'bg-amber-500/10 text-amber-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <Ticket size={15} class={currentView === "promo" ? "text-amber-400" : "text-zinc-500"} />
-        {t("sidebar.promo", lang)}
-      </button>
-
-      <button data-tour="nav-quiz" onclick={() => onNavigate("quiz")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'quiz' ? 'bg-amber-500/10 text-amber-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <HelpCircle size={15} class={currentView === "quiz" ? "text-amber-400" : "text-zinc-500"} />
-        {t("sidebar.quiz", lang)}
-      </button>
-
-      <!-- Tools -->
-      <div class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider mt-4 mb-2 px-2">{t("sidebar.tools", lang)}</div>
-
-      <button data-tour="nav-localization" onclick={() => onNavigate("localization")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'localization' ? 'bg-amber-500/10 text-amber-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <Languages size={15} class={currentView === "localization" ? "text-amber-400" : "text-zinc-500"} />
-        {t("nav.localization", lang)}
-      </button>
-
-      <button data-tour="nav-interface" onclick={() => onNavigate("interface")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'interface' ? 'bg-amber-500/10 text-amber-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <Monitor size={15} class={currentView === "interface" ? "text-amber-400" : "text-zinc-500"} />
-        {t("sidebar.interface", lang)}
-      </button>
-
-      <button data-tour="nav-names-icons" onclick={() => onNavigate("names-icons")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'names-icons' ? 'bg-amber-500/10 text-amber-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <Star size={15} class={currentView === "names-icons" ? "text-amber-400" : "text-zinc-500"} />
-        {t("sidebar.namesIcons", lang)}
-      </button>
-
-      <button data-tour="nav-regions" onclick={() => onNavigate("regions")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'regions' ? 'bg-amber-500/10 text-amber-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <Map size={15} class={currentView === "regions" ? "text-amber-400" : "text-zinc-500"} />
-        {t("sidebar.regions", lang)}
-      </button>
-
-      <button data-tour="nav-progression" onclick={() => onNavigate("progression")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'progression' ? 'bg-amber-500/10 text-amber-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <TrendingUp size={15} class={currentView === "progression" ? "text-amber-400" : "text-zinc-500"} />
-        {t("miscconfigs.progress", lang)}
-      </button>
-
-      <button data-tour="nav-patchnotes" onclick={() => onNavigate("patchnotes")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'patchnotes' ? 'bg-amber-500/10 text-amber-400' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}">
-        <GitBranch size={15} class={currentView === "patchnotes" ? "text-amber-400" : "text-zinc-500"} />
-        {t("patchnotes.patchNotes", lang)}
-      </button>
-
-      <!-- Experiments — systems under development; editable but de-prioritized -->
-      <div class="text-[10px] font-semibold text-zinc-600 uppercase tracking-wider mt-4 mb-2 px-2">{t("sidebar.experiments", lang)}</div>
-
-      <button data-tour="nav-modifiers" onclick={() => onNavigate("modifiers")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'modifiers' ? 'bg-yellow-500/10 text-yellow-400' : 'text-zinc-500 hover:bg-zinc-800/50 hover:text-zinc-300'}">
-        <Zap size={15} class={currentView === "modifiers" ? "text-yellow-400" : "text-zinc-600"} />
-        {t("progression.modifiers", lang)}
-        <span class="ml-auto text-[9px] bg-zinc-800 text-zinc-500 px-1.5 py-0.5 rounded">{t("sidebar.experimental", lang)}</span>
-      </button>
-
-      <button data-tour="nav-encounters" onclick={() => onNavigate("encounters")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'encounters' ? 'bg-amber-500/10 text-amber-400' : 'text-zinc-500 hover:bg-zinc-800/50 hover:text-zinc-300'}">
-        <Map size={15} class={currentView === "encounters" ? "text-amber-400" : "text-zinc-600"} />
-        {t("encounter.encounters", lang)}
-        <span class="ml-auto text-[9px] bg-zinc-800 text-zinc-500 px-1.5 py-0.5 rounded">{t("sidebar.experimental", lang)}</span>
-      </button>
-
-      <button data-tour="nav-runes" onclick={() => onNavigate("runes")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'runes' ? 'bg-purple-500/10 text-purple-400' : 'text-zinc-500 hover:bg-zinc-800/50 hover:text-zinc-300'}">
-        <Hexagon size={15} class={currentView === "runes" ? "text-purple-400" : "text-zinc-600"} />
-        {t("sidebar.runes", lang)}
-        <span class="ml-auto text-[9px] bg-zinc-800 text-zinc-500 px-1.5 py-0.5 rounded">{t("sidebar.experimental", lang)}</span>
-      </button>
-
-      <button data-tour="nav-chaos-arena" onclick={() => onNavigate("chaos-arena")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'chaos-arena' ? 'bg-amber-500/10 text-amber-400' : 'text-zinc-500 hover:bg-zinc-800/50 hover:text-zinc-300'}">
-        <Swords size={15} class={currentView === "chaos-arena" ? "text-amber-400" : "text-zinc-600"} />
-        {t("sidebar.chaosArena", lang)}
-        <span class="ml-auto text-[9px] bg-zinc-800 text-zinc-500 px-1.5 py-0.5 rounded">{t("sidebar.experimental", lang)}</span>
-      </button>
-
-      <button data-tour="nav-seasonpass" onclick={() => onNavigate("seasonpass")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'seasonpass' ? 'bg-amber-500/10 text-amber-400' : 'text-zinc-500 hover:bg-zinc-800/50 hover:text-zinc-300'}">
-        <Trophy size={15} class={currentView === "seasonpass" ? "text-amber-400" : "text-zinc-600"} />
-        {t("seasonpass.seasonPass", lang)}
-        <span class="ml-auto text-[9px] bg-zinc-800 text-zinc-500 px-1.5 py-0.5 rounded">{t("sidebar.experimental", lang)}</span>
-      </button>
-
-      <button data-tour="nav-world-events" onclick={() => onNavigate("world-events")} class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {currentView === 'world-events' ? 'bg-amber-500/10 text-amber-400' : 'text-zinc-500 hover:bg-zinc-800/50 hover:text-zinc-300'}">
-        <Globe size={15} class={currentView === "world-events" ? "text-amber-400" : "text-zinc-600"} />
-        {t("sidebar.worldEvents", lang)}
-        <span class="ml-auto text-[9px] bg-zinc-800 text-zinc-500 px-1.5 py-0.5 rounded">{t("sidebar.experimental", lang)}</span>
-      </button>
-
+      {#if !isCollapsed(group)}
+        {#each group.items as item}
+          {@const active = currentView === item.view}
+          {@const accent = item.accent ?? "amber"}
+          <button
+            data-tour={item.tour}
+            onclick={() => onNavigate(item.view)}
+            class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {active ? ACCENT_BG[accent] : group.experimental ? 'text-zinc-500 hover:bg-zinc-800/50 hover:text-zinc-300' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}"
+          >
+            <item.icon size={15} class={active ? ACCENT_TEXT[accent] : group.experimental ? "text-zinc-600" : "text-zinc-500"} />
+            {item.label ? item.label(lang) : t(item.labelKey!, lang)}
+            {#if group.experimental}
+              <span class="ml-auto text-[9px] bg-zinc-800 text-zinc-500 px-1.5 py-0.5 rounded">{t("sidebar.experimental", lang)}</span>
+            {/if}
+          </button>
+        {/each}
+      {/if}
+    {/each}
   </nav>
 </aside>

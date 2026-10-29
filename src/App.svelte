@@ -17,6 +17,8 @@
   import DisplayEditor from "./components/DisplayEditor.svelte";
   import SettingsEditor from "./components/SettingsEditor.svelte";
   import ChaosArenaEditor from "./components/ChaosArenaEditor.svelte";
+  import AltarsEditor from "./components/AltarsEditor.svelte";
+  import RunesConfigEditor from "./components/RunesConfigEditor.svelte";
   import ModifiersEditor from "./components/ModifiersEditor.svelte";
   import EncounterEditor from "./components/EncounterEditor.svelte";
   import CreatePackDialog from "./components/CreatePackDialog.svelte";
@@ -31,7 +33,7 @@
   import type { Guide } from "./lib/guides";
   import { canUndo, canRedo, undo, redo, subscribe as subscribeHistory } from "./lib/history";
 
-  type View = "welcome" | "guide" | "items" | "bosses" | "quests" | "npcs" | "localization" | "patchnotes" | "achievements" | "shops" | "private-shops" | "reroll" | "promo" | "quiz" | "world-events" | "interface" | "names-icons" | "display" | "settings" | "chaos-arena" | "runes" | "seasonpass" | "modifiers" | "encounters" | "regions" | "progression" | "validate";
+  type View = "welcome" | "guide" | "items" | "bosses" | "quests" | "npcs" | "localization" | "patchnotes" | "achievements" | "shops" | "private-shops" | "reroll" | "promo" | "quiz" | "world-events" | "interface" | "names-icons" | "display" | "settings" | "chaos-arena" | "runes" | "seasonpass" | "modifiers" | "encounters" | "regions" | "progression" | "validate" | "altars" | "runes-config";
   let currentView = $state<View>("welcome");
   let questsRoot = $state<string>(localStorage.getItem("alegacy-quests-root") || "");
   let questPacks = $state<string[]>([]);
@@ -338,6 +340,10 @@
       <SettingsEditor {lang} onSelectFolder={selectFolder} />
     {:else if currentView === "chaos-arena"}
       <ChaosArenaEditor {lang} />
+    {:else if currentView === "runes-config"}
+      <RunesConfigEditor {lang} />
+    {:else if currentView === "altars"}
+      <AltarsEditor modPath={activeModPath} {lang} />
     {:else if currentView === "patchnotes"}
       <PatchnotesEditor modPath={activeModPath} {lang} />
     {:else if currentView === "achievements"}

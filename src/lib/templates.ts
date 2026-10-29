@@ -107,7 +107,7 @@ export function createQuestTemplate(id: string, template: QuestTemplateType = "b
 
 // ─── Boss Templates ─────────────────────────────────────────────────────────
 
-export type BossTemplateType = "basic" | "phased" | "summoner" | "tank" | "fast" | "bosshunt";
+export type BossTemplateType = "basic" | "phased" | "summoner" | "tank" | "fast";
 
 export function createBossTemplate(
   code: string,
@@ -151,11 +151,6 @@ export function createBossTemplate(
   } else if (template === "fast") {
     base.server.behaviors.push({ code: "genericknockback", resistance: 1.0 });
     (base.client as any).size = 0.7;
-  } else if (template === "bosshunt") {
-    base.server.behaviors.push(
-      { code: "bossphaseshift", stages: [{ whenHealthRelBelow: 0.5, cooldownSeconds: 45 }] },
-      { code: "bosssummonritual", stages: [{ whenHealthRelBelow: 0.3, cooldownSeconds: 90 }] }
-    );
   }
 
   return base;
@@ -163,7 +158,7 @@ export function createBossTemplate(
 
 // ─── NPC Template ───────────────────────────────────────────────────────────
 
-export type NpcTemplateType = "questgiver" | "bosshunter" | "trader" | "plain";
+export type NpcTemplateType = "questgiver" | "trader" | "plain";
 
 export function createNpcTemplate(code: string, templateType: NpcTemplateType | boolean = "questgiver") {
   // Backward compat: boolean means isQuestGiver
@@ -189,18 +184,6 @@ export function createNpcTemplate(code: string, templateType: NpcTemplateType | 
         alwaysquests: [],
         priorityquests: [],
         rotationpool: [],
-      });
-      break;
-    case "bosshunter":
-      entity.server.behaviors.push({
-        code: "questgiver",
-        quests: [],
-        alwaysquests: [],
-        priorityquests: [],
-        rotationpool: [],
-        bosshuntactiveonly: true,
-        singlequestatatime: true,
-        maxavailablequests: 1,
       });
       break;
     case "trader":
