@@ -5,9 +5,12 @@
   import { t, type Lang } from "../lib/i18n";
   import { onEditorSave } from "../lib/useSaveShortcut";
   import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
-  import { QUEST_OBJECTIVES, QUEST_OBJECTIVE_CODES, QUEST_ACTIONS, QUEST_ACTION_CODES, QUEST_ACTION_PICKER_CODES, QUEST_TRACKER_TYPES, DEPRECATED_ACTION_ALIASES, ACTION_DEFAULT_ARGS, RANDOM_TARGET_ACTIONS } from "../lib/types";
-  import { ACTION_MIN_ARGS, ACTION_OBJECTIVE_SIGNATURES } from "../lib/generated/frameworkCatalog";
-  import RandomTargetsForm from "./RandomTargetsForm.svelte";
+  import { QUEST_OBJECTIVES, QUEST_OBJECTIVE_CODES, QUEST_ACTIONS, QUEST_ACTION_CODES, QUEST_ACTION_PICKER_CODES, QUEST_TRACKER_TYPES, ACTION_DEFAULT_ARGS } from "../lib/types";
+  import { objectiveIcon as getObjIcon } from "../lib/questEditorHelpers";
+  import QuestActionCard from "./QuestActionCard.svelte";
+  import QuestObjectiveCard from "./QuestObjectiveCard.svelte";
+  import QuestCodeObjectiveCard from "./QuestCodeObjectiveCard.svelte";
+  import QuestCustomObjectiveCard from "./QuestCustomObjectiveCard.svelte";
   import { questFrameworkRules } from "../lib/validation";
   import LangKeyInput from "./LangKeyInput.svelte";
   import AutocompleteInput from "./AutocompleteInput.svelte";
@@ -292,14 +295,6 @@
     if (!currentStage) return;
     (currentStage.onStageCompleteActions ??= []).push({ id: type, args: [...(ACTION_DEFAULT_ARGS[type] ?? [])] }); markChanged();
   }
-  // Placeholder for an action-objective arg: its name from the framework signature (questId, count, ...).
-  function objArgName(id: string, idx: number): string {
-    const sig = ACTION_OBJECTIVE_SIGNATURES[id?.toLowerCase()];
-    if (!sig?.length) return "";
-    const last = sig[sig.length - 1];
-    const raw = sig[idx] ?? (last.startsWith("...") ? last : "");
-    return raw.replace(/^\.\.\./, "").replace(/=.*$/, "").replace(/[?~]$/, "");
-  }
 
   // Item rewards
   function addItemReward() { if (!currentQuest) return; (currentQuest.data.itemRewards ??= []).push({ itemCode: "game:item", amount: 1 }); markChanged(); }
@@ -364,19 +359,6 @@
     catch (e: any) { saveStatus = `Error: ${e?.message || e}`; }
   }
 
-  // Objective icon helper
-  function getObjIcon(id: string): string {
-    if (["walkdistance","reachwaypoint","inland","landgate"].includes(id)) return "🗺️";
-    if (["randomkill","killnear","killactiontarget","killwithweapon"].includes(id)) return "⚔️";
-    if (["hasitem","wearing"].includes(id)) return "🎒";
-    if (["interactat","interactcount","interactwithentity"].includes(id)) return "👆";
-    if (["timeofday","timer"].includes(id)) return "⏰";
-    if (["checkvariable","hasattribute"].includes(id)) return "🔍";
-    if (["harvestcrop","mineblock","placeblock","fishcatch","craftitem","smeltitem"].includes(id)) return "⛏️";
-    if (["temporalstorm"].includes(id)) return "🌩️";
-    if (["sequence"].includes(id)) return "📋";
-    return "📌";
-  }
 
   async function handleCreateLangKey(key: string) {
     if (!modPath || !key) return;
@@ -483,124 +465,6 @@
     quests = [...quests];
   }));
 </script>
-
-{#snippet actionNode(action: {id: string; args?: string[]}, onRemove: () => void, color: string)}
-  <div class="bg-zinc-950 border border-zinc-800 rounded-md p-2.5">
-    <div class="flex items-center gap-2 mb-1.5">
-      <span class="font-mono text-xs font-semibold" style="color: {color}">{action.id}</span>
-      <span class="text-[10px] text-zinc-500 truncate flex-1">{QUEST_ACTIONS[action.id]?.[lang] || QUEST_ACTIONS[action.id]?.["en"] || ""}</span>
-      <button onclick={onRemove} class="p-0.5 text-zinc-600 hover:text-red-400 rounded"><X size={11} /></button>
-    </div>
-    {#if DEPRECATED_ACTION_ALIASES[action.id]}
-      <div class="flex items-center gap-2 mb-1.5 text-[10px] text-yellow-400/80">
-        <span>{t("action.deprecated", lang, [DEPRECATED_ACTION_ALIASES[action.id]])}</span>
-        <button onclick={() => { action.id = DEPRECATED_ACTION_ALIASES[action.id]; markChanged(); }} class="underline hover:text-yellow-300">{t("action.switchTo", lang, [DEPRECATED_ACTION_ALIASES[action.id]])}</button>
-      </div>
-    {/if}
-    {#if RANDOM_TARGET_ACTIONS.has(action.id)}
-      <RandomTargetsForm {action} {lang} {modPath} {entityCodes} onchange={markChanged} />
-    {:else}
-      {#if action.id === "takerandomitems"}<div class="text-[10px] text-zinc-600 mb-1">{t("action.takeRandomItemsHint", lang)}</div>{/if}
-      <div class="flex flex-wrap gap-1 items-center">
-        {#each (action.args ?? []) as arg, argIdx}
-          <input type="text" value={arg} onchange={(e) => { if (!action.args) action.args = []; action.args[argIdx] = (e.target as HTMLInputElement).value; markChanged(); }} class="text-[11px] font-mono w-28 px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded" />
-        {/each}
-        <button onclick={() => { if (!action.args) action.args = []; action.args.push(""); markChanged(); }} class="text-[10px] text-zinc-600 hover:text-zinc-300 border border-dashed border-zinc-700 rounded px-1.5 py-0.5">+</button>
-      </div>
-    {/if}
-    {#if (ACTION_MIN_ARGS[action.id] ?? 0) > (action.args?.length ?? 0)}
-      <div class="mt-1 text-[10px] text-red-400/80">{t("action.minArgs", lang, [ACTION_MIN_ARGS[action.id], action.args?.length ?? 0])}</div>
-    {/if}
-  </div>
-{/snippet}
-
-{#snippet objectiveNode(obj: {id: string; objectiveId?: string; args: string[]; onCompleteActions?: string}, onRemove: () => void)}
-  <div class="bg-zinc-950 border border-zinc-800 rounded-md p-2.5">
-    <div class="flex items-center gap-2 mb-1.5">
-      <span class="text-sm">{getObjIcon(obj.id)}</span>
-      <span class="font-mono text-xs text-amber-400 font-semibold">{obj.id}</span>
-      <span class="text-[10px] text-zinc-500 truncate flex-1">{QUEST_OBJECTIVES[obj.id]?.[lang] || QUEST_OBJECTIVES[obj.id]?.["en"] || ""}</span>
-      <button onclick={onRemove} class="p-0.5 text-zinc-600 hover:text-red-400 rounded"><X size={11} /></button>
-    </div>
-    {#if obj.objectiveId !== undefined}
-      <div class="mb-1.5"><input type="text" value={obj.objectiveId || ""} onchange={(e) => { obj.objectiveId = (e.target as HTMLInputElement).value; markChanged(); }} class="text-[11px] font-mono w-full px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded" placeholder="objectiveId" /></div>
-    {/if}
-    <div class="flex flex-wrap gap-1 items-center">
-      {#each obj.args as arg, argIdx}
-        <input type="text" value={arg} placeholder={objArgName(obj.id, argIdx)} title={objArgName(obj.id, argIdx)} onchange={(e) => { obj.args[argIdx] = (e.target as HTMLInputElement).value; markChanged(); }} class="text-[11px] font-mono w-28 px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded" />
-      {/each}
-      <button onclick={() => { obj.args.push(""); markChanged(); }} class="text-[10px] text-zinc-600 hover:text-zinc-300 border border-dashed border-zinc-700 rounded px-1.5 py-0.5">+</button>
-    </div>
-    {#if obj.onCompleteActions !== undefined}
-      <div class="mt-1.5"><input type="text" value={obj.onCompleteActions || ""} onchange={(e) => { obj.onCompleteActions = (e.target as HTMLInputElement).value; markChanged(); }} class="text-[10px] font-mono w-full px-1.5 py-0.5 bg-zinc-900 border border-emerald-800/30 rounded text-emerald-400/70" placeholder="onCompleteActions..." /></div>
-    {/if}
-  </div>
-{/snippet}
-
-{#snippet killGatherNode(obj: Objective, type: string, onRemove: () => void)}
-  <div class="bg-zinc-950 border border-zinc-800 rounded-md p-2 space-y-1">
-    <div class="flex items-center gap-2">
-      <span class="text-sm">{type === "kill" ? "⚔️" : type === "gather" ? "📦" : type === "break" ? "⛏️" : type === "place" ? "🧱" : type === "interact" ? "👆" : "📌"}</span>
-      {#if type === "kill" || type === "interact"}
-        <AutocompleteInput value={(obj.validCodes ?? []).join(", ")} suggestions={entityCodes} placeholder="entity-code" className="flex-1 text-xs font-mono" onchange={(v) => { obj.validCodes = v.split(",").map(s => s.trim()).filter(s => s); markChanged(); }} />
-      {:else}
-        <ItemPicker value={(obj.validCodes ?? []).join(", ")} {modPath} {lang} placeholder="item/block-code" className="flex-1 text-xs font-mono" onchange={(v) => { obj.validCodes = v.split(",").map(s => s.trim()).filter(s => s); markChanged(); }} />
-      {/if}
-      <span class="text-[10px] text-zinc-500">×</span>
-      <input type="number" value={obj.demand} onchange={(e) => { const n = parseInt((e.target as HTMLInputElement).value); if (!isNaN(n)) obj.demand = n; markChanged(); }} class="w-12 text-xs text-center" />
-      <button onclick={onRemove} class="p-1 text-zinc-500 hover:text-red-400 rounded"><X size={11} /></button>
-    </div>
-    <div class="flex items-center gap-2">
-      <input type="text" value={(obj.validTags ?? []).join(", ")} placeholder="validTags (optional)" onchange={(e) => { const v = (e.target as HTMLInputElement).value; obj.validTags = v ? v.split(",").map(s => s.trim()).filter(s => s) : undefined; markChanged(); }} class="flex-1 text-[10px] font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-400" />
-      <input type="text" value={obj.nameKey ?? ""} placeholder="nameKey (display override)" onchange={(e) => { obj.nameKey = (e.target as HTMLInputElement).value || undefined; markChanged(); }} class="flex-1 text-[10px] font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-400" />
-    </div>
-    <details class="group">
-      <summary class="text-[9px] text-zinc-600 cursor-pointer hover:text-zinc-400 select-none">{t("objective.advanced", lang)}</summary>
-      <div class="mt-1 space-y-1.5 border-l border-zinc-800 pl-2">
-        <input type="text" value={(obj.positions ?? []).join(", ")} placeholder={t("objective.positionsHint", lang)} onchange={(e) => { const v = (e.target as HTMLInputElement).value; obj.positions = v ? v.split(",").map(s => s.trim()).filter(s => s) : undefined; markChanged(); }} class="w-full text-[10px] font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-400" />
-        <div class="flex items-center gap-2">
-          <input type="text" value={obj.completeSound ?? ""} placeholder={t("objective.completeSoundHint", lang)} onchange={(e) => { obj.completeSound = (e.target as HTMLInputElement).value || undefined; markChanged(); }} class="flex-1 text-[10px] font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-400" />
-          <input type="number" step="0.1" value={obj.completePitch ?? ""} placeholder="pitch" onchange={(e) => { const v = (e.target as HTMLInputElement).value; obj.completePitch = v === "" ? undefined : parseFloat(v); markChanged(); }} class="w-14 text-[10px] px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-400" />
-          <input type="number" step="0.1" value={obj.completeVolume ?? ""} placeholder="vol" onchange={(e) => { const v = (e.target as HTMLInputElement).value; obj.completeVolume = v === "" ? undefined : parseFloat(v); markChanged(); }} class="w-14 text-[10px] px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-400" />
-          <label class="flex items-center gap-1 text-[9px] text-zinc-500 cursor-pointer whitespace-nowrap">
-            <input type="checkbox" checked={obj.removeAfterFinished ?? false} onchange={(e) => { obj.removeAfterFinished = (e.target as HTMLInputElement).checked || undefined; markChanged(); }} />
-            {t("objective.removeAfter", lang)}
-          </label>
-        </div>
-        <!-- per-objective action rewards -->
-        <div class="space-y-1">
-          <div class="flex items-center gap-1">
-            <span class="text-[9px] text-zinc-600 uppercase">{t("objective.actionRewards", lang)}</span>
-            <button onclick={() => { (obj.actionRewards ??= []).push({ id: "playsound", args: [] }); markChanged(); }} class="text-[9px] text-emerald-500 hover:text-emerald-400">+</button>
-          </div>
-          {#each (obj.actionRewards ?? []) as ar, arIdx}
-            <div class="flex items-center gap-1">
-              <AutocompleteInput value={ar.id} suggestions={QUEST_ACTION_PICKER_CODES} placeholder="action-id" className="w-40 text-[10px] font-mono" onchange={(v) => { ar.id = v; markChanged(); }} />
-              <input type="text" value={(ar.args ?? []).join(" ")} placeholder="args" onchange={(e) => { ar.args = (e.target as HTMLInputElement).value ? (e.target as HTMLInputElement).value.split(" ").filter(s => s) : []; markChanged(); }} class="flex-1 text-[10px] font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-400" />
-              <button onclick={() => { obj.actionRewards?.splice(arIdx, 1); markChanged(); }} class="p-0.5 text-zinc-600 hover:text-red-400"><X size={9} /></button>
-            </div>
-          {/each}
-        </div>
-      </div>
-    </details>
-  </div>
-{/snippet}
-
-{#snippet customObjNode(obj: CustomObjective, onRemove: () => void)}
-  <div class="bg-zinc-950 border border-zinc-800 rounded-md p-2 space-y-1">
-    <div class="flex items-center gap-2">
-      <span class="text-sm">🧩</span>
-      <select value={obj.type} onchange={(e) => { obj.type = (e.target as HTMLSelectElement).value; markChanged(); }} class="text-xs font-mono bg-zinc-900 border border-zinc-800 rounded px-1.5 py-0.5 text-emerald-400">
-        {#each QUEST_TRACKER_TYPES as tt}<option value={tt}>{tt}</option>{/each}
-        {#if obj.type && !QUEST_TRACKER_TYPES.includes(obj.type)}<option value={obj.type}>{obj.type} (custom)</option>{/if}
-      </select>
-      <span class="text-[10px] text-zinc-500">×</span>
-      <input type="number" value={obj.demand} onchange={(e) => { const n = parseInt((e.target as HTMLInputElement).value); if (!isNaN(n)) obj.demand = n; markChanged(); }} class="w-12 text-xs text-center" />
-      <button onclick={onRemove} class="p-1 text-zinc-500 hover:text-red-400 rounded"><X size={11} /></button>
-    </div>
-    <input type="text" value={(obj.validCodes ?? []).join(", ")} placeholder="validCodes / args (tracker-specific)" onchange={(e) => { const v = (e.target as HTMLInputElement).value; obj.validCodes = v ? v.split(",").map(s => s.trim()).filter(s => s) : undefined; markChanged(); }} class="w-full text-[10px] font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-400" />
-  </div>
-{/snippet}
 
 
 
@@ -801,7 +665,7 @@
                       <div class="space-y-1.5">
                         <div class="flex items-center gap-2"><span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("quests.killObj", lang)}</span><button onclick={() => addKillObj(currentStage)} class="text-[10px] text-zinc-600 hover:text-emerald-400">+add</button></div>
                         {#each currentStage.killObjectives || [] as obj, idx}
-                          {@render killGatherNode(obj, "kill", () => { currentStage.killObjectives?.splice(idx, 1); markChanged(); })}
+                          <QuestCodeObjectiveCard obj={obj} type={"kill"} {lang} {modPath} {entityCodes} onchange={markChanged} onremove={() => { currentStage.killObjectives?.splice(idx, 1); markChanged(); }} />
                         {/each}
                       </div>
                     {/if}
@@ -810,7 +674,7 @@
                     <div class="space-y-1.5">
                       <div class="flex items-center gap-2"><span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("quests.gatherObj", lang)}</span><button onclick={() => addGatherObj(currentStage)} class="text-[10px] text-zinc-600 hover:text-emerald-400">+add</button></div>
                       {#each currentStage.gatherObjectives || [] as obj, idx}
-                        {@render killGatherNode(obj, "gather", () => { currentStage.gatherObjectives?.splice(idx, 1); markChanged(); })}
+                        <QuestCodeObjectiveCard obj={obj} type={"gather"} {lang} {modPath} {entityCodes} onchange={markChanged} onremove={() => { currentStage.gatherObjectives?.splice(idx, 1); markChanged(); }} />
                       {/each}
                     </div>
 
@@ -821,7 +685,7 @@
                         <select onchange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) { addActionObj(v, currentStage); (e.target as HTMLSelectElement).value = ""; } }} class="text-[10px] bg-zinc-800 border border-zinc-700 text-zinc-400 rounded px-1.5 py-0.5"><option value="">+add</option>{#each QUEST_OBJECTIVE_CODES as c}<option value={c}>{QUEST_OBJECTIVES[c]?.[lang] || QUEST_OBJECTIVES[c]?.["en"] || c}</option>{/each}</select>
                       </div>
                       {#each currentStage.actionObjectives || [] as obj, idx}
-                        {@render objectiveNode(obj, () => { currentStage.actionObjectives?.splice(idx, 1); markChanged(); })}
+                        <QuestObjectiveCard obj={obj} {lang} onchange={markChanged} onremove={() => { currentStage.actionObjectives?.splice(idx, 1); markChanged(); }} />
                       {/each}
                     </div>
 
@@ -833,7 +697,7 @@
                           <button onclick={() => addObjectiveList(field, currentStage!)} class="text-[10px] text-zinc-600 hover:text-emerald-400">+add</button>
                         </div>
                         {#each (currentStage[field] ?? []) as obj, idx}
-                          {@render killGatherNode(obj, field === "blockBreakObjectives" ? "break" : field === "blockPlaceObjectives" ? "place" : "interact", () => { currentStage![field]?.splice(idx, 1); markChanged(); })}
+                          <QuestCodeObjectiveCard obj={obj} type={field === "blockBreakObjectives" ? "break" : field === "blockPlaceObjectives" ? "place" : "interact"} {lang} {modPath} {entityCodes} onchange={markChanged} onremove={() => { currentStage![field]?.splice(idx, 1); markChanged(); }} />
                         {/each}
                       </div>
                     {/each}
@@ -844,7 +708,7 @@
                         <button onclick={() => addObjectiveList("customObjectives", currentStage!)} class="text-[10px] text-zinc-600 hover:text-emerald-400">+add</button>
                       </div>
                       {#each (currentStage.customObjectives ?? []) as obj, idx}
-                        {@render customObjNode(obj, () => { currentStage!.customObjectives?.splice(idx, 1); markChanged(); })}
+                        <QuestCustomObjectiveCard obj={obj} onchange={markChanged} onremove={() => { currentStage!.customObjectives?.splice(idx, 1); markChanged(); }} />
                       {/each}
                     </div>
 
@@ -855,7 +719,7 @@
                         <select onchange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) { addStageAction(v); (e.target as HTMLSelectElement).value = ""; } }} class="text-[10px] bg-zinc-800 border border-zinc-700 text-zinc-400 rounded px-1.5 py-0.5"><option value="">+add</option>{#each QUEST_ACTION_PICKER_CODES as c}<option value={c}>{QUEST_ACTIONS[c]?.[lang] || QUEST_ACTIONS[c]?.["en"] || c}</option>{/each}</select>
                       </div>
                       {#each currentStage.onStageCompleteActions || [] as action, idx}
-                        {@render actionNode(action, () => { currentStage.onStageCompleteActions?.splice(idx, 1); markChanged(); }, "#a78bfa")}
+                        <QuestActionCard action={action} color="#a78bfa" {lang} {modPath} {entityCodes} onchange={markChanged} onremove={() => { currentStage.onStageCompleteActions?.splice(idx, 1); markChanged(); }} />
                       {/each}
                     </div>
                   </div>
@@ -866,49 +730,49 @@
               <div class="rounded-lg overflow-hidden border border-zinc-800">
                 {@render sectionHeader("killObj", Target, t("quests.killObj", lang), currentQuest.data.killObjectives?.length ?? 0, () => addKillObj())}
                 {#if expandedSections.has("killObj") && currentQuest.data.killObjectives?.length}
-                  <div class="p-3 space-y-1.5 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.killObjectives as obj, idx}{@render killGatherNode(obj, "kill", () => { currentQuest.data.killObjectives?.splice(idx, 1); markChanged(); })}{/each}</div>
+                  <div class="p-3 space-y-1.5 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.killObjectives as obj, idx}<QuestCodeObjectiveCard obj={obj} type={"kill"} {lang} {modPath} {entityCodes} onchange={markChanged} onremove={() => { currentQuest.data.killObjectives?.splice(idx, 1); markChanged(); }} />{/each}</div>
                 {/if}
               </div>
 
               <div class="rounded-lg overflow-hidden border border-zinc-800">
                 {@render sectionHeader("gatherObj", Gift, t("quests.gatherObj", lang), currentQuest.data.gatherObjectives?.length ?? 0, () => addGatherObj())}
                 {#if expandedSections.has("gatherObj") && currentQuest.data.gatherObjectives?.length}
-                  <div class="p-3 space-y-1.5 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.gatherObjectives as obj, idx}{@render killGatherNode(obj, "gather", () => { currentQuest.data.gatherObjectives?.splice(idx, 1); markChanged(); })}{/each}</div>
+                  <div class="p-3 space-y-1.5 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.gatherObjectives as obj, idx}<QuestCodeObjectiveCard obj={obj} type={"gather"} {lang} {modPath} {entityCodes} onchange={markChanged} onremove={() => { currentQuest.data.gatherObjectives?.splice(idx, 1); markChanged(); }} />{/each}</div>
                 {/if}
               </div>
 
               <div class="rounded-lg overflow-hidden border border-zinc-800">
                 {@render sectionHeader("actionObj", Target, t("quests.actionObj", lang), currentQuest.data.actionObjectives?.length ?? 0, undefined, (type) => addActionObj(type))}
                 {#if expandedSections.has("actionObj") && currentQuest.data.actionObjectives?.length}
-                  <div class="p-3 space-y-2 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.actionObjectives as obj, idx}{@render objectiveNode(obj, () => { currentQuest.data.actionObjectives?.splice(idx, 1); markChanged(); })}{/each}</div>
+                  <div class="p-3 space-y-2 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.actionObjectives as obj, idx}<QuestObjectiveCard obj={obj} {lang} onchange={markChanged} onremove={() => { currentQuest.data.actionObjectives?.splice(idx, 1); markChanged(); }} />{/each}</div>
                 {/if}
               </div>
 
               <div class="rounded-lg overflow-hidden border border-zinc-800">
                 {@render sectionHeader("blockBreak", Zap, t("quest.breakBlocks", lang), currentQuest.data.blockBreakObjectives?.length ?? 0, () => addObjectiveList("blockBreakObjectives"))}
                 {#if expandedSections.has("blockBreak") && currentQuest.data.blockBreakObjectives?.length}
-                  <div class="p-3 space-y-1.5 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.blockBreakObjectives as obj, idx}{@render killGatherNode(obj, "break", () => { currentQuest.data.blockBreakObjectives?.splice(idx, 1); markChanged(); })}{/each}</div>
+                  <div class="p-3 space-y-1.5 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.blockBreakObjectives as obj, idx}<QuestCodeObjectiveCard obj={obj} type={"break"} {lang} {modPath} {entityCodes} onchange={markChanged} onremove={() => { currentQuest.data.blockBreakObjectives?.splice(idx, 1); markChanged(); }} />{/each}</div>
                 {/if}
               </div>
 
               <div class="rounded-lg overflow-hidden border border-zinc-800">
                 {@render sectionHeader("blockPlace", Zap, t("quest.placeBlocks", lang), currentQuest.data.blockPlaceObjectives?.length ?? 0, () => addObjectiveList("blockPlaceObjectives"))}
                 {#if expandedSections.has("blockPlace") && currentQuest.data.blockPlaceObjectives?.length}
-                  <div class="p-3 space-y-1.5 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.blockPlaceObjectives as obj, idx}{@render killGatherNode(obj, "place", () => { currentQuest.data.blockPlaceObjectives?.splice(idx, 1); markChanged(); })}{/each}</div>
+                  <div class="p-3 space-y-1.5 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.blockPlaceObjectives as obj, idx}<QuestCodeObjectiveCard obj={obj} type={"place"} {lang} {modPath} {entityCodes} onchange={markChanged} onremove={() => { currentQuest.data.blockPlaceObjectives?.splice(idx, 1); markChanged(); }} />{/each}</div>
                 {/if}
               </div>
 
               <div class="rounded-lg overflow-hidden border border-zinc-800">
                 {@render sectionHeader("interact", Zap, t("quest.interactObjectives", lang), currentQuest.data.interactObjectives?.length ?? 0, () => addObjectiveList("interactObjectives"))}
                 {#if expandedSections.has("interact") && currentQuest.data.interactObjectives?.length}
-                  <div class="p-3 space-y-1.5 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.interactObjectives as obj, idx}{@render killGatherNode(obj, "interact", () => { currentQuest.data.interactObjectives?.splice(idx, 1); markChanged(); })}{/each}</div>
+                  <div class="p-3 space-y-1.5 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.interactObjectives as obj, idx}<QuestCodeObjectiveCard obj={obj} type={"interact"} {lang} {modPath} {entityCodes} onchange={markChanged} onremove={() => { currentQuest.data.interactObjectives?.splice(idx, 1); markChanged(); }} />{/each}</div>
                 {/if}
               </div>
 
               <div class="rounded-lg overflow-hidden border border-zinc-800">
                 {@render sectionHeader("customObj", Zap, t("quest.customObjectives", lang), currentQuest.data.customObjectives?.length ?? 0, () => addObjectiveList("customObjectives"))}
                 {#if expandedSections.has("customObj") && currentQuest.data.customObjectives?.length}
-                  <div class="p-3 space-y-1.5 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.customObjectives as obj, idx}{@render customObjNode(obj, () => { currentQuest.data.customObjectives?.splice(idx, 1); markChanged(); })}{/each}</div>
+                  <div class="p-3 space-y-1.5 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.customObjectives as obj, idx}<QuestCustomObjectiveCard obj={obj} onchange={markChanged} onremove={() => { currentQuest.data.customObjectives?.splice(idx, 1); markChanged(); }} />{/each}</div>
                 {/if}
               </div>
             {/if}
@@ -953,7 +817,7 @@
             <div class="rounded-lg overflow-hidden border border-zinc-800">
               {@render actionSectionHeader("actionRewards", Gift, t("quests.actionRewards", lang), currentQuest.data.actionRewards?.length ?? 0, (type) => addAction(type, "actionRewards"), "#34d399")}
               {#if expandedSections.has("actionRewards") && currentQuest.data.actionRewards?.length}
-                <div class="p-3 space-y-2 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.actionRewards as action, idx}{@render actionNode(action, () => { currentQuest.data.actionRewards?.splice(idx, 1); markChanged(); }, "#34d399")}{/each}</div>
+                <div class="p-3 space-y-2 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.actionRewards as action, idx}<QuestActionCard action={action} color="#34d399" {lang} {modPath} {entityCodes} onchange={markChanged} onremove={() => { currentQuest.data.actionRewards?.splice(idx, 1); markChanged(); }} />{/each}</div>
               {/if}
             </div>
 
@@ -961,7 +825,7 @@
             <div class="rounded-lg overflow-hidden border border-zinc-800">
               {@render actionSectionHeader("onAccepted", Play, t("quests.onAccepted", lang), currentQuest.data.onAcceptedActions?.length ?? 0, (type) => addAction(type, "onAcceptedActions"), "#f59e0b")}
               {#if expandedSections.has("onAccepted") && currentQuest.data.onAcceptedActions?.length}
-                <div class="p-3 space-y-2 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.onAcceptedActions as action, idx}{@render actionNode(action, () => { currentQuest.data.onAcceptedActions?.splice(idx, 1); markChanged(); }, "#f59e0b")}{/each}</div>
+                <div class="p-3 space-y-2 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.onAcceptedActions as action, idx}<QuestActionCard action={action} color="#f59e0b" {lang} {modPath} {entityCodes} onchange={markChanged} onremove={() => { currentQuest.data.onAcceptedActions?.splice(idx, 1); markChanged(); }} />{/each}</div>
               {/if}
             </div>
 
