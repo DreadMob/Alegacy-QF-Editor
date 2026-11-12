@@ -6,7 +6,7 @@
   import { resolveDisplayName } from "../lib/displayNames";
   import { onEditorSave } from "../lib/useSaveShortcut";
   import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
-  import { ENTITY_CLASSES, ENTITY_CLASS_CODES, ENTITY_SHAPES, ENTITY_SHAPE_CODES, ENTITY_TEXTURES, ENTITY_TEXTURE_CODES } from "../lib/types";
+  import { ENTITY_CLASSES, ENTITY_CLASS_CODES, ENTITY_SHAPES, ENTITY_SHAPE_CODES, ENTITY_TEXTURES, ENTITY_TEXTURE_CODES, DIALOGUE_TRIGGERS } from "../lib/types";
   import LangKeyInput from "./LangKeyInput.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import DialogueFlowchart from "./DialogueFlowchart.svelte";
@@ -14,6 +14,7 @@
   import AutocompleteInput from "./AutocompleteInput.svelte";
   import NpcDialoguePreview from "./NpcDialoguePreview.svelte";
   import NpcReputationPanel from "./NpcReputationPanel.svelte";
+  import ActionStringEditor from "./ActionStringEditor.svelte";
   import { loadShapes, groupShapesByCategory, type ShapeEntry, type ShapeGroup } from "../lib/shapeStore";
 
   interface Props { modPath: string; lang: Lang; initialFilter?: string; }
@@ -808,7 +809,7 @@
                         </div>
                       </div>
                       <div><span class="text-[10px] text-zinc-500 uppercase">Trigger (action on this node)</span>
-                        <AutocompleteInput value={currentComp.trigger || ""} suggestions={DIALOGUE_TRIGGERS} placeholder="— none —" className="w-full text-xs font-mono mt-0.5" onchange={(v) => updateDialogueComp("trigger", v.trim())} />
+                        <div class="mt-0.5"><ActionStringEditor value={currentComp.trigger || ""} {lang} {modPath} extraIds={DIALOGUE_TRIGGERS} color="#a1a1aa" onchange={(v) => updateDialogueComp("trigger", v)} /></div>
                         <span class="text-[9px] text-zinc-600">{t("npc.dialogueTriggerHint", lang)}</span>
                       </div>
                       <div class="space-y-1.5">
@@ -858,7 +859,7 @@
               {#if !reputationConfig}
                 <div class="text-sm text-zinc-500 italic">{t("npc.reputationJsonNotFound", lang)}</div>
               {:else if currentNpcReputation}
-                <NpcReputationPanel rep={currentNpcReputation} npcCode={current.data.code} displayName={resolveDisplayName("npc", current.data.code, localizationData, lang) || current.data.code} {lang} {localizationData} onChange={markReputationChanged} onAddRank={addRank} onRemoveRank={removeRank} onUpdateRank={updateRank} onCreateLangKey={handleCreateLangKey} />
+                <NpcReputationPanel rep={currentNpcReputation} npcCode={current.data.code} {modPath} displayName={resolveDisplayName("npc", current.data.code, localizationData, lang) || current.data.code} {lang} {localizationData} onChange={markReputationChanged} onAddRank={addRank} onRemoveRank={removeRank} onUpdateRank={updateRank} onCreateLangKey={handleCreateLangKey} />
               {:else}
                 <div class="flex flex-col items-center gap-4 py-12">
                   <Star size={32} class="text-zinc-700" />

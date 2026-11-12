@@ -119,3 +119,12 @@ export function normalizeQuest<T>(quest: T): T {
   }
   return quest;
 }
+
+/** Actions → "id arg 'arg with spaces'; id2 ..." (inverse of parseActionString; empty args are quoted). */
+export function serializeActionString(actions: { id: string; args?: string[] }[]): string {
+  const quote = (a: string) => (a === "" || /\s/.test(a)) && !a.includes("'") ? `'${a}'` : a;
+  return actions
+    .filter((a) => a.id)
+    .map((a) => [a.id, ...(a.args ?? []).map((x) => quote(String(x)))].join(" "))
+    .join("; ");
+}

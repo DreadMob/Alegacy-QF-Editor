@@ -2,7 +2,10 @@
   // A kill / gather / block / interact objective: valid codes, demand, tags and the advanced options.
   import { X } from "@lucide/svelte";
   import { t, type Lang } from "../lib/i18n";
-  import { QUEST_ACTION_PICKER_CODES } from "../lib/types";
+  import { QUEST_ACTION_PICKER_CODES, QUEST_ACTIONS, ACTION_DEFAULT_ARGS } from "../lib/types";
+  import { loadPackIds } from "../lib/packIds";
+  import LangKeySelect from "./LangKeySelect.svelte";
+  import QuestActionCard from "./QuestActionCard.svelte";
   import type { Objective as SchemaObjective } from "../lib/generated/questSchema";
   import AutocompleteInput from "./AutocompleteInput.svelte";
   import ItemPicker from "./ItemPicker.svelte";
@@ -18,6 +21,8 @@
     onremove: () => void;
   }
   let { obj, type, lang, modPath, entityCodes, onchange, onremove }: Props = $props();
+  let localization = $state<Record<string, Record<string, string>>>({});
+  $effect(() => { loadPackIds(modPath).then((r) => (localization = r.localization)); });
 </script>
 
   <div class="bg-zinc-950 border border-zinc-800 rounded-md p-2 space-y-1">
@@ -34,7 +39,7 @@
     </div>
     <div class="flex items-center gap-2">
       <input type="text" value={(obj.validTags ?? []).join(", ")} placeholder="validTags (optional)" onchange={(e) => { const v = (e.target as HTMLInputElement).value; obj.validTags = v ? v.split(",").map(s => s.trim()).filter(s => s) : undefined; onchange(); }} class="flex-1 text-[10px] font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-400" />
-      <input type="text" value={obj.nameKey ?? ""} placeholder="nameKey (display override)" onchange={(e) => { obj.nameKey = (e.target as HTMLInputElement).value || undefined; onchange(); }} class="flex-1 text-[10px] font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-400" />
+      <div class="flex-1"><LangKeySelect value={obj.nameKey ?? ""} {lang} localizationData={localization} placeholder="nameKey (display override)" className="!text-[10px] !py-0.5" onchange={(v) => { obj.nameKey = v || undefined; onchange(); }} /></div>
     </div>
     <details class="group">
       <summary class="text-[9px] text-zinc-600 cursor-pointer hover:text-zinc-400 select-none">{t("objective.advanced", lang)}</summary>
@@ -53,14 +58,13 @@
         <div class="space-y-1">
           <div class="flex items-center gap-1">
             <span class="text-[9px] text-zinc-600 uppercase">{t("objective.actionRewards", lang)}</span>
-            <button onclick={() => { (obj.actionRewards ??= []).push({ id: "playsound", args: [] }); onchange(); }} class="text-[9px] text-emerald-500 hover:text-emerald-400">+</button>
+            <select onchange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) { (obj.actionRewards ??= []).push({ id: v, args: [...(ACTION_DEFAULT_ARGS[v] ?? [])] }); onchange(); (e.target as HTMLSelectElement).value = ""; } }} class="text-[9px] bg-zinc-800 border border-zinc-700 text-zinc-400 rounded px-1 py-0">
+              <option value="">{t("actions.add", lang)}</option>
+              {#each QUEST_ACTION_PICKER_CODES as c}<option value={c}>{QUEST_ACTIONS[c]?.[lang] || QUEST_ACTIONS[c]?.["en"] || c}</option>{/each}
+            </select>
           </div>
           {#each (obj.actionRewards ?? []) as ar, arIdx}
-            <div class="flex items-center gap-1">
-              <AutocompleteInput value={ar.id} suggestions={QUEST_ACTION_PICKER_CODES} placeholder="action-id" className="w-40 text-[10px] font-mono" onchange={(v) => { ar.id = v; onchange(); }} />
-              <input type="text" value={(ar.args ?? []).join(" ")} placeholder="args" onchange={(e) => { ar.args = (e.target as HTMLInputElement).value ? (e.target as HTMLInputElement).value.split(" ").filter(s => s) : []; onchange(); }} class="flex-1 text-[10px] font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-400" />
-              <button onclick={() => { obj.actionRewards?.splice(arIdx, 1); onchange(); }} class="p-0.5 text-zinc-600 hover:text-red-400"><X size={9} /></button>
-            </div>
+            <QuestActionCard action={ar} color="#34d399" {lang} {modPath} {entityCodes} onchange={onchange} onremove={() => { obj.actionRewards?.splice(arIdx, 1); onchange(); }} />
           {/each}
         </div>
       </div>
