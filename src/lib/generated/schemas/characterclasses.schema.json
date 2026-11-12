@@ -1,0 +1,74 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://alegacyvsquest/schemas/characterclasses.schema.json",
+  "title": "Alegacy Character Classes (config/characterclasses.json)",
+  "description": "Character classes offered in character selection. Read by the vanilla game (VSSurvivalMod CharacterSystem.LoadClasses, class CharacterClass) from config/characterclasses.json of every mod domain, not by the framework. The file is an array of classes (a single class object is also accepted). Classes of a race model are tied to it in config/customplayermodels (AvailableClasses/ExclusiveClasses). Property names are matched case-insensitively.",
+  "oneOf": [
+    {
+      "type": "array",
+      "items": { "$ref": "#/definitions/characterClass" }
+    },
+    { "$ref": "#/definitions/characterClass" }
+  ],
+  "definitions": {
+    "characterClass": {
+      "type": "object",
+      "additionalProperties": true,
+      "title": "CharacterClass",
+      "required": ["code"],
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Unique class code. Display name and description come from lang keys characterclass-<code> and characterdesc-<code>. A duplicate code is still added (with a warning) and behaves undefined."
+        },
+        "traits": {
+          "type": "array",
+          "description": "Trait codes the class grants (from config/traits.json of any domain).",
+          "items": { "type": "string" }
+        },
+        "gear": {
+          "type": "array",
+          "description": "Starting gear given when the class is picked (usually clothing worn on the character).",
+          "items": { "$ref": "#/definitions/itemStack" }
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "false = the class is skipped on load.",
+          "default": true
+        }
+      }
+    },
+    "itemStack": {
+      "type": "object",
+      "additionalProperties": true,
+      "title": "JsonItemStack",
+      "required": ["code"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Collectible kind (vanilla EnumItemClass, case-insensitive).",
+          "enum": ["item", "block", "Item", "Block"],
+          "default": "block"
+        },
+        "code": {
+          "type": "string",
+          "description": "Item or block code with domain (e.g. \"alegacyattire:clothes-waist-lunar-weaver-sash\")."
+        },
+        "stacksize": {
+          "type": "integer",
+          "description": "Stack size.",
+          "default": 1
+        },
+        "quantity": {
+          "type": "integer",
+          "description": "Alias of stacksize."
+        },
+        "attributes": {
+          "type": "object",
+          "description": "Item stack attributes set on the created stack.",
+          "additionalProperties": true
+        }
+      }
+    }
+  }
+}

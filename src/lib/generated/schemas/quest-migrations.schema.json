@@ -1,0 +1,59 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://alegacyvsquest/schemas/quest-migrations.schema.json",
+  "title": "Alegacy Quest Migrations (config/quest-migrations.json)",
+  "description": "Retroactive rewards for players who completed a quest before its rewards changed. Loaded by QuestMigrationService (server) from <modid>:config/quest-migrations.json of every mod, plus <mod source folder>/config/quest-migrations.json as a development fallback; all lists are concatenated. On every player join, each entry whose quest the player has completed and whose flag \"alegacyvsquest:quest-migration:<id>\" is not set runs its actions; the flag is set only when every action ran without error, so a failed entry retries on the next join.",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "migrations": {
+      "type": "array",
+      "description": "Migration entries.",
+      "items": { "$ref": "#/definitions/migration" }
+    }
+  },
+  "definitions": {
+    "migration": {
+      "type": "object",
+      "title": "QuestMigrationEntry",
+      "additionalProperties": true,
+      "required": ["id", "questId", "actions"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique migration id; part of the player's applied flag key. Changing it makes the migration run again for everyone."
+        },
+        "questId": {
+          "type": "string",
+          "description": "Completed quest id that triggers the migration (e.g. \"albase:bosshunt-intro\"). Entries without it are skipped."
+        },
+        "actions": {
+          "type": "array",
+          "description": "Actions to execute, same format as quest actionRewards. Entries with no actions are skipped. Actions run without a quest message (message = null).",
+          "items": { "$ref": "#/definitions/action" }
+        }
+      }
+    },
+    "action": {
+      "type": "object",
+      "title": "ActionWithArgs",
+      "additionalProperties": true,
+      "required": ["id"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Registered quest action id (e.g. \"unlockaspect\", \"notify\"). An unknown id is logged as an error and keeps the migration unapplied."
+        },
+        "args": {
+          "description": "Action arguments: a positional array (values are converted to strings), a single value, or an object of named arguments for actions that have a named signature.",
+          "anyOf": [
+            { "type": "array", "items": {} },
+            { "type": "object" },
+            { "type": ["string", "number", "boolean", "null"] }
+          ],
+          "default": []
+        }
+      }
+    }
+  }
+}

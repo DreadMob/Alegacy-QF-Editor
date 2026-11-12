@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { Home, Sword, Skull, ScrollText, Package, FolderOpen, Target, Users, Languages, Settings, GitBranch, Plus, Shield, Zap, Map, Trophy, Store, Globe, Monitor, Hexagon, Swords, BookOpen, Ticket, HelpCircle, Shuffle, TrendingUp, Lock, Star, ChevronRight, Flame, SlidersHorizontal } from "@lucide/svelte";
+  import { Home, Sword, Skull, ScrollText, Package, FolderOpen, Target, Users, Languages, Settings, GitBranch, Plus, Shield, Zap, Map, Trophy, Store, Globe, Monitor, Hexagon, Swords, BookOpen, Ticket, HelpCircle, Shuffle, TrendingUp, Lock, Star, ChevronRight, Flame, SlidersHorizontal, Layers } from "@lucide/svelte";
   import { t, type Lang } from "../lib/i18n";
 
-  type View = "welcome" | "guide" | "items" | "bosses" | "quests" | "npcs" | "localization" | "patchnotes" | "achievements" | "shops" | "private-shops" | "reroll" | "promo" | "quiz" | "world-events" | "interface" | "names-icons" | "display" | "settings" | "chaos-arena" | "runes" | "seasonpass" | "modifiers" | "encounters" | "regions" | "progression" | "validate" | "altars" | "runes-config";
+  type View = "welcome" | "guide" | "items" | "bosses" | "quests" | "npcs" | "localization" | "patchnotes" | "achievements" | "shops" | "private-shops" | "reroll" | "promo" | "quiz" | "world-events" | "interface" | "names-icons" | "display" | "settings" | "chaos-arena" | "runes" | "seasonpass" | "modifiers" | "encounters" | "regions" | "progression" | "validate" | "altars" | "runes-config" | "config-sets";
 
   interface Props {
     currentView: View;
@@ -58,6 +58,7 @@
       { view: "names-icons", tour: "nav-names-icons", icon: Star, labelKey: "sidebar.namesIcons" },
       { view: "regions", tour: "nav-regions", icon: Map, labelKey: "sidebar.regions" },
       { view: "progression", tour: "nav-progression", icon: TrendingUp, labelKey: "miscconfigs.progress" },
+      { view: "config-sets", tour: "nav-config-sets", icon: Layers, labelKey: "sidebar.configSets" },
       { view: "patchnotes", tour: "nav-patchnotes", icon: GitBranch, labelKey: "patchnotes.patchNotes" },
     ] },
     // Systems under development; editable but de-prioritized (collapsed by default).

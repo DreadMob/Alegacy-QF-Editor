@@ -1,0 +1,135 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://alegacyvsquest/schemas/guidepoints.schema.json",
+  "title": "Alegacy Guide Points (config/guidepoints.json)",
+  "description": "Teleport destinations of the guide (travel) window. Loaded by GuidePointManager from config/guidepoints.json of every domain with System.Text.Json (names case-insensitive, comments allowed, trailing commas NOT allowed, integers must be written as integers). Points from all files are concatenated (a later point with the same Id replaces the earlier one); of the global settings only DefaultTooCloseRadius, Currency and CooldownSeconds are merged (the last file with a non-default value wins). Reloadable with /guidepoints reload.",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "DefaultTooCloseRadius": {
+      "type": "number",
+      "description": "A point is unavailable when the player is within this many blocks of it, unless the point sets TooCloseRadius.",
+      "default": 100
+    },
+    "Currency": {
+      "type": "string",
+      "description": "Default currency (player progression currency code, e.g. \"albase:currency:wayfare\") for points with a Cost and no own Currency. Falls back to \"albase:currency:wayfare\".",
+      "default": ""
+    },
+    "CooldownSeconds": {
+      "type": "integer",
+      "description": "Cooldown in seconds after a teleport, shared by all points (real time).",
+      "default": 600
+    },
+    "CastSound": {
+      "type": "string",
+      "description": "Sound played at the departure point. NOTE: the loader does not merge this field, so the built-in default is always used.",
+      "default": "survival:sounds/effect/translocate-active"
+    },
+    "ArrivalSound": {
+      "type": "string",
+      "description": "Sound played at the arrival point. NOTE: the loader does not merge this field, so the built-in default is always used.",
+      "default": "survival:sounds/effect/translocate-breakdimension"
+    },
+    "JourneySound": {
+      "type": "string",
+      "description": "Journey sound. Currently not used by the code (and not merged by the loader).",
+      "default": "survival:sounds/effect/translocate-idle"
+    },
+    "Points": {
+      "type": "array",
+      "description": "Teleport destinations.",
+      "default": [],
+      "items": { "$ref": "#/definitions/point" }
+    }
+  },
+  "definitions": {
+    "point": {
+      "type": "object",
+      "title": "GuidePoint",
+      "additionalProperties": true,
+      "required": ["Id"],
+      "properties": {
+        "Id": {
+          "type": "string",
+          "description": "Unique point id (used by the teleport action and /guidepoints tp). Points with an empty id are skipped.",
+          "default": ""
+        },
+        "Name": {
+          "type": "string",
+          "description": "Lang key (or text) of the point name; an \"albase:\" prefix is stripped before lookup.",
+          "default": ""
+        },
+        "Description": {
+          "type": "string",
+          "description": "Lang key (or text) of the description shown in the window.",
+          "default": ""
+        },
+        "AnchorBlockCode": {
+          "type": "string",
+          "description": "Code of the guide anchor block that marks the destination; when set, X/Y/Z are ignored and the point has no position until that anchor is placed and registered.",
+          "default": ""
+        },
+        "X": { "type": "integer", "description": "Destination X (absolute block coordinate), used when AnchorBlockCode is empty.", "default": 0 },
+        "Y": { "type": "integer", "description": "Destination Y.", "default": 0 },
+        "Z": { "type": "integer", "description": "Destination Z.", "default": 0 },
+        "Dimension": {
+          "type": "integer",
+          "description": "Dimension the player must be in to use the point.",
+          "default": 0
+        },
+        "TooCloseRadius": {
+          "type": ["number", "null"],
+          "description": "Per-point override of DefaultTooCloseRadius (blocks)."
+        },
+        "Cost": {
+          "type": "integer",
+          "description": "Currency price; 0 = no currency cost.",
+          "default": 0
+        },
+        "Currency": {
+          "type": "string",
+          "description": "Currency for Cost; empty = the global Currency.",
+          "default": ""
+        },
+        "ItemCost": {
+          "type": "string",
+          "description": "Item code consumed from hotbar/backpack on teleport; empty = none.",
+          "default": ""
+        },
+        "ItemCostCount": {
+          "type": "integer",
+          "description": "Number of ItemCost items consumed.",
+          "default": 1
+        },
+        "Public": {
+          "type": "boolean",
+          "description": "If false, only admins (controlserver) can use the point, unless RequiredAttributeKey is set (then that check applies instead).",
+          "default": true
+        },
+        "RequiredAttributeKey": {
+          "type": "string",
+          "description": "Player watched-attribute string that must be set (non-empty) for non-admins. Replaces the Public check.",
+          "default": ""
+        },
+        "RequiredAttributeValue": {
+          "type": "string",
+          "description": "If set, the attribute must equal this value (case-insensitive).",
+          "default": ""
+        },
+        "RequiredCompletedQuests": {
+          "type": "array",
+          "description": "Quest ids that must all be completed (admins are exempt).",
+          "items": { "type": "string" },
+          "default": []
+        },
+        "RequiredCompletedQuestContains": {
+          "type": "array",
+          "description": "Substrings; for each one some completed quest id must contain it (case-insensitive).",
+          "items": { "type": "string" },
+          "default": []
+        }
+      }
+    }
+  }
+}

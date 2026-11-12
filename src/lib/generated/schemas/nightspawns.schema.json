@@ -1,0 +1,170 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://alegacyvsquest/schemas/nightspawns.schema.json",
+  "title": "Alegacy Night Spawns (config/nightspawns/*.json)",
+  "description": "Ambient creature spawns around players (e.g. event wisps at night), capped per player. Loaded server-side by NightSpawnSystem from config/nightspawns/*.json of every mod/domain when the game starts running.",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "rules": {
+      "type": "array",
+      "description": "Spawn rules.",
+      "items": {
+        "$ref": "#/definitions/rule"
+      }
+    }
+  },
+  "definitions": {
+    "rule": {
+      "type": "object",
+      "additionalProperties": true,
+      "title": "NightSpawnRule",
+      "description": "One ambient spawn rule: every intervalSeconds each online player rolls chance to get a creature spawned around them, inside the hour window and per-player cap.",
+      "required": [
+        "entityCode"
+      ],
+      "properties": {
+        "id": {
+          "description": "Rule id: key for surge state, global cooldown and per-night count (falls back to entityCode).",
+          "type": "string"
+        },
+        "eventId": {
+          "description": "Seasonal event id that must be active. Empty = always.",
+          "type": "string"
+        },
+        "entityCode": {
+          "description": "Entity code to spawn; wildcards pick among all matching variants weighted by their \"spawnWeight\" attribute (default 1, <= 0 excluded). A rule matching no entity is skipped.",
+          "type": "string"
+        },
+        "fromHour": {
+          "description": "In-game hour when spawning starts; from > to wraps over midnight.",
+          "type": "number",
+          "default": 19,
+          "minimum": 0,
+          "maximum": 24
+        },
+        "toHour": {
+          "description": "In-game hour when spawning stops (exclusive).",
+          "type": "number",
+          "default": 6,
+          "minimum": 0,
+          "maximum": 24
+        },
+        "maxPerPlayer": {
+          "description": "Maximum living creatures of this rule around a player (multiplied on surge nights).",
+          "type": "integer",
+          "default": 3
+        },
+        "intervalSeconds": {
+          "description": "Real seconds between spawn rolls.",
+          "type": "number",
+          "default": 20
+        },
+        "chance": {
+          "description": "Chance per player per roll (0-1).",
+          "type": "number",
+          "default": 0.5,
+          "minimum": 0,
+          "maximum": 1
+        },
+        "minDistance": {
+          "description": "Minimum horizontal distance from the player, in blocks.",
+          "type": "integer",
+          "default": 10
+        },
+        "maxDistance": {
+          "description": "Maximum horizontal distance from the player, in blocks.",
+          "type": "integer",
+          "default": 32
+        },
+        "minHeight": {
+          "description": "Minimum height above the ground (rain-map surface + 1), in blocks.",
+          "type": "number",
+          "default": 1
+        },
+        "maxHeight": {
+          "description": "Maximum height above the ground, in blocks.",
+          "type": "number",
+          "default": 3
+        },
+        "lifetimeHours": {
+          "description": "If > 0, the creature dissolves after this many in-game hours regardless of the hour window (needs the \"nightonly\" behavior).",
+          "type": "number",
+          "default": 0
+        },
+        "afkSeconds": {
+          "description": "If > 0, no spawns near a player who has not moved more than 3 blocks for this many real seconds.",
+          "type": "number",
+          "default": 0
+        },
+        "capRadius": {
+          "description": "Radius where existing creatures count toward maxPerPlayer; 0 = maxDistance + 16.",
+          "type": "integer",
+          "default": 0
+        },
+        "alsoCount": {
+          "description": "Extra entity codes (wildcards allowed) that also count toward maxPerPlayer, e.g. a dismounted rider.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "playerCooldownSeconds": {
+          "description": "After a spawn near a player, no new spawn for that player for this many real seconds.",
+          "type": "number",
+          "default": 0
+        },
+        "globalCooldownSeconds": {
+          "description": "After a spawn anywhere, no new spawn of this rule on the whole server for this many real seconds.",
+          "type": "number",
+          "default": 0
+        },
+        "maxPerNight": {
+          "description": "At most this many spawns of this rule per night on the whole server; 0 = unlimited (not persisted across restarts).",
+          "type": "integer",
+          "default": 0
+        },
+        "regionMargin": {
+          "description": "No spawn inside an encounter control block region or this many blocks around it.",
+          "type": "number",
+          "default": 32
+        },
+        "surge": {
+          "$ref": "#/definitions/surge"
+        }
+      }
+    },
+    "surge": {
+      "type": "object",
+      "additionalProperties": true,
+      "title": "NightSpawnSurge",
+      "description": "A rare night when the rule spawns more, announced in chat (and Discord). Needs the rule to have an id.",
+      "properties": {
+        "chancePerNight": {
+          "description": "Chance that a night becomes a surge night (rolled once when the night starts).",
+          "type": "number",
+          "default": 0.1,
+          "minimum": 0,
+          "maximum": 1
+        },
+        "multiplier": {
+          "description": "Multiplies the spawn chance and the per-player cap on a surge night.",
+          "type": "number",
+          "default": 1.3
+        },
+        "startLangKey": {
+          "description": "Lang key of the in-game message when the surge starts. Empty = no announcements.",
+          "type": "string"
+        },
+        "endLangKey": {
+          "description": "Lang key of the in-game message when the surge night ends.",
+          "type": "string"
+        },
+        "discordLangKey": {
+          "description": "Lang key of the Discord text for the start (taken in Russian). Empty = chat only.",
+          "type": "string"
+        }
+      }
+    }
+  }
+}

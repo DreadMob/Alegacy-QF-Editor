@@ -1,0 +1,4019 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://alegacyvsquest/schemas/abilities.schema.json",
+  "title": "Alegacy Abilities (config/abilities/*.json)",
+  "description": "Ability definitions loaded by AbilitySystem from config/abilities/*.json of every mod/domain ({\"abilities\":[...]}). The file config/abilities/presets.json of a mod instead holds particle/sound presets ({\"Particles\":{},\"Sounds\":{}}), referenced as \"<modid>:<key>\".",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "abilities": {
+      "type": "array",
+      "description": "Ability definitions.",
+      "items": {
+        "$ref": "#/definitions/ability"
+      }
+    },
+    "Particles": {
+      "type": "object",
+      "description": "presets.json only: particle presets by key (a key without \":\" gets the mod id as domain).",
+      "additionalProperties": {
+        "$ref": "#/definitions/particlePreset"
+      }
+    },
+    "Sounds": {
+      "type": "object",
+      "description": "presets.json only: sound presets by key (a key without \":\" gets the mod id as domain).",
+      "additionalProperties": {
+        "$ref": "#/definitions/soundPreset"
+      }
+    }
+  },
+  "definitions": {
+    "args_Chance": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"Chance\" condition. Unknown keys are ignored.",
+      "properties": {
+        "chance": {
+          "description": "Chance to pass (0-1).",
+          "type": "number",
+          "default": 1
+        }
+      }
+    },
+    "args_HasItem": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"HasItem\" condition. Unknown keys are ignored.",
+      "properties": {
+        "code": {
+          "description": "Item code that must be equipped.",
+          "type": "string"
+        },
+        "attributeKey": {
+          "description": "Item attribute key an equipped item must have.",
+          "type": "string"
+        }
+      }
+    },
+    "args_HealthBelow": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"HealthBelow\" condition. Unknown keys are ignored.",
+      "properties": {
+        "thresholdRel": {
+          "description": "Health ratio (0-1) at or below which the condition passes.",
+          "type": "number",
+          "default": 1
+        }
+      }
+    },
+    "args_IsAlive": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"IsAlive\" condition. Unknown keys are ignored.",
+      "properties": {}
+    },
+    "args_IsNpc": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"IsNpc\" condition. Unknown keys are ignored.",
+      "properties": {
+        "invert": {
+          "description": "Invert the result (true/false; 0/1 also accepted).",
+          "type": [
+            "boolean",
+            "number"
+          ],
+          "default": false
+        },
+        "require": {
+          "description": "true = source must be an NPC, false = must not be (true/false; 0/1 also accepted).",
+          "type": [
+            "boolean",
+            "number"
+          ],
+          "default": true
+        }
+      }
+    },
+    "args_IsOnGround": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"IsOnGround\" condition. Unknown keys are ignored.",
+      "properties": {}
+    },
+    "args_Accumulate": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"Accumulate\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "threshold": {
+          "description": "Stacks needed to fire the nested \"then\" effects.",
+          "type": "number",
+          "default": 5
+        },
+        "decayMs": {
+          "description": "Stacks decay after this many milliseconds without a new stack.",
+          "type": "number",
+          "default": 5000
+        },
+        "amount": {
+          "description": "Stacks added per execution.",
+          "type": "number",
+          "default": 1
+        },
+        "resetOnThreshold": {
+          "description": "Reset the stacks when the threshold fires (true/false; 0/1 also accepted).",
+          "type": [
+            "boolean",
+            "number"
+          ],
+          "default": true
+        },
+        "cooldownMs": {
+          "description": "Cooldown after the threshold fires, in milliseconds.",
+          "type": "number",
+          "default": 0
+        },
+        "maxStacks": {
+          "description": "Maximum number of stacks (default: int.MaxValue).",
+          "type": "number"
+        }
+      }
+    },
+    "args_Area": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"Area\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "radius": {
+          "description": "Radius in blocks.",
+          "type": "number",
+          "default": 0
+        },
+        "includeSelf": {
+          "description": "Include the source entity itself (true/false; 0/1 also accepted).",
+          "type": [
+            "boolean",
+            "number"
+          ],
+          "default": false
+        },
+        "maxTargets": {
+          "description": "Maximum number of targets affected; 0 = unlimited.",
+          "type": "number",
+          "default": 0
+        },
+        "targetFilter": {
+          "description": "Comma-separated target kinds: any, self, player, creature, boss.",
+          "type": "string"
+        },
+        "origin": {
+          "description": "Centre of the area: \"source\" (default), \"target\" (primary target) or \"ground\" (targeted position).",
+          "type": "string",
+          "default": "source"
+        }
+      }
+    },
+    "args_Cleanse": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"Cleanse\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "all": {
+          "description": "Remove every status effect (true/false; 0/1 also accepted).",
+          "type": [
+            "boolean",
+            "number"
+          ],
+          "default": false
+        },
+        "keys": {
+          "description": "Comma-separated status keys to remove (takes precedence over \"key\") (default: effect.GetArg(\"key\", \"\")).",
+          "type": "string"
+        },
+        "key": {
+          "description": "Status key to remove (used when \"keys\" is absent).",
+          "type": "string"
+        }
+      }
+    },
+    "args_DashImpulse": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"DashImpulse\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "launchPower": {
+          "description": "Launch power.",
+          "type": "number",
+          "default": 0.45
+        },
+        "vertical": {
+          "description": "Vertical.",
+          "type": "number",
+          "default": 0.18
+        },
+        "dashDurationMs": {
+          "description": "Dash duration, in milliseconds.",
+          "type": "number",
+          "default": 250
+        },
+        "decayMs": {
+          "description": "Stacks decay after this many milliseconds without a new stack.",
+          "type": "number",
+          "default": 4000
+        },
+        "baseDmgMin": {
+          "description": "Base dmg min.",
+          "type": "number",
+          "default": 0
+        },
+        "baseDmgMax": {
+          "description": "Base dmg max.",
+          "type": "number",
+          "default": 0.5
+        },
+        "stackDmgMin": {
+          "description": "Stack dmg min.",
+          "type": "number",
+          "default": 1
+        },
+        "stackDmgMax": {
+          "description": "Stack dmg max.",
+          "type": "number",
+          "default": 2
+        },
+        "maxStacks": {
+          "description": "Maximum number of stacks.",
+          "type": "number",
+          "default": 5
+        }
+      }
+    },
+    "args_Def": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"Def\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "defId": {
+          "description": "Id of the registered ability def to execute.",
+          "type": "string"
+        }
+      }
+    },
+    "args_Heal": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"Heal\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "amount": {
+          "description": "HP restored.",
+          "type": "number",
+          "default": 0
+        }
+      }
+    },
+    "args_Hud": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"Hud\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "abilityCode": {
+          "description": "HUD ability code (defaults to the ability's abilityCode).",
+          "type": "string"
+        },
+        "stacks": {
+          "description": "Stack count shown (defaults to the current stacks).",
+          "type": "number"
+        },
+        "remainingSec": {
+          "description": "Remaining seconds shown (defaults to the cooldown remaining, -1 = none).",
+          "type": "number"
+        },
+        "maxDurationSec": {
+          "description": "Full duration for the timer bar (defaults to the ability cooldown).",
+          "type": "number"
+        },
+        "color": {
+          "description": "Hex colour of the icon (defaults to the ability colorHex).",
+          "type": "string"
+        },
+        "icon": {
+          "description": "Single-character HUD icon (defaults to the ability's iconSymbol).",
+          "type": "string"
+        },
+        "nameLangKey": {
+          "description": "Lang key for the HUD name (defaults to the ability's nameLangKey).",
+          "type": "string"
+        },
+        "descLangKey": {
+          "description": "Lang key for the HUD description (defaults to the ability's descriptionLangKey).",
+          "type": "string"
+        }
+      }
+    },
+    "args_Particle": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"Particle\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "kind": {
+          "description": "Particle kind: shockwave, explosion, fireexplosion, poisonexplosion, shadowexplosion, auraring, aurasphere, impact (case-insensitive). Empty = nothing.",
+          "type": "string"
+        },
+        "color": {
+          "description": "Colour as \"r,g,b[,a]\" (0-255). Empty = the ability colour or white.",
+          "type": "string"
+        },
+        "radius": {
+          "description": "Radius in blocks.",
+          "type": "number",
+          "default": 1
+        },
+        "count": {
+          "description": "Number of particles/projectiles.",
+          "type": "number",
+          "default": 12
+        },
+        "intensity": {
+          "description": "Particle intensity.",
+          "type": "number",
+          "default": 1
+        }
+      }
+    },
+    "args_PlayPresetSound": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"PlayPresetSound\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "preset": {
+          "description": "Preset key from config/abilities/presets.json (\"domain:key\"; keys without a domain get the mod id of the presets file).",
+          "type": "string"
+        },
+        "path": {
+          "description": "Sound asset path (default: preset Path).",
+          "type": "string"
+        },
+        "volume": {
+          "description": "Sound volume (0-1) (default: preset Volume ?? 1f).",
+          "type": "number"
+        },
+        "range": {
+          "description": "Range in blocks (default: preset Range ?? 32f).",
+          "type": "number"
+        },
+        "dual": {
+          "description": "Play the sound both at the position and for the source player (default: preset Dual ?? false) (true/false; 0/1 also accepted).",
+          "type": [
+            "boolean",
+            "number"
+          ]
+        }
+      }
+    },
+    "args_SecondChance": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"SecondChance\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {}
+    },
+    "args_SetState": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"SetState\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "key": {
+          "description": "What to change: \"stacks\", \"charges\", \"cooldown\", \"accumulator\" or \"active\".",
+          "type": "string"
+        },
+        "operation": {
+          "description": "Operation: \"set\" (default), \"add\" or \"reset\" (meaning depends on key).",
+          "type": "string",
+          "default": "set"
+        },
+        "intValue": {
+          "description": "Integer value for stacks/charges.",
+          "type": "number",
+          "default": 0
+        },
+        "floatValue": {
+          "description": "Float value for the accumulator.",
+          "type": "number",
+          "default": 0
+        },
+        "ms": {
+          "description": "Time in milliseconds (cooldown length, stack decay, active duration).",
+          "type": "number",
+          "default": 0
+        }
+      }
+    },
+    "args_ShardSwarm": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"ShardSwarm\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "projectileCount": {
+          "description": "Number of projectiles.",
+          "type": "number",
+          "default": 4
+        },
+        "damage": {
+          "description": "Damage dealt per hit (HP).",
+          "type": "number",
+          "default": 6
+        },
+        "projectileSpeed": {
+          "description": "Projectile speed.",
+          "type": "number",
+          "default": 0.6
+        },
+        "lifetimeSec": {
+          "description": "Lifetime in seconds before it expires.",
+          "type": "number",
+          "default": 4
+        },
+        "particleIntensity": {
+          "description": "Particle amount multiplier (1 = normal).",
+          "type": "number",
+          "default": 1
+        },
+        "homingStrength": {
+          "description": "How strongly it turns toward the target per tick (0-1).",
+          "type": "number",
+          "default": 0.04
+        },
+        "orbitDurationSec": {
+          "description": "Orbit duration, in seconds.",
+          "type": "number",
+          "default": 0
+        },
+        "healCasterPct": {
+          "description": "Fraction of the damage dealt that heals the caster (0.2 = 20%).",
+          "type": "number",
+          "default": 0
+        },
+        "dotDamage": {
+          "description": "Dot damage (HP).",
+          "type": "number",
+          "default": 0
+        },
+        "dotDurationSec": {
+          "description": "Dot duration, in seconds.",
+          "type": "number",
+          "default": 0
+        },
+        "slowMult": {
+          "description": "Walk-speed multiplier applied to slowed targets (0.5 = half speed).",
+          "type": "number",
+          "default": 1
+        },
+        "slowDurationSec": {
+          "description": "Slow duration, in seconds.",
+          "type": "number",
+          "default": 0
+        },
+        "miniZoneRadius": {
+          "description": "Radius of the lingering mini-zone, in blocks.",
+          "type": "number",
+          "default": 0
+        },
+        "miniZoneDps": {
+          "description": "Damage per second inside the lingering mini-zone.",
+          "type": "number",
+          "default": 0
+        },
+        "miniZoneDurationSec": {
+          "description": "Duration of the lingering mini-zone, in seconds.",
+          "type": "number",
+          "default": 0
+        },
+        "pierceCount": {
+          "description": "Number of enemies a projectile passes through before exploding.",
+          "type": "number",
+          "default": 0
+        },
+        "orbitAuraDps": {
+          "description": "Orbit aura damage per second.",
+          "type": "number",
+          "default": 0
+        },
+        "orbitAuraRadius": {
+          "description": "Orbit aura radius in blocks.",
+          "type": "number",
+          "default": 3.5
+        },
+        "orbitAuraSlowMult": {
+          "description": "Orbit aura slow multiplier.",
+          "type": "number",
+          "default": 1
+        },
+        "orbitAuraSlowDuration": {
+          "description": "Orbit aura slow duration.",
+          "type": "number",
+          "default": 0
+        },
+        "damageTier": {
+          "description": "Damage tier (armour penetration tier) of the hits.",
+          "type": "number",
+          "default": 0
+        },
+        "particleColor": {
+          "description": "Particle colour as \"r,g,b[,a]\" (0-255). A colour resolved from the casting item/rune overrides it.",
+          "type": "string"
+        },
+        "sound": {
+          "description": "Sound asset path played on cast/launch (e.g. \"albase:sounds/runes/x\"). Empty = effect default or none.",
+          "type": "string"
+        },
+        "hitSound": {
+          "description": "Sound asset path played when a target is hit.",
+          "type": "string"
+        }
+      }
+    },
+    "args_Sound": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"Sound\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "path": {
+          "description": "Sound asset path.",
+          "type": "string"
+        },
+        "range": {
+          "description": "Range in blocks.",
+          "type": "number",
+          "default": 32
+        },
+        "volume": {
+          "description": "Sound volume (0-1).",
+          "type": "number",
+          "default": 1
+        },
+        "dual": {
+          "description": "Play the sound both at the position and for the source player (true/false; 0/1 also accepted).",
+          "type": [
+            "boolean",
+            "number"
+          ],
+          "default": false
+        }
+      }
+    },
+    "args_SpawnPresetParticles": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"SpawnPresetParticles\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "preset": {
+          "description": "Preset key from config/abilities/presets.json (\"domain:key\"; keys without a domain get the mod id of the presets file).",
+          "type": "string"
+        },
+        "offsetY": {
+          "description": "Offset y (default: preset OffsetY)."
+        },
+        "color": {
+          "description": "Overrides the preset colour (\"r,g,b[,a]\") (default: preset Color).",
+          "type": "string"
+        },
+        "radius": {
+          "description": "Radius in blocks (default: preset Radius).",
+          "type": "number"
+        },
+        "count": {
+          "description": "Number of particles/projectiles (default: (float)preset Count).",
+          "type": "number"
+        },
+        "intensity": {
+          "description": "Particle intensity (default: preset Intensity).",
+          "type": "number"
+        }
+      }
+    },
+    "args_StatModifier": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"StatModifier\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "stat": {
+          "description": "Entity stat code (e.g. walkspeed, maxhealthExtraPoints).",
+          "type": "string"
+        },
+        "code": {
+          "description": "Modifier code (identifies this stat layer so it can be replaced/removed).",
+          "type": "string"
+        },
+        "baseLevel": {
+          "description": "Level at which \"value\" applies; valuePerLevel scales from here.",
+          "type": "number",
+          "default": 1
+        },
+        "value": {
+          "description": "Value to apply.",
+          "type": "number",
+          "default": 0
+        },
+        "valuePerLevel": {
+          "description": "Extra value per level above baseLevel (level comes from the rune/item scaling).",
+          "type": "number",
+          "default": 0
+        },
+        "op": {
+          "description": "\"add\" (default, additive), \"override\" (absolute value) or \"multiply\" (applied as value-1 additive).",
+          "type": "string",
+          "default": "add"
+        },
+        "durationMs": {
+          "description": "Duration in milliseconds.",
+          "type": "number",
+          "default": 0
+        }
+      }
+    },
+    "args_Status": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"Status\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "key": {
+          "description": "Status key, stored under alegacyvsquest:status:{key} on the target.",
+          "type": "string"
+        },
+        "value": {
+          "description": "Status value.",
+          "type": "number",
+          "default": 0
+        },
+        "durationMs": {
+          "description": "Duration in milliseconds.",
+          "type": "number",
+          "default": 0
+        },
+        "maxStacks": {
+          "description": "Maximum number of stacks.",
+          "type": "number",
+          "default": 1
+        },
+        "renew": {
+          "description": "Refresh the duration when re-applied (true/false; 0/1 also accepted).",
+          "type": [
+            "boolean",
+            "number"
+          ],
+          "default": true
+        }
+      }
+    },
+    "args_WoundedMark": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"WoundedMark\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "radius": {
+          "description": "Radius in blocks.",
+          "type": "number",
+          "default": 8
+        },
+        "bonusDamage": {
+          "description": "Bonus damage (HP).",
+          "type": "number",
+          "default": 0.2
+        }
+      }
+    },
+    "args_LethalSave": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"LethalSave\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {}
+    },
+    "args_WitheringCurse": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"WitheringCurse\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "radius": {
+          "description": "Radius in blocks.",
+          "type": "number",
+          "default": 5
+        },
+        "damage": {
+          "description": "Damage dealt per hit (HP).",
+          "type": "number",
+          "default": 1.2
+        },
+        "healPercent": {
+          "description": "Fraction healed (0.2 = 20%).",
+          "type": "number",
+          "default": 0.5
+        },
+        "durationSec": {
+          "description": "Duration in seconds.",
+          "type": "number",
+          "default": 5
+        },
+        "slowMult": {
+          "description": "Walk-speed multiplier applied to slowed targets (0.5 = half speed).",
+          "type": "number",
+          "default": 0.85
+        },
+        "spreadRadius": {
+          "description": "Spread radius in blocks.",
+          "type": "number",
+          "default": 7
+        },
+        "maxSpreads": {
+          "description": "Max spreads.",
+          "type": "number",
+          "default": 3
+        },
+        "particleIntensity": {
+          "description": "Particle amount multiplier (1 = normal).",
+          "type": "number",
+          "default": 1
+        },
+        "particleColor": {
+          "description": "Particle colour as \"r,g,b[,a]\" (0-255). A colour resolved from the casting item/rune overrides it.",
+          "type": "string"
+        }
+      }
+    },
+    "args_ScarabCloud": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"ScarabCloud\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "swarmCount": {
+          "description": "Swarm count.",
+          "type": "number",
+          "default": 1
+        },
+        "damage": {
+          "description": "Damage dealt per hit (HP).",
+          "type": "number",
+          "default": 1.5
+        },
+        "cloudRadius": {
+          "description": "Cloud radius in blocks.",
+          "type": "number",
+          "default": 2.2
+        },
+        "chaseSpeed": {
+          "description": "Chase speed.",
+          "type": "number",
+          "default": 4
+        },
+        "huntRange": {
+          "description": "Hunt range.",
+          "type": "number",
+          "default": 14
+        },
+        "lifetimeSec": {
+          "description": "Lifetime in seconds before it expires.",
+          "type": "number",
+          "default": 7
+        },
+        "slowMult": {
+          "description": "Walk-speed multiplier applied to slowed targets (0.5 = half speed).",
+          "type": "number",
+          "default": 0.75
+        },
+        "particleIntensity": {
+          "description": "Particle amount multiplier (1 = normal).",
+          "type": "number",
+          "default": 1
+        },
+        "particleColor": {
+          "description": "Particle colour as \"r,g,b[,a]\" (0-255). A colour resolved from the casting item/rune overrides it.",
+          "type": "string"
+        },
+        "sound": {
+          "description": "Sound asset path played on cast/launch (e.g. \"albase:sounds/runes/x\"). Empty = effect default or none.",
+          "type": "string"
+        },
+        "hitSound": {
+          "description": "Sound asset path played when a target is hit.",
+          "type": "string"
+        }
+      }
+    },
+    "args_HarvestFruit": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"HarvestFruit\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "width": {
+          "description": "Width in blocks.",
+          "type": "number",
+          "default": 6
+        },
+        "height": {
+          "description": "Height in blocks.",
+          "type": "number",
+          "default": 12
+        },
+        "stepMs": {
+          "description": "Delay between successive steps, in milliseconds.",
+          "type": "number",
+          "default": 90
+        },
+        "particleColor": {
+          "description": "Particle colour as \"r,g,b[,a]\" (0-255). A colour resolved from the casting item/rune overrides it.",
+          "type": "string"
+        }
+      }
+    },
+    "args_RipeFruitNearby": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"RipeFruitNearby\" condition. Unknown keys are ignored.",
+      "properties": {
+        "width": {
+          "description": "Width in blocks.",
+          "type": "number",
+          "default": 6
+        },
+        "height": {
+          "description": "Height in blocks.",
+          "type": "number",
+          "default": 12
+        }
+      }
+    },
+    "args_WaterFarmland": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"WaterFarmland\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "width": {
+          "description": "Width in blocks.",
+          "type": "number",
+          "default": 7
+        },
+        "down": {
+          "description": "Blocks below the feet searched for dry farmland.",
+          "type": "number",
+          "default": 3
+        },
+        "up": {
+          "description": "Blocks above the feet searched for dry farmland.",
+          "type": "number",
+          "default": 2
+        },
+        "stepMs": {
+          "description": "Delay between successive steps, in milliseconds.",
+          "type": "number",
+          "default": 40
+        },
+        "particleColor": {
+          "description": "Particle colour as \"r,g,b[,a]\" (0-255). A colour resolved from the casting item/rune overrides it.",
+          "type": "string"
+        }
+      }
+    },
+    "args_GatherItems": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"GatherItems\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "radius": {
+          "description": "Radius in blocks.",
+          "type": "number",
+          "default": 10
+        },
+        "maxItems": {
+          "description": "Max items.",
+          "type": "number",
+          "default": 64
+        },
+        "stepMs": {
+          "description": "Delay between successive steps, in milliseconds.",
+          "type": "number",
+          "default": 30
+        },
+        "particleColor": {
+          "description": "Particle colour as \"r,g,b[,a]\" (0-255). A colour resolved from the casting item/rune overrides it.",
+          "type": "string"
+        }
+      }
+    },
+    "args_UtilityTargetsNearby": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"UtilityTargetsNearby\" condition. Unknown keys are ignored.",
+      "properties": {
+        "kind": {
+          "description": "\"dryfarmland\" (Staff of the Nile) or \"items\" (Staff of the Desert Wind).",
+          "type": "string"
+        },
+        "width": {
+          "description": "Width in blocks.",
+          "type": "number",
+          "default": 7
+        },
+        "down": {
+          "description": "Blocks below the feet searched for dry farmland.",
+          "type": "number",
+          "default": 3
+        },
+        "up": {
+          "description": "Blocks above the feet searched for dry farmland.",
+          "type": "number",
+          "default": 2
+        },
+        "radius": {
+          "description": "Item search radius in blocks.",
+          "type": "number",
+          "default": 10
+        }
+      }
+    },
+    "args_SummonAlly": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"SummonAlly\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "entityCode": {
+          "description": "Entity code (domain:code).",
+          "type": "string"
+        },
+        "lifetimeSec": {
+          "description": "Lifetime in seconds before it expires.",
+          "type": "number",
+          "default": 30
+        },
+        "maxActive": {
+          "description": "Maximum allies alive per caster (min 1).",
+          "type": "number",
+          "default": 1
+        },
+        "particleColor": {
+          "description": "Particle colour as \"r,g,b[,a]\" (0-255). A colour resolved from the casting item/rune overrides it.",
+          "type": "string"
+        }
+      }
+    },
+    "args_Damage": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"Damage\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "amount": {
+          "description": "Damage dealt (HP). Alias: \"damage\".",
+          "type": "number",
+          "default": 0
+        },
+        "damage": {
+          "description": "Alias of \"amount\".",
+          "type": "number"
+        },
+        "damageType": {
+          "description": "Vanilla EnumDamageType name (case-insensitive), e.g. BluntAttack, PiercingAttack, SlashingAttack, Fire, Poison.",
+          "type": "string",
+          "default": "BluntAttack"
+        },
+        "scaleBySource": {
+          "description": "Scale the damage by the source entity's damage stats (true/false; 0/1 also accepted).",
+          "type": [
+            "boolean",
+            "number"
+          ],
+          "default": false
+        }
+      }
+    },
+    "args_Dash": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"Dash\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "dashSpeed": {
+          "description": "Dash speed.",
+          "type": "number",
+          "default": 0.6
+        },
+        "damage": {
+          "description": "Damage dealt per hit (HP).",
+          "type": "number",
+          "default": 0
+        },
+        "dashDamageRadius": {
+          "description": "Radius in blocks around the dashing caster in which entities take dash damage.",
+          "type": "number",
+          "default": 3
+        },
+        "dashKnockback": {
+          "description": "Knockback applied to entities hit by the dash.",
+          "type": "number",
+          "default": 0
+        },
+        "particleIntensity": {
+          "description": "Particle amount multiplier (1 = normal).",
+          "type": "number",
+          "default": 1
+        },
+        "dashMs": {
+          "description": "Dash duration in milliseconds.",
+          "type": "number",
+          "default": 400
+        },
+        "jumpFromDash": {
+          "description": "Flag: > 0.5 adds a jump at the end of the dash.",
+          "type": "number",
+          "default": 0
+        },
+        "jumpForce": {
+          "description": "Upward speed of the follow-up jump.",
+          "type": "number",
+          "default": 0.42
+        },
+        "dashWallSlowMult": {
+          "description": "Walk-speed multiplier for enemies the dash pushes into a wall (1 = no slow).",
+          "type": "number",
+          "default": 1
+        },
+        "dashWallSlowDurationSec": {
+          "description": "Duration of the wall slow, in seconds.",
+          "type": "number",
+          "default": 1
+        },
+        "dashWallSlowThreshold": {
+          "description": "Minimum impact speed for the wall slow to apply (0 = always).",
+          "type": "number",
+          "default": 0
+        },
+        "sound": {
+          "description": "Sound asset path played on cast/launch (e.g. \"albase:sounds/runes/x\"). Empty = effect default or none.",
+          "type": "string"
+        },
+        "strength": {
+          "description": "Strength.",
+          "type": "number",
+          "default": 1.2
+        }
+      }
+    },
+    "args_Grab": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"Grab\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "windupMs": {
+          "description": "Wind-up delay before the effect starts, in milliseconds.",
+          "type": "number",
+          "default": 150
+        },
+        "grabMs": {
+          "description": "Grab, in milliseconds.",
+          "type": "number",
+          "default": 2500
+        },
+        "victimWalkSpeedMult": {
+          "description": "Victim walk speed multiplier.",
+          "type": "number",
+          "default": 0.08
+        },
+        "damage": {
+          "description": "Damage dealt per hit (HP).",
+          "type": "number",
+          "default": 2
+        },
+        "damageIntervalMs": {
+          "description": "Damage interval, in milliseconds.",
+          "type": "number",
+          "default": 500
+        },
+        "maxRange": {
+          "description": "Maximum range in blocks.",
+          "type": "number",
+          "default": 6
+        },
+        "healCasterPct": {
+          "description": "Fraction of the damage dealt that heals the caster (0.2 = 20%).",
+          "type": "number",
+          "default": 0
+        },
+        "particleIntensity": {
+          "description": "Particle amount multiplier (1 = normal).",
+          "type": "number",
+          "default": 1
+        },
+        "coneDot": {
+          "description": "Cone width as the minimum dot product between the look direction and the target direction (higher = narrower).",
+          "type": "number",
+          "default": 0.3
+        },
+        "maxTargets": {
+          "description": "Maximum number of targets affected; 0 = unlimited.",
+          "type": "number",
+          "default": 0
+        },
+        "damageTier": {
+          "description": "Damage tier (armour penetration tier) of the hits.",
+          "type": "number",
+          "default": 0
+        },
+        "particleColor": {
+          "description": "Particle colour as \"r,g,b[,a]\" (0-255). A colour resolved from the casting item/rune overrides it.",
+          "type": "string"
+        },
+        "sound": {
+          "description": "Sound asset path played on cast/launch (e.g. \"albase:sounds/runes/x\"). Empty = effect default or none.",
+          "type": "string"
+        },
+        "tickSound": {
+          "description": "Sound asset path played on each damage tick.",
+          "type": "string"
+        }
+      }
+    },
+    "args_Hook": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"Hook\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "windupMs": {
+          "description": "Wind-up delay before the effect starts, in milliseconds.",
+          "type": "number",
+          "default": 250
+        },
+        "pullMs": {
+          "description": "Pull, in milliseconds.",
+          "type": "number",
+          "default": 850
+        },
+        "pullSpeed": {
+          "description": "Pull speed.",
+          "type": "number",
+          "default": 0.12
+        },
+        "maxPlayerMotion": {
+          "description": "Max player motion.",
+          "type": "number",
+          "default": 0.22
+        },
+        "maxRange": {
+          "description": "Maximum range in blocks.",
+          "type": "number",
+          "default": 20
+        },
+        "grappleStopDistance": {
+          "description": "Grapple stop distance.",
+          "type": "number",
+          "default": 2
+        },
+        "particleIntensity": {
+          "description": "Particle amount multiplier (1 = normal).",
+          "type": "number",
+          "default": 1
+        },
+        "coneDot": {
+          "description": "Cone width as the minimum dot product between the look direction and the target direction (higher = narrower).",
+          "type": "number",
+          "default": 0.96
+        },
+        "maxTargets": {
+          "description": "Maximum number of targets affected; 0 = unlimited.",
+          "type": "number",
+          "default": 0
+        },
+        "grapple": {
+          "description": "Flag: > 0.5 pulls the caster to the target instead of pulling enemies.",
+          "type": [
+            "number",
+            "boolean"
+          ],
+          "default": 0
+        },
+        "particleColor": {
+          "description": "Particle colour as \"r,g,b[,a]\" (0-255). A colour resolved from the casting item/rune overrides it.",
+          "type": "string"
+        },
+        "sound": {
+          "description": "Sound asset path played on cast/launch (e.g. \"albase:sounds/runes/x\"). Empty = effect default or none.",
+          "type": "string"
+        }
+      }
+    },
+    "args_Knockback": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"Knockback\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "radius": {
+          "description": "Radius in blocks. Alias: \"explosionRadius\".",
+          "type": "number",
+          "default": 12
+        },
+        "explosionRadius": {
+          "description": "Explosion radius in blocks.",
+          "type": "number"
+        },
+        "knockbackPower": {
+          "description": "Knockback strength. Alias: \"knockbackStrength\".",
+          "type": "number",
+          "default": 1.5
+        },
+        "knockbackStrength": {
+          "description": "Alias of \"knockbackPower\".",
+          "type": "number"
+        },
+        "sound": {
+          "description": "Sound asset path played on cast/launch (e.g. \"albase:sounds/runes/x\"). Empty = effect default or none.",
+          "type": "string",
+          "default": "game:sounds/effect/rockslide.ogg"
+        },
+        "messageLangKey": {
+          "description": "Lang key of a chat message sent to affected players. Empty = none.",
+          "type": "string"
+        },
+        "knockbackY": {
+          "description": "Vertical knockback (upward push) applied to hit entities.",
+          "type": "number",
+          "default": 0.3
+        }
+      }
+    },
+    "args_LifeDrain": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"LifeDrain\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "radius": {
+          "description": "Radius in blocks.",
+          "type": "number",
+          "default": 8
+        },
+        "damage": {
+          "description": "Damage dealt per hit (HP).",
+          "type": "number",
+          "default": 3
+        },
+        "healPercent": {
+          "description": "Fraction healed (0.2 = 20%).",
+          "type": "number",
+          "default": 0.3
+        },
+        "particleIntensity": {
+          "description": "Particle amount multiplier (1 = normal).",
+          "type": "number",
+          "default": 1
+        },
+        "particleColor": {
+          "description": "Particle colour as \"r,g,b[,a]\" (0-255). A colour resolved from the casting item/rune overrides it.",
+          "type": "string"
+        }
+      }
+    },
+    "args_Projectile": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"Projectile\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "count": {
+          "description": "Number of projectiles (1-12). Alias: \"projectileCount\".",
+          "type": "number",
+          "default": 1
+        },
+        "projectileCount": {
+          "description": "Number of projectiles.",
+          "type": "number"
+        },
+        "speed": {
+          "description": "Projectile speed (min 0.05). Alias: \"projectileSpeed\".",
+          "type": "number",
+          "default": 0.8
+        },
+        "projectileSpeed": {
+          "description": "Projectile speed.",
+          "type": "number"
+        },
+        "lifetimeSec": {
+          "description": "Lifetime in seconds before it expires.",
+          "type": "number",
+          "default": 3
+        },
+        "spreadAngle": {
+          "description": "Fan angle in degrees (0-360). Alias: \"projectileSpread\".",
+          "type": "number",
+          "default": 0
+        },
+        "projectileSpread": {
+          "description": "Spread angle between projectiles, in degrees.",
+          "type": "number"
+        },
+        "startOffsetY": {
+          "description": "Spawn height above the caster's feet, in blocks.",
+          "type": "number",
+          "default": 1
+        },
+        "startOffsetForward": {
+          "description": "Spawn distance in front of the caster, in blocks.",
+          "type": "number",
+          "default": 0.8
+        },
+        "hitRadius": {
+          "description": "Collision radius with entities, in blocks.",
+          "type": "number",
+          "default": 1.2
+        },
+        "onHitRadius": {
+          "description": "Radius in blocks of the impact area. Alias: \"explosionRadius\".",
+          "type": "number",
+          "default": 4
+        },
+        "explosionRadius": {
+          "description": "Explosion radius in blocks.",
+          "type": "number"
+        },
+        "wallStop": {
+          "description": "Explode when hitting a solid block (true/false; 0/1 also accepted).",
+          "type": [
+            "boolean",
+            "number"
+          ],
+          "default": true
+        },
+        "homing": {
+          "description": "Projectiles home onto the nearest enemy (true/false; 0/1 also accepted).",
+          "type": [
+            "boolean",
+            "number"
+          ],
+          "default": false
+        },
+        "homingRange": {
+          "description": "Range in blocks in which a homing target is searched.",
+          "type": "number",
+          "default": 15
+        },
+        "homingStrength": {
+          "description": "How strongly it turns toward the target per tick (0-1).",
+          "type": "number",
+          "default": 0.04
+        },
+        "particleIntensity": {
+          "description": "Particle amount multiplier (1 = normal).",
+          "type": "number",
+          "default": 1
+        },
+        "childDefId": {
+          "description": "Id of another ability def executed on impact (in addition to nested \"then\" effects).",
+          "type": "string"
+        },
+        "sound": {
+          "description": "Sound asset path played on cast/launch (e.g. \"albase:sounds/runes/x\"). Empty = effect default or none.",
+          "type": "string"
+        },
+        "trailKind": {
+          "description": "Particle kind of the trail (e.g. auraSphere).",
+          "type": "string",
+          "default": "auraSphere"
+        },
+        "explosionSound": {
+          "description": "Sound asset path played on explosion.",
+          "type": "string"
+        },
+        "explosionSoundVolume": {
+          "description": "Explosion sound volume.",
+          "type": "number",
+          "default": 1
+        },
+        "explosionSoundRange": {
+          "description": "Explosion sound range.",
+          "type": "number",
+          "default": 32
+        },
+        "color": {
+          "description": "Particle colour \"r,g,b[,a]\".",
+          "type": "string"
+        }
+      }
+    },
+    "args_Repulse": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"Repulse\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "radius": {
+          "description": "Radius in blocks.",
+          "type": "number",
+          "default": 6
+        },
+        "knockback": {
+          "description": "Horizontal knockback strength applied to hit entities.",
+          "type": "number",
+          "default": 0.6
+        },
+        "stunMs": {
+          "description": "Stun, in milliseconds.",
+          "type": "number",
+          "default": 600
+        },
+        "particleIntensity": {
+          "description": "Particle amount multiplier (1 = normal).",
+          "type": "number",
+          "default": 1
+        },
+        "particleColor": {
+          "description": "Particle colour as \"r,g,b[,a]\" (0-255). A colour resolved from the casting item/rune overrides it.",
+          "type": "string"
+        }
+      }
+    },
+    "args_SandAnchor": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"SandAnchor\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "anchorDurationSec": {
+          "description": "Anchor duration, in seconds.",
+          "type": "number",
+          "default": 5
+        },
+        "speedBuff": {
+          "description": "Speed buff.",
+          "type": "number",
+          "default": 0
+        },
+        "returnDamage": {
+          "description": "Return damage (HP).",
+          "type": "number",
+          "default": 0
+        },
+        "returnRadius": {
+          "description": "Return radius in blocks.",
+          "type": "number",
+          "default": 0
+        },
+        "particleIntensity": {
+          "description": "Particle amount multiplier (1 = normal).",
+          "type": "number",
+          "default": 1
+        },
+        "snareRadius": {
+          "description": "Snare radius in blocks.",
+          "type": "number",
+          "default": 0
+        },
+        "snareDurationSec": {
+          "description": "Snare duration, in seconds.",
+          "type": "number",
+          "default": 0
+        },
+        "snareSlowMult": {
+          "description": "Snare slow multiplier.",
+          "type": "number",
+          "default": 0.5
+        },
+        "pullStrength": {
+          "description": "Strength of the pull toward the centre.",
+          "type": "number",
+          "default": 0
+        },
+        "trailDotDps": {
+          "description": "Trail dot damage per second.",
+          "type": "number",
+          "default": 0
+        },
+        "trailDurationSec": {
+          "description": "Trail duration, in seconds.",
+          "type": "number",
+          "default": 0
+        },
+        "anchorTrapDps": {
+          "description": "Anchor trap damage per second.",
+          "type": "number",
+          "default": 0
+        },
+        "anchorTrapRadius": {
+          "description": "Anchor trap radius in blocks.",
+          "type": "number",
+          "default": 0
+        },
+        "anchorTrapSlowMult": {
+          "description": "Anchor trap slow multiplier.",
+          "type": "number",
+          "default": 0.5
+        },
+        "anchorTrapSlowDuration": {
+          "description": "Anchor trap slow duration.",
+          "type": "number",
+          "default": 0
+        },
+        "anchorPullStrength": {
+          "description": "Anchor pull strength.",
+          "type": "number",
+          "default": 0
+        },
+        "anchorPullRadius": {
+          "description": "Anchor pull radius in blocks.",
+          "type": "number",
+          "default": 0
+        },
+        "swapWithEnemy": {
+          "description": "Swap with enemy.",
+          "type": "number",
+          "default": 0
+        },
+        "canReturnEarly": {
+          "description": "Can return early.",
+          "type": "number",
+          "default": 0
+        },
+        "placementCooldownSeconds": {
+          "description": "Placement cooldown, in seconds.",
+          "type": "number",
+          "default": -1
+        },
+        "returnCooldownSeconds": {
+          "description": "Return cooldown, in seconds (default: baseCooldown).",
+          "type": "number"
+        },
+        "particleColor": {
+          "description": "Particle colour as \"r,g,b[,a]\" (0-255). A colour resolved from the casting item/rune overrides it.",
+          "type": "string"
+        },
+        "returnSound": {
+          "description": "Sound asset path played on return.",
+          "type": "string"
+        },
+        "explosionSound": {
+          "description": "Sound asset path played on explosion.",
+          "type": "string"
+        },
+        "castSound": {
+          "description": "Sound asset path played when the effect is cast.",
+          "type": "string"
+        }
+      }
+    },
+    "args_SandTornado": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"SandTornado\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "maxRange": {
+          "description": "Maximum range in blocks.",
+          "type": "number",
+          "default": 8
+        },
+        "travelSpeed": {
+          "description": "Travel speed of the wave/projectile.",
+          "type": "number",
+          "default": 3
+        },
+        "radius": {
+          "description": "Radius in blocks.",
+          "type": "number",
+          "default": 3.5
+        },
+        "damage": {
+          "description": "Damage dealt per hit (HP).",
+          "type": "number",
+          "default": 2
+        },
+        "burstMult": {
+          "description": "Burst multiplier.",
+          "type": "number",
+          "default": 3
+        },
+        "pullStrength": {
+          "description": "Strength of the pull toward the centre.",
+          "type": "number",
+          "default": 0.05
+        },
+        "liftStrength": {
+          "description": "Lift strength.",
+          "type": "number",
+          "default": 0.07
+        },
+        "slowMult": {
+          "description": "Walk-speed multiplier applied to slowed targets (0.5 = half speed).",
+          "type": "number",
+          "default": 0.7
+        },
+        "burstKnockback": {
+          "description": "Burst knockback.",
+          "type": "number",
+          "default": 0.9
+        },
+        "particleIntensity": {
+          "description": "Particle amount multiplier (1 = normal).",
+          "type": "number",
+          "default": 1
+        },
+        "particleColor": {
+          "description": "Particle colour as \"r,g,b[,a]\" (0-255). A colour resolved from the casting item/rune overrides it.",
+          "type": "string"
+        },
+        "sound": {
+          "description": "Sound asset path played on cast/launch (e.g. \"albase:sounds/runes/x\"). Empty = effect default or none.",
+          "type": "string"
+        },
+        "hitSound": {
+          "description": "Sound asset path played when a target is hit.",
+          "type": "string"
+        }
+      }
+    },
+    "args_SandWave": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"SandWave\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "maxRange": {
+          "description": "Maximum range in blocks.",
+          "type": "number",
+          "default": 16
+        },
+        "wallWidth": {
+          "description": "Wall width.",
+          "type": "number",
+          "default": 5
+        },
+        "wallHeight": {
+          "description": "Wall height.",
+          "type": "number",
+          "default": 3
+        },
+        "travelSpeed": {
+          "description": "Travel speed of the wave/projectile.",
+          "type": "number",
+          "default": 10
+        },
+        "damage": {
+          "description": "Damage dealt per hit (HP).",
+          "type": "number",
+          "default": 14
+        },
+        "knockback": {
+          "description": "Horizontal knockback strength applied to hit entities.",
+          "type": "number",
+          "default": 0.4
+        },
+        "knockbackY": {
+          "description": "Vertical knockback (upward push) applied to hit entities.",
+          "type": "number",
+          "default": 0.35
+        },
+        "particleIntensity": {
+          "description": "Particle amount multiplier (1 = normal).",
+          "type": "number",
+          "default": 1
+        },
+        "slowMult": {
+          "description": "Walk-speed multiplier applied to slowed targets (0.5 = half speed).",
+          "type": "number",
+          "default": 0.5
+        },
+        "slowDurationSec": {
+          "description": "Slow duration, in seconds.",
+          "type": "number",
+          "default": 3
+        },
+        "healCasterPct": {
+          "description": "Fraction of the damage dealt that heals the caster (0.2 = 20%).",
+          "type": "number",
+          "default": 0
+        },
+        "echoDelaySec": {
+          "description": "Echo delay, in seconds.",
+          "type": "number",
+          "default": 0
+        },
+        "echoDamageMult": {
+          "description": "Echo damage multiplier.",
+          "type": "number",
+          "default": 0.5
+        },
+        "boomerangReturnMult": {
+          "description": "Boomerang return multiplier.",
+          "type": "number",
+          "default": 0
+        },
+        "waveLingerDps": {
+          "description": "Wave linger damage per second.",
+          "type": "number",
+          "default": 0
+        },
+        "waveLingerDuration": {
+          "description": "Wave linger duration.",
+          "type": "number",
+          "default": 0
+        },
+        "waveLingerRadius": {
+          "description": "Wave linger radius in blocks.",
+          "type": "number",
+          "default": 0
+        },
+        "waveTrailDps": {
+          "description": "Wave trail damage per second.",
+          "type": "number",
+          "default": 0
+        },
+        "waveTrailDotDuration": {
+          "description": "Wave trail dot duration.",
+          "type": "number",
+          "default": 0
+        },
+        "dashMode": {
+          "description": "Dash mode.",
+          "type": "number",
+          "default": 0
+        },
+        "dashSpeed": {
+          "description": "Dash speed (default: travelSpeed).",
+          "type": "number"
+        },
+        "dashMs": {
+          "description": "Dash duration in milliseconds.",
+          "type": "number",
+          "default": -1
+        },
+        "dashDamage": {
+          "description": "Dash damage (HP).",
+          "type": "number",
+          "default": 0
+        },
+        "dashDamageRadius": {
+          "description": "Radius in blocks around the dashing caster in which entities take dash damage.",
+          "type": "number",
+          "default": 3
+        },
+        "dashKnockback": {
+          "description": "Knockback applied to entities hit by the dash.",
+          "type": "number",
+          "default": 0
+        },
+        "jumpFromDash": {
+          "description": "Flag: > 0.5 adds a jump at the end of the dash.",
+          "type": "number",
+          "default": 0
+        },
+        "jumpForce": {
+          "description": "Upward speed of the follow-up jump.",
+          "type": "number",
+          "default": 0.42
+        },
+        "dashWallSlowMult": {
+          "description": "Walk-speed multiplier for enemies the dash pushes into a wall (1 = no slow).",
+          "type": "number",
+          "default": 1
+        },
+        "dashWallSlowDurationSec": {
+          "description": "Duration of the wall slow, in seconds.",
+          "type": "number",
+          "default": 1
+        },
+        "dashWallSlowThreshold": {
+          "description": "Minimum impact speed for the wall slow to apply (0 = always).",
+          "type": "number",
+          "default": 0
+        },
+        "particleColor": {
+          "description": "Particle colour as \"r,g,b[,a]\" (0-255). A colour resolved from the casting item/rune overrides it.",
+          "type": "string"
+        },
+        "sound": {
+          "description": "Sound asset path played on cast/launch (e.g. \"albase:sounds/runes/x\"). Empty = effect default or none.",
+          "type": "string"
+        },
+        "hitSound": {
+          "description": "Sound asset path played when a target is hit.",
+          "type": "string"
+        }
+      }
+    },
+    "args_Shield": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"Shield\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "duration": {
+          "description": "Duration.",
+          "type": "number",
+          "default": 3
+        },
+        "reduction": {
+          "description": "Reduction.",
+          "type": "number",
+          "default": 0.5
+        },
+        "particleIntensity": {
+          "description": "Particle amount multiplier (1 = normal).",
+          "type": "number",
+          "default": 1
+        },
+        "particleColor": {
+          "description": "Particle colour as \"r,g,b[,a]\" (0-255). A colour resolved from the casting item/rune overrides it.",
+          "type": "string"
+        }
+      }
+    },
+    "args_Teleport": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"Teleport\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "mode": {
+          "description": "\"random\" (default, within minRadius..maxRadius), \"directed\" (along the view vector by distance), \"target\" (targetX/Y/Z) or \"toEntity\" (primary target).",
+          "type": "string",
+          "default": "random"
+        },
+        "minRadius": {
+          "description": "Min radius in blocks.",
+          "type": "number",
+          "default": 3
+        },
+        "maxRadius": {
+          "description": "Max radius in blocks.",
+          "type": "number",
+          "default": 7
+        },
+        "distance": {
+          "description": "Distance (default: maxRadius).",
+          "type": "number"
+        },
+        "targetX": {
+          "description": "Target x.",
+          "type": "number",
+          "default": 0
+        },
+        "targetY": {
+          "description": "Target y.",
+          "type": "number",
+          "default": 0
+        },
+        "targetZ": {
+          "description": "Target z.",
+          "type": "number",
+          "default": 0
+        },
+        "particleIntensity": {
+          "description": "Particle amount multiplier (1 = normal).",
+          "type": "number",
+          "default": 1
+        },
+        "sound": {
+          "description": "Sound asset path played on cast/launch (e.g. \"albase:sounds/runes/x\"). Empty = effect default or none.",
+          "type": "string"
+        },
+        "leaveZoneAtOrigin": {
+          "description": "Leave zone at origin (flag: > 0.5 = on).",
+          "type": [
+            "number",
+            "boolean"
+          ],
+          "default": 0
+        },
+        "leaveZoneAtDest": {
+          "description": "Leave zone at dest (flag: > 0.5 = on).",
+          "type": [
+            "number",
+            "boolean"
+          ],
+          "default": 0
+        },
+        "impactAtOrigin": {
+          "description": "Impact at origin (flag: > 0.5 = on).",
+          "type": [
+            "number",
+            "boolean"
+          ],
+          "default": 0
+        },
+        "miniZoneRadius": {
+          "description": "Radius of the lingering mini-zone, in blocks.",
+          "type": "number",
+          "default": 3
+        },
+        "miniZoneDps": {
+          "description": "Damage per second inside the lingering mini-zone.",
+          "type": "number",
+          "default": 6
+        },
+        "miniZoneDurationSec": {
+          "description": "Duration of the lingering mini-zone, in seconds.",
+          "type": "number",
+          "default": 3
+        },
+        "miniZonePullStrength": {
+          "description": "Pull strength of the lingering mini-zone (0 = none).",
+          "type": "number",
+          "default": 0
+        },
+        "color": {
+          "description": "Particle colour as packed RGBA int; -1 = default.",
+          "type": "number",
+          "default": -1
+        },
+        "teleportDamage": {
+          "description": "Teleport damage (HP).",
+          "type": "number",
+          "default": 0
+        },
+        "teleportRadius": {
+          "description": "Teleport radius in blocks.",
+          "type": "number",
+          "default": 0
+        },
+        "teleportKnockback": {
+          "description": "Teleport knockback.",
+          "type": "number",
+          "default": 0
+        },
+        "teleportKnockbackY": {
+          "description": "Teleport knockback y.",
+          "type": "number",
+          "default": 0.2
+        }
+      }
+    },
+    "args_Tracker": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"Tracker\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "encounterId": {
+          "description": "Encounter id whose boss is tracked.",
+          "type": "string"
+        },
+        "encounterIds": {
+          "description": "List of encounter ids whose bosses are tracked.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "trackAltar": {
+          "description": "Point to the nearest matching encounter altar block instead of the boss (true/false; 0/1 also accepted).",
+          "type": [
+            "boolean",
+            "number"
+          ],
+          "default": false
+        },
+        "altarBlockCodes": {
+          "description": "Block codes counted as altars (wildcards allowed).",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "color": {
+          "description": "Trail primary colour as packed int.",
+          "type": "number",
+          "default": 0
+        },
+        "colorSecondary": {
+          "description": "Trail secondary colour as packed int.",
+          "type": "number",
+          "default": 0
+        },
+        "trailDuration": {
+          "description": "Trail duration.",
+          "type": "number",
+          "default": 0
+        },
+        "trailVisibilityRange": {
+          "description": "Trail visibility range.",
+          "type": "number",
+          "default": 0
+        }
+      }
+    },
+    "args_VoidBarrage": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"VoidBarrage\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "projectileSpeed": {
+          "description": "Projectile speed.",
+          "type": "number",
+          "default": 0.8
+        },
+        "explosionRadius": {
+          "description": "Explosion radius in blocks.",
+          "type": "number",
+          "default": 5
+        },
+        "damage": {
+          "description": "Damage dealt per hit (HP).",
+          "type": "number",
+          "default": 8
+        },
+        "lifetimeSec": {
+          "description": "Lifetime in seconds before it expires.",
+          "type": "number",
+          "default": 3
+        },
+        "particleIntensity": {
+          "description": "Particle amount multiplier (1 = normal).",
+          "type": "number",
+          "default": 1
+        },
+        "projectileCount": {
+          "description": "Number of projectiles.",
+          "type": "number",
+          "default": 1
+        },
+        "projectileSpread": {
+          "description": "Spread angle between projectiles, in degrees.",
+          "type": "number",
+          "default": 0
+        },
+        "knockbackStrength": {
+          "description": "Knockback strength.",
+          "type": "number",
+          "default": 0.3
+        },
+        "knockbackY": {
+          "description": "Vertical knockback (upward push) applied to hit entities.",
+          "type": "number",
+          "default": 0.2
+        },
+        "homingStrength": {
+          "description": "How strongly it turns toward the target per tick (0-1).",
+          "type": "number",
+          "default": 0
+        },
+        "homingRadius": {
+          "description": "Homing radius in blocks.",
+          "type": "number",
+          "default": 8
+        },
+        "pierceCount": {
+          "description": "Number of enemies a projectile passes through before exploding.",
+          "type": "number",
+          "default": 0
+        },
+        "leaveZoneOnExplode": {
+          "description": "Leave zone on explode (flag: > 0.5 = on).",
+          "type": [
+            "number",
+            "boolean"
+          ],
+          "default": 0
+        },
+        "miniZoneRadius": {
+          "description": "Radius of the lingering mini-zone, in blocks.",
+          "type": "number",
+          "default": 2.5
+        },
+        "miniZoneDps": {
+          "description": "Damage per second inside the lingering mini-zone.",
+          "type": "number",
+          "default": 4
+        },
+        "miniZoneDurationSec": {
+          "description": "Duration of the lingering mini-zone, in seconds.",
+          "type": "number",
+          "default": 3
+        },
+        "miniZonePullStrength": {
+          "description": "Pull strength of the lingering mini-zone (0 = none).",
+          "type": "number",
+          "default": 0
+        },
+        "teleportToImpact": {
+          "description": "Teleport to impact (flag: > 0.5 = on).",
+          "type": [
+            "number",
+            "boolean"
+          ],
+          "default": 0
+        },
+        "particleColor": {
+          "description": "Particle colour as \"r,g,b[,a]\" (0-255). A colour resolved from the casting item/rune overrides it.",
+          "type": "string"
+        },
+        "sound": {
+          "description": "Sound asset path played on cast/launch (e.g. \"albase:sounds/runes/x\"). Empty = effect default or none.",
+          "type": "string"
+        },
+        "explosionSound": {
+          "description": "Sound asset path played on explosion.",
+          "type": "string"
+        }
+      }
+    },
+    "args_VoidZone": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"VoidZone\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "maxRadius": {
+          "description": "Max radius in blocks.",
+          "type": "number",
+          "default": 6
+        },
+        "growDurationSec": {
+          "description": "Grow duration, in seconds.",
+          "type": "number",
+          "default": 3
+        },
+        "dpsInZone": {
+          "description": "Dps in zone.",
+          "type": "number",
+          "default": 4
+        },
+        "tickIntervalMs": {
+          "description": "Tick interval, in milliseconds.",
+          "type": "number",
+          "default": 500
+        },
+        "lifetimeSec": {
+          "description": "Lifetime in seconds before it expires.",
+          "type": "number",
+          "default": 8
+        },
+        "particleIntensity": {
+          "description": "Particle amount multiplier (1 = normal).",
+          "type": "number",
+          "default": 1
+        },
+        "pullStrength": {
+          "description": "Strength of the pull toward the centre.",
+          "type": "number",
+          "default": 0
+        },
+        "healCasterPct": {
+          "description": "Fraction of the damage dealt that heals the caster (0.2 = 20%).",
+          "type": "number",
+          "default": 0
+        },
+        "attachToCaster": {
+          "description": "Attach to caster (flag: > 0.5 = on).",
+          "type": [
+            "number",
+            "boolean"
+          ],
+          "default": 0
+        },
+        "slowMult": {
+          "description": "Walk-speed multiplier applied to slowed targets (0.5 = half speed).",
+          "type": "number",
+          "default": 0
+        },
+        "explodeOnEnd": {
+          "description": "Explode on end (flag: > 0.5 = on).",
+          "type": [
+            "number",
+            "boolean"
+          ],
+          "default": 0
+        },
+        "explodeDamage": {
+          "description": "Explode damage (HP).",
+          "type": "number",
+          "default": 0
+        },
+        "explodeRadiusMult": {
+          "description": "Explode radius multiplier.",
+          "type": "number",
+          "default": 1
+        },
+        "particleColor": {
+          "description": "Particle colour as \"r,g,b[,a]\" (0-255). A colour resolved from the casting item/rune overrides it.",
+          "type": "string"
+        },
+        "sound": {
+          "description": "Sound asset path played on cast/launch (e.g. \"albase:sounds/runes/x\"). Empty = effect default or none.",
+          "type": "string"
+        },
+        "tickSound": {
+          "description": "Sound asset path played on each damage tick.",
+          "type": "string"
+        }
+      }
+    },
+    "args_GuidedMissile": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"GuidedMissile\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "speed": {
+          "description": "Travel speed.",
+          "type": "number",
+          "default": 14
+        },
+        "turnRateDeg": {
+          "description": "Turn rate, in degrees.",
+          "type": "number",
+          "default": 220
+        },
+        "homingTurnRateDeg": {
+          "description": "Homing turn rate, in degrees.",
+          "type": "number",
+          "default": 140
+        },
+        "lifetimeSec": {
+          "description": "Lifetime in seconds before it expires.",
+          "type": "number",
+          "default": 6
+        },
+        "steerRange": {
+          "description": "Steer range.",
+          "type": "number",
+          "default": 48
+        },
+        "homingRange": {
+          "description": "Range in blocks in which a homing target is searched.",
+          "type": "number",
+          "default": 9
+        },
+        "damage": {
+          "description": "Damage dealt per hit (HP).",
+          "type": "number",
+          "default": 6
+        },
+        "damageTier": {
+          "description": "Damage tier (armour penetration tier) of the hits.",
+          "type": "number",
+          "default": 0
+        },
+        "radius": {
+          "description": "Radius in blocks.",
+          "type": "number",
+          "default": 2.5
+        },
+        "knockback": {
+          "description": "Horizontal knockback strength applied to hit entities.",
+          "type": "number",
+          "default": 0.35
+        },
+        "particleColor": {
+          "description": "Particle colour as \"r,g,b[,a]\" (0-255). A colour resolved from the casting item/rune overrides it.",
+          "type": "string"
+        },
+        "trailColor": {
+          "description": "Trail color.",
+          "type": "string"
+        },
+        "sound": {
+          "description": "Sound asset path played on cast/launch (e.g. \"albase:sounds/runes/x\"). Empty = effect default or none.",
+          "type": "string"
+        },
+        "hitSound": {
+          "description": "Sound asset path played when a target is hit.",
+          "type": "string"
+        },
+        "count": {
+          "description": "Number of particles/projectiles.",
+          "type": "number",
+          "default": 1
+        },
+        "spreadDeg": {
+          "description": "Spread, in degrees.",
+          "type": "number",
+          "default": 14
+        }
+      }
+    },
+    "args_FallingStar": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"FallingStar\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "mode": {
+          "description": "Aspect/mode number of the effect (0 = base behaviour; see the effect description for other modes).",
+          "type": "number",
+          "default": 0
+        },
+        "range": {
+          "description": "Range in blocks.",
+          "type": "number",
+          "default": 24
+        },
+        "delaySec": {
+          "description": "Delay, in seconds.",
+          "type": "number",
+          "default": 1.5
+        },
+        "radius": {
+          "description": "Radius in blocks.",
+          "type": "number",
+          "default": 3.5
+        },
+        "damage": {
+          "description": "Damage dealt per hit (HP).",
+          "type": "number",
+          "default": 30
+        },
+        "stars": {
+          "description": "Stars.",
+          "type": "number",
+          "default": 5
+        },
+        "impactSound": {
+          "description": "Sound asset path played on impact.",
+          "type": "string",
+          "default": "alzenith:sounds/creature/moon/selenarch-meteor"
+        },
+        "wellSec": {
+          "description": "Well, in seconds.",
+          "type": "number",
+          "default": 10
+        },
+        "wellRadius": {
+          "description": "Well radius in blocks.",
+          "type": "number",
+          "default": 6
+        },
+        "wellFactor": {
+          "description": "Well factor.",
+          "type": "number",
+          "default": 0.3
+        },
+        "domeSec": {
+          "description": "Dome, in seconds.",
+          "type": "number",
+          "default": 8
+        },
+        "domeRadius": {
+          "description": "Dome radius in blocks.",
+          "type": "number",
+          "default": 6
+        }
+      }
+    },
+    "args_SmallMoon": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"SmallMoon\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "mode": {
+          "description": "Aspect/mode number of the effect (0 = base behaviour; see the effect description for other modes).",
+          "type": "number",
+          "default": 0
+        },
+        "durationSec": {
+          "description": "Duration in seconds.",
+          "type": "number",
+          "default": 20
+        },
+        "pulseSec": {
+          "description": "Pulse, in seconds.",
+          "type": "number",
+          "default": 1.5
+        },
+        "range": {
+          "description": "Range in blocks.",
+          "type": "number",
+          "default": 6
+        },
+        "damage": {
+          "description": "Damage dealt per hit (HP).",
+          "type": "number",
+          "default": 6
+        },
+        "heal": {
+          "description": "Heal.",
+          "type": "number",
+          "default": 3
+        },
+        "orbs": {
+          "description": "Orbs.",
+          "type": "number",
+          "default": 3
+        },
+        "sound": {
+          "description": "Sound asset path played on cast/launch (e.g. \"albase:sounds/runes/x\"). Empty = effect default or none.",
+          "type": "string",
+          "default": "alzenith:sounds/voice/moonchime"
+        },
+        "markMult": {
+          "description": "Mark multiplier.",
+          "type": "number",
+          "default": 2.5
+        },
+        "markSec": {
+          "description": "Mark, in seconds.",
+          "type": "number",
+          "default": 3
+        }
+      }
+    },
+    "args_MoonCrescent": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"MoonCrescent\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "reach": {
+          "description": "Reach.",
+          "type": "number",
+          "default": 6
+        },
+        "strikeDelaySec": {
+          "description": "Strike delay, in seconds.",
+          "type": "number",
+          "default": 0.5
+        },
+        "aimMs": {
+          "description": "Aim, in milliseconds.",
+          "type": "number",
+          "default": 150
+        },
+        "satietyCost": {
+          "description": "Satiety the player pays for the extra effect.",
+          "type": "number",
+          "default": 30
+        },
+        "range": {
+          "description": "Range in blocks.",
+          "type": "number",
+          "default": 9
+        },
+        "width": {
+          "description": "Width in blocks.",
+          "type": "number",
+          "default": 2.5
+        },
+        "damage": {
+          "description": "Damage dealt per hit (HP).",
+          "type": "number",
+          "default": 14
+        },
+        "travelSec": {
+          "description": "Travel, in seconds.",
+          "type": "number",
+          "default": 0.5
+        },
+        "knockback": {
+          "description": "Horizontal knockback strength applied to hit entities.",
+          "type": "number",
+          "default": 0.35
+        },
+        "sound": {
+          "description": "Sound asset path played on cast/launch (e.g. \"albase:sounds/runes/x\"). Empty = effect default or none.",
+          "type": "string",
+          "default": "alzenith:sounds/lunar/crescent-swing"
+        }
+      }
+    },
+    "args_MoonlightOrb": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"MoonlightOrb\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "entityCode": {
+          "description": "Entity code (domain:code).",
+          "type": "string",
+          "default": "alzenith:moonlight-orb"
+        },
+        "startLifeSec": {
+          "description": "Start life, in seconds.",
+          "type": "number",
+          "default": 15
+        },
+        "maxLifeSec": {
+          "description": "Max life, in seconds.",
+          "type": "number",
+          "default": 60
+        },
+        "holdDistance": {
+          "description": "Hold distance.",
+          "type": "number",
+          "default": 6
+        },
+        "steerSpeed": {
+          "description": "Steer speed.",
+          "type": "number",
+          "default": 3
+        },
+        "itemCode": {
+          "description": "Item that controls the orb (default alzenith:moonlight-staff).",
+          "type": "string",
+          "default": "alzenith:moonlight-staff"
+        },
+        "sound": {
+          "description": "Sound asset path played on cast/launch (e.g. \"albase:sounds/runes/x\"). Empty = effect default or none.",
+          "type": "string",
+          "default": "alzenith:sounds/lunar/orb-cast"
+        }
+      }
+    },
+    "args_MoonLeap": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Args of the \"MoonLeap\" effect. Unknown keys are ignored. Numeric args may be overridden by rune/item scaling at runtime.",
+      "properties": {
+        "mode": {
+          "description": "Aspect/mode number of the effect (0 = base behaviour; see the effect description for other modes).",
+          "type": "number",
+          "default": 0
+        },
+        "color": {
+          "description": "Colour (default: \"200).",
+          "type": "number"
+        },
+        "launchPower": {
+          "description": "Launch power.",
+          "type": "number",
+          "default": 0.75
+        },
+        "vertical": {
+          "description": "Vertical.",
+          "type": "number",
+          "default": 0.55
+        },
+        "durationMs": {
+          "description": "Duration in milliseconds.",
+          "type": "number",
+          "default": 380
+        },
+        "sound": {
+          "description": "Sound asset path played on cast/launch (e.g. \"albase:sounds/runes/x\"). Empty = effect default or none.",
+          "type": "string",
+          "default": "alzenith:sounds/lunar/leap-rise"
+        },
+        "landDamage": {
+          "description": "Land damage (HP).",
+          "type": "number",
+          "default": 12
+        },
+        "landRadius": {
+          "description": "Land radius in blocks.",
+          "type": "number",
+          "default": 3.5
+        },
+        "knockback": {
+          "description": "Horizontal knockback strength applied to hit entities.",
+          "type": "number",
+          "default": 0.6
+        },
+        "dragDamage": {
+          "description": "Drag damage (HP).",
+          "type": "number",
+          "default": 8
+        },
+        "heightDamagePerBlock": {
+          "description": "Height damage per block.",
+          "type": "number",
+          "default": 3
+        },
+        "landSound": {
+          "description": "Sound asset path played on landing.",
+          "type": "string",
+          "default": "alzenith:sounds/lunar/leap-land"
+        },
+        "allyRange": {
+          "description": "Ally range.",
+          "type": "number",
+          "default": 20
+        },
+        "allyHeal": {
+          "description": "Ally heal.",
+          "type": "number",
+          "default": 10
+        },
+        "allySound": {
+          "description": "Sound asset path played on the ally action.",
+          "type": "string",
+          "default": "alzenith:sounds/lunar/leap-rise"
+        }
+      }
+    },
+    "effect": {
+      "type": "object",
+      "additionalProperties": true,
+      "title": "AbilityEffect",
+      "description": "One effect applied when the ability executes. Unknown types are skipped at runtime (logged).",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Effect handler id (matched case-insensitively). Accumulate: Adds stacks to the ability state and, when a threshold is reached, resets the stack and executes the nested \"Then\" effects. Used for Guardian Ward style effects; Area: Applies the child effects (Then) to every valid entity in a radius. The child effects see each entity as the primary target.; Cleanse: Removes one or more status effects from the primary target or source.; Damage: Deals damage to the primary target or to all targets in the resolved ability target.; Dash: Dash: launches the source forward, optionally damaging/knocking back entities, applying a wall-slow or a follow-up jump. In proc mode it only multiplies current; DashImpulse: Dash impulse: launch the source in look direction, deal small self-damage. Stacks increase self-damage and reset after the decay window.; Def: Executes a registered child AbilityDef by id. The child ability gets a clone of the current context, preserving source and registries. Useful for composing reus; FallingStar: Falling Star: a meteor lands where the caster looks (up to range) after delaySec, dealing damage in radius. Modes (param mode): 1 = Starfall (stars smaller star; GatherItems: Staff of the Desert Wind: every item lying on the ground within the radius is lifted by a sand gust and flies to the caster; it lands in the inventory when the ; Grab: Cone grab: slows victims in a cone, deals repeated damage, and heals the caster.; GuidedMissile: Void staff: a missile the caster steers while holding right click (channel items, see ChannelState): it turns toward whatever the crosshair points at, with a li; HarvestFruit: Staff of the Harvest: picks every ripe fruit-tree part in a column around the caster (width × width × height), one by one from the nearest, each with a stream o; Heal: Restores health to the primary target or to all resolved targets.; Hook: Hook: pulls the caster toward a target (grapple) or pulls enemies to the caster, with a visible chain and optional jump disable.; Hud: Registers or updates a HUD debuff icon on the source player.; Knockback: Pushes all entities away from the source within a radius. Includes sound, particles and chat message.; LethalSave: Cooldown-based \"cheat death\": a killing blow leaves the wearer at a sliver of health, pushes enemies away and starts a long cooldown that the item's quality sho; LifeDrain: Generic life drain: deals damage to nearby entities and heals the source for a portion of the damage dealt. In active-cast mode (PlayerCast) it filters NPCs and; MoonCrescent: Moon blade swing. Always: a reach strike — the first enemy on the look ray between the vanilla picking range and reach blocks takes the blade's attack power (cl; MoonLeap: Lunar Leap: an arcing jump along the look direction; landing knocks nearby enemies back for landDamage. Modes (aspects, param mode): 1 = Tidal Wave (enemies und; MoonlightOrb: Moonlight staff (a channel item): right click summons one glowing orb before the caster; while the caster already has an orb, right click just takes hold of it ; Particle: Spawns a configured particle effect on self or target position.; PlayPresetSound: Plays a sound preset, allowing JSON content to reference reusable sound definitions. Optional args override the preset's values.; Projectile: Spawns one or more projectiles that travel forward and execute a child ability def or nested effects on impact, wall hit or lifetime timeout.; Repulse: Generic repulse: pushes nearby entities away from the source. In active-cast mode (PlayerCast) it also plays a sound, spawns a shockwave and can stun. In proc m; SandAnchor: Sand Anchor: marks the caster's current position, grants a temporary speed buff, then after a delay teleports the caster back and optionally deals return damage; SandTornado: Staff of the Sandstorm: a sand tornado that crawls forward, drags enemies into its core, lifts them off the ground and grinds them, then bursts and flings every; SandWave: Forward traveling sand wall that damages, knocks back and slows enemies in a rectangle.; ScarabCloud: Staff of the Swarm: releases roaming scarab clouds. Each cloud hunts the nearest enemy, gnaws everything inside it and slows it; with no prey it drifts back to ; SecondChance: Pre-damage effect that saves the player from a killing blow by restoring a small amount of health, applying a short regen, consuming one charge, and showing a H; SetState: Modifies the ability state: stacks, charges, cooldown or accumulator.; ShardSwarm: Fires a swarm of sand shards that orbit around the caster, then home in on enemies and detonate with DoT, slow and an optional lingering mini-zone.; Shield: Generic shield: applies a temporary damage reduction buff stored in WatchedAttributes. In active-cast mode (PlayerCast) it also plays a sound and spawns an aura; SmallMoon: Small Moon: a moon orb circles the caster for durationSec, every pulseSec striking the nearest enemy within range for damage. Modes (param mode): 1 = Two Moons ; Sound: Plays a sound at the ability position.; SpawnPresetParticles: Spawns a particle preset, allowing JSON content to reference reusable particle definitions. Optional args override the preset's values.; StatModifier: Modifies an EntityAgent stat (walkspeed, maxHealthExtra, etc.) for a duration. Operation: - add: additive value (default) - override: absolute value - multiply:; Status: Applies a timed status attribute with optional stacking and renew. The status is stored under alegacyvsquest:status:{key} on the target entity. Other code can r; SummonAlly: Summons a temporary ally (entity with EntityBehaviorSummonedAlly) next to the caster. The ally guards the caster through the vanilla guard tasks (WatchedAttribu; Teleport: Teleports the source to a target location. Modes: random (within min/max radius), directed (along view vector), target (fixed coordinates) or toEntity (primary ; Tracker: Generic tracker: points the source toward the nearest active encounter boss or, when configured with trackAltar, toward the nearest matching encounter altar blo; VoidBarrage: Fires 1-7 void projectiles that travel forward and explode on impact, timeout or wall hit.; VoidZone: Expanding void zone that deals damage over time, pulls enemies, heals the caster, and spawns a persistent particle ring.; WaterFarmland: Staff of the Nile: a short rain falls on every dry farmland (and berry-bush soil) in a square around the caster, one bed after another from the nearest; each be; WitheringCurse: Staff of Withering: curses everything around the caster. Cursed targets rot over time (damage per tick, slowed) and feed the caster; when a cursed target dies t; WoundedMark: Marks the source with a wounded-mark buff that increases the next damage dealt to the marked attacker. Simplified: mark nearest hostile entity within radius.",
+          "enum": [
+            "Accumulate",
+            "Area",
+            "Cleanse",
+            "Damage",
+            "Dash",
+            "DashImpulse",
+            "Def",
+            "FallingStar",
+            "GatherItems",
+            "Grab",
+            "GuidedMissile",
+            "HarvestFruit",
+            "Heal",
+            "Hook",
+            "Hud",
+            "Knockback",
+            "LethalSave",
+            "LifeDrain",
+            "MoonCrescent",
+            "MoonLeap",
+            "MoonlightOrb",
+            "Particle",
+            "PlayPresetSound",
+            "Projectile",
+            "Repulse",
+            "SandAnchor",
+            "SandTornado",
+            "SandWave",
+            "ScarabCloud",
+            "SecondChance",
+            "SetState",
+            "ShardSwarm",
+            "Shield",
+            "SmallMoon",
+            "Sound",
+            "SpawnPresetParticles",
+            "StatModifier",
+            "Status",
+            "SummonAlly",
+            "Teleport",
+            "Tracker",
+            "VoidBarrage",
+            "VoidZone",
+            "WaterFarmland",
+            "WitheringCurse",
+            "WoundedMark"
+          ]
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Arguments of the effect handler (keys matched case-insensitively)."
+        },
+        "then": {
+          "type": "array",
+          "description": "Nested effects run by compound effects (Accumulate on threshold, Area per entity, Projectile on impact).",
+          "items": {
+            "$ref": "#/definitions/effect"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Accumulate"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_Accumulate"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Area"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_Area"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Cleanse"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_Cleanse"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Damage"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_Damage"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Dash"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_Dash"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "DashImpulse"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_DashImpulse"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Def"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_Def"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "FallingStar"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_FallingStar"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "GatherItems"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_GatherItems"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Grab"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_Grab"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "GuidedMissile"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_GuidedMissile"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "HarvestFruit"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_HarvestFruit"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Heal"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_Heal"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Hook"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_Hook"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Hud"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_Hud"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Knockback"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_Knockback"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "LethalSave"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_LethalSave"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "LifeDrain"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_LifeDrain"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "MoonCrescent"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_MoonCrescent"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "MoonLeap"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_MoonLeap"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "MoonlightOrb"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_MoonlightOrb"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Particle"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_Particle"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "PlayPresetSound"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_PlayPresetSound"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Projectile"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_Projectile"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Repulse"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_Repulse"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "SandAnchor"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_SandAnchor"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "SandTornado"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_SandTornado"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "SandWave"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_SandWave"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "ScarabCloud"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_ScarabCloud"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "SecondChance"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_SecondChance"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "SetState"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_SetState"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "ShardSwarm"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_ShardSwarm"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Shield"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_Shield"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "SmallMoon"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_SmallMoon"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Sound"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_Sound"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "SpawnPresetParticles"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_SpawnPresetParticles"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "StatModifier"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_StatModifier"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Status"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_Status"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "SummonAlly"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_SummonAlly"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Teleport"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_Teleport"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Tracker"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_Tracker"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "VoidBarrage"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_VoidBarrage"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "VoidZone"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_VoidZone"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "WaterFarmland"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_WaterFarmland"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "WitheringCurse"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_WitheringCurse"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "WoundedMark"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_WoundedMark"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "condition": {
+      "type": "object",
+      "additionalProperties": true,
+      "title": "AbilityCondition",
+      "description": "A condition that must pass before the ability executes.",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Condition handler id (matched case-insensitively). Chance: Random chance condition. Passes if the roll is below the configured chance.; HasItem: Requires the player to have a specific item equipped, either by code or by attribute key.; HealthBelow: Requires the source entity's health ratio to be at or below a threshold. Non-player sources are ignored and pass.; IsAlive: Requires the source entity to be alive. Non-agent sources always pass.; IsNpc: Filters the source by NPC status. invert flips the result.; IsOnGround: Requires the source entity to be on the ground.; RipeFruitNearby: Passes only if HarvestFruitEffect would find something; tells the caster otherwise (no cost, no cooldown).; UtilityTargetsNearby: Passes only if the staff would find something (dry soil / loose items); tells the caster otherwise (no cost, no cooldown).",
+          "enum": [
+            "Chance",
+            "HasItem",
+            "HealthBelow",
+            "IsAlive",
+            "IsNpc",
+            "IsOnGround",
+            "RipeFruitNearby",
+            "UtilityTargetsNearby"
+          ]
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Arguments of the condition (keys matched case-insensitively)."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Chance"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_Chance"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "HasItem"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_HasItem"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "HealthBelow"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_HealthBelow"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "IsAlive"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_IsAlive"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "IsNpc"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_IsNpc"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "IsOnGround"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_IsOnGround"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "RipeFruitNearby"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_RipeFruitNearby"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "UtilityTargetsNearby"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "args": {
+                "$ref": "#/definitions/args_UtilityTargetsNearby"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ability": {
+      "type": "object",
+      "additionalProperties": true,
+      "title": "AbilityDef",
+      "description": "Data-driven ability definition (runes, items, boss skills, passives). Property names are matched case-insensitively.",
+      "required": [
+        "id"
+      ],
+      "properties": {
+        "id": {
+          "description": "Unique id used to execute the ability (referenced by items, runes, Def/childDefId effects). A later definition with the same id replaces the earlier one.",
+          "type": "string"
+        },
+        "abilityCode": {
+          "description": "Code used by HUD/debuff systems (e.g. guardianward, secondchance).",
+          "type": "string"
+        },
+        "nameLangKey": {
+          "description": "Lang key for the ability name.",
+          "type": "string"
+        },
+        "descriptionLangKey": {
+          "description": "Lang key for the ability description.",
+          "type": "string"
+        },
+        "iconSymbol": {
+          "description": "Single-character HUD icon.",
+          "type": "string",
+          "default": "⚔"
+        },
+        "colorHex": {
+          "description": "Hex colour for the charging/ready state.",
+          "type": "string",
+          "default": "#F59E0B"
+        },
+        "cooldownColorHex": {
+          "description": "Hex colour for the cooldown/fading state.",
+          "type": "string",
+          "default": "#9CA3AF"
+        },
+        "triggers": {
+          "type": "array",
+          "description": "Game events that fire this ability. An unknown name fails deserialization of the whole file.",
+          "items": {
+            "type": "string",
+            "enum": [
+              "None",
+              "OnDamaged",
+              "OnLethalDamage",
+              "OnDealDamage",
+              "OnTick",
+              "OnUse",
+              "OnEquip",
+              "OnUnequip",
+              "OnKill",
+              "OnDeath",
+              "OnRespawn",
+              "OnBlockBreak",
+              "OnHealthBelow",
+              "OnTimer",
+              "OnCastStart",
+              "OnCastComplete",
+              "OnStackThreshold",
+              "OnChargeReady"
+            ]
+          }
+        },
+        "conditions": {
+          "type": "array",
+          "description": "Conditions that must all pass before execution.",
+          "items": {
+            "$ref": "#/definitions/condition"
+          }
+        },
+        "effects": {
+          "type": "array",
+          "description": "Effects applied, in order, when the ability executes.",
+          "items": {
+            "$ref": "#/definitions/effect"
+          }
+        },
+        "cooldownSeconds": {
+          "description": "Cooldown in seconds.",
+          "type": "number",
+          "default": 0
+        },
+        "maxCharges": {
+          "description": "Maximum number of charges; 0 = no charge system.",
+          "type": "integer",
+          "default": 0
+        },
+        "initialCharges": {
+          "description": "Charges available when the ability becomes available.",
+          "type": "integer",
+          "default": 0
+        },
+        "chargeCooldownSeconds": {
+          "description": "Seconds to restore one charge; 0 = instant, negative = no recharge.",
+          "type": "number",
+          "default": 0
+        },
+        "castTimeSeconds": {
+          "description": "Seconds the source must channel before the ability fires; 0 = instant.",
+          "type": "number",
+          "default": 0
+        },
+        "castSound": {
+          "description": "Sound looped while casting. Empty = none.",
+          "type": "string"
+        },
+        "castAnimation": {
+          "description": "Player animation (config/playeranimations code) held while casting. Empty = none.",
+          "type": "string"
+        },
+        "releaseAnimation": {
+          "description": "One-shot player animation when the cast fires. Empty = none.",
+          "type": "string"
+        },
+        "durationSeconds": {
+          "description": "Total time the ability stays active; 0 = instant.",
+          "type": "number",
+          "default": 0
+        },
+        "tickIntervalSeconds": {
+          "description": "Periodic tick interval while active; 0 = no ticks.",
+          "type": "number",
+          "default": 0
+        },
+        "range": {
+          "description": "Range for targeting and area checks; 0 = self only.",
+          "type": "number",
+          "default": 0
+        },
+        "minRange": {
+          "description": "Minimum range (e.g. melee-only abilities).",
+          "type": "number",
+          "default": 0
+        },
+        "angle": {
+          "description": "Cone angle in degrees for cone targeting; 0 falls back to 90.",
+          "type": "number",
+          "default": 90
+        },
+        "healthThresholdRel": {
+          "description": "Relative health (0-1) for the OnHealthBelow trigger.",
+          "type": "number",
+          "default": 1
+        },
+        "targeting": {
+          "description": "Target selection mode (enum name or its index 0-6).",
+          "default": "Self",
+          "oneOf": [
+            {
+              "type": "string",
+              "enum": [
+                "Self",
+                "SingleTarget",
+                "Radius",
+                "Cone",
+                "Line",
+                "Ground",
+                "EquippedItem"
+              ]
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 6
+            }
+          ]
+        },
+        "validTargets": {
+          "type": "array",
+          "description": "Target filters. An unknown name fails deserialization of the whole file.",
+          "items": {
+            "type": "string",
+            "enum": [
+              "Self",
+              "Player",
+              "Creature",
+              "Boss",
+              "Any"
+            ]
+          }
+        },
+        "requiredItemCode": {
+          "description": "Item code that must be equipped for the ability to be available.",
+          "type": "string"
+        },
+        "requiredItemAttributeKey": {
+          "description": "Item attribute key an equipped item must have for the ability to be available.",
+          "type": "string"
+        },
+        "stackThreshold": {
+          "description": "Stack threshold for the OnStackThreshold trigger.",
+          "type": "integer",
+          "default": 0
+        },
+        "chance": {
+          "description": "Base chance to execute (0-1); 1 = always.",
+          "type": "number",
+          "default": 1
+        },
+        "interruptible": {
+          "description": "Whether damage interrupts the cast.",
+          "type": "boolean",
+          "default": true
+        },
+        "allowMoveDuringCast": {
+          "description": "Whether the source may move while casting.",
+          "type": "boolean",
+          "default": true
+        },
+        "priority": {
+          "description": "Priority when several abilities match the same trigger; higher runs first.",
+          "type": "integer",
+          "default": 0
+        },
+        "showInHud": {
+          "description": "Show the ability on the player HUD whenever its item requirements are met.",
+          "type": "boolean",
+          "default": false
+        },
+        "hudPersistent": {
+          "description": "Keep the HUD icon while the item is worn even when ready and without stacks (passive procs).",
+          "type": "boolean",
+          "default": false
+        },
+        "hudUpdateIntervalMs": {
+          "description": "HUD refresh interval in milliseconds; 0 = system default.",
+          "type": "integer",
+          "default": 0
+        },
+        "hungerCost": {
+          "description": "Satiety a player pays per cast; the cast is refused while they have less.",
+          "type": "number",
+          "default": 0
+        }
+      }
+    },
+    "particlePreset": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Reusable particle definition for SpawnPresetParticles.",
+      "properties": {
+        "Kind": {
+          "description": "Particle kind (shockwave, explosion, fireexplosion, poisonexplosion, shadowexplosion, auraring, aurasphere, impact).",
+          "type": "string",
+          "default": "aurasphere"
+        },
+        "Color": {
+          "description": "Colour \"r,g,b[,a]\" (0-255). Empty = the ability's own colour.",
+          "type": "string"
+        },
+        "Radius": {
+          "description": "Radius in blocks.",
+          "type": "number",
+          "default": 1
+        },
+        "Count": {
+          "description": "Particle count.",
+          "type": "integer",
+          "default": 8
+        },
+        "Intensity": {
+          "description": "Particle intensity.",
+          "type": "number",
+          "default": 0.3
+        },
+        "OffsetY": {
+          "description": "Vertical offset from the position, in blocks.",
+          "type": "number",
+          "default": 0
+        }
+      }
+    },
+    "soundPreset": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "Reusable sound definition for PlayPresetSound.",
+      "properties": {
+        "Path": {
+          "description": "Sound asset path.",
+          "type": "string"
+        },
+        "Volume": {
+          "description": "Volume (0-1).",
+          "type": "number",
+          "default": 1
+        },
+        "Range": {
+          "description": "Audible range in blocks.",
+          "type": "number",
+          "default": 32
+        },
+        "Dual": {
+          "description": "Play both at the position and for the source player.",
+          "type": "boolean",
+          "default": false
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,370 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://alegacyvsquest/schemas/playeranimations.schema.json",
+  "title": "Alegacy Player Animations (config/playeranimations/*.json)",
+  "description": "Custom player animations without patching the seraph shape. Loaded on both sides by ArcanumLib PlayerAnimationSystem from config/playeranimations/*.json of every asset domain; the client behavior injects the keyframes into the player's actual shape. Entries without meta.code or animation are skipped.",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "animations": {
+      "type": "array",
+      "description": "Animation definitions.",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "title": "PlayerAnimationDef",
+        "required": [
+          "meta",
+          "animation"
+        ],
+        "properties": {
+          "meta": {
+            "$ref": "#/definitions/meta"
+          },
+          "animation": {
+            "$ref": "#/definitions/animation"
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "meta": {
+      "type": "object",
+      "additionalProperties": true,
+      "title": "AnimationMetaData",
+      "description": "What player.json would hold for this animation (vanilla AnimationMetaData).",
+      "required": [
+        "code",
+        "animation"
+      ],
+      "properties": {
+        "code": {
+          "description": "Meta code used to start the animation (castAnimation, riderAnim, ...). Lowercase. A code ending in \"-fp\" is the first-person variant of the code without it. A later definition with the same code wins.",
+          "type": "string"
+        },
+        "animation": {
+          "description": "Animation code to play; the loader copies it into animation.code, so keep both equal.",
+          "type": "string"
+        },
+        "attributes": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Custom attributes (vanilla: damageAtFrame, soundAtFrame, authorative)."
+        },
+        "weight": {
+          "description": "Weight of the animation when several play at once.",
+          "type": "number",
+          "default": 1
+        },
+        "elementWeight": {
+          "type": "object",
+          "description": "Weight per shape element (bone name -> weight).",
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "animationSpeed": {
+          "description": "Playback speed multiplier.",
+          "type": "number",
+          "default": 1
+        },
+        "mulWithWalkSpeed": {
+          "description": "Multiply the speed by the entity movement speed.",
+          "type": "boolean",
+          "default": false
+        },
+        "weightCapFactor": {
+          "description": "Caps the weight during ease-in: 0 = uncapped, 0.5 = max 2, 1 = max 1.",
+          "type": "number",
+          "default": 0
+        },
+        "easeInSpeed": {
+          "description": "Ease-in speed (higher = faster blend in; ~10 = 0.1 s).",
+          "type": "number",
+          "default": 10
+        },
+        "easeOutSpeed": {
+          "description": "Ease-out speed (higher = faster blend out).",
+          "type": "number",
+          "default": 10
+        },
+        "triggeredBy": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Starts the animation automatically on entity activities.",
+          "properties": {
+            "onControls": {
+              "type": "array",
+              "description": "Activities that trigger the animation.",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "None",
+                  "Idle",
+                  "Move",
+                  "SprintMode",
+                  "SneakMode",
+                  "Fly",
+                  "Swim",
+                  "Jump",
+                  "Fall",
+                  "Climb",
+                  "FloorSitting",
+                  "Dead",
+                  "Break",
+                  "Place",
+                  "Glide",
+                  "Mounted"
+                ]
+              }
+            },
+            "matchExact": {
+              "description": "All listed activities must match exactly.",
+              "type": "boolean",
+              "default": false
+            },
+            "defaultAnim": {
+              "description": "Play when no other triggered animation runs.",
+              "type": "boolean",
+              "default": false
+            }
+          }
+        },
+        "blendMode": {
+          "description": "How the keyframes combine with other running animations. Without it the default is Add (keyframes are added on top of the pose); full-body poses should use Average.",
+          "type": "string",
+          "default": "Add",
+          "enum": [
+            "Add",
+            "Average",
+            "AddAverage"
+          ]
+        },
+        "elementBlendMode": {
+          "type": "object",
+          "description": "Blend mode per shape element (bone name -> mode).",
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "Add",
+              "Average",
+              "AddAverage"
+            ]
+          }
+        },
+        "supressDefaultAnimation": {
+          "description": "Stop default animations (idle/walk) while this one plays.",
+          "type": "boolean",
+          "default": false
+        },
+        "holdEyePosAfterEasein": {
+          "description": "First-person eye position handling; higher keeps the eye position static.",
+          "type": "number",
+          "default": 99
+        },
+        "clientSide": {
+          "description": "Client-side only animation (not dropped by server animation packets).",
+          "type": "boolean",
+          "default": false
+        },
+        "withFpVariant": {
+          "description": "Auto-create a \"-fp\" first-person variant (code and animation + \"-fp\").",
+          "type": "boolean",
+          "default": false
+        },
+        "animationSounds": {
+          "type": "array",
+          "description": "Sounds played by the animation.",
+          "items": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+              "frame": {
+                "description": "Frame at which the sound plays (when not looping).",
+                "type": "integer",
+                "default": 0
+              },
+              "location": {
+                "description": "Sound asset path.",
+                "type": "string"
+              },
+              "chance": {
+                "description": "Chance to play (0-1).",
+                "type": "number",
+                "default": 1
+              },
+              "looping": {
+                "description": "Loop the sound while the animation plays.",
+                "type": "boolean",
+                "default": false
+              },
+              "range": {
+                "description": "Audible range in blocks.",
+                "type": "number"
+              },
+              "type": {
+                "description": "Sound type (vanilla EnumSoundType).",
+                "type": "string"
+              }
+            }
+          }
+        },
+        "adjustCollisionBox": {
+          "description": "Adjust the collision box to the animation.",
+          "type": "boolean",
+          "default": false
+        }
+      }
+    },
+    "animation": {
+      "type": "object",
+      "additionalProperties": true,
+      "title": "Animation",
+      "description": "What the seraph shape would hold for this animation (vanilla Animation keyframes).",
+      "required": [
+        "keyframes"
+      ],
+      "properties": {
+        "name": {
+          "description": "Display name.",
+          "type": "string"
+        },
+        "code": {
+          "description": "Animation code; overwritten by meta.animation on load.",
+          "type": "string"
+        },
+        "quantityframes": {
+          "description": "Number of frames in the clip; every keyframe must be < quantityframes (loops wrap by themselves).",
+          "type": "integer"
+        },
+        "version": {
+          "description": "Shape animation format version.",
+          "type": "integer",
+          "default": 0
+        },
+        "easeAnimationSpeed": {
+          "description": "Ease the animation speed.",
+          "type": "boolean",
+          "default": false
+        },
+        "onActivityStopped": {
+          "description": "What happens when the animation is stopped.",
+          "type": "string",
+          "default": "Rewind",
+          "enum": [
+            "PlayTillEnd",
+            "Rewind",
+            "Stop",
+            "EaseOut"
+          ]
+        },
+        "onAnimationEnd": {
+          "description": "What happens at the last frame. One-shots: prefer EaseOut with easeIn/OutSpeed 3-4.",
+          "type": "string",
+          "default": "Repeat",
+          "enum": [
+            "Repeat",
+            "Hold",
+            "Stop",
+            "EaseOut"
+          ]
+        },
+        "keyframes": {
+          "type": "array",
+          "description": "Keyframes, by frame.",
+          "items": {
+            "type": "object",
+            "additionalProperties": true,
+            "title": "AnimationKeyFrame",
+            "properties": {
+              "frame": {
+                "description": "Frame index (0 .. quantityframes-1).",
+                "type": "integer",
+                "minimum": 0
+              },
+              "elements": {
+                "type": "object",
+                "description": "Transforms by shape element (bone) name. Elements missing from the player's model (PlayerModelLib) are skipped.",
+                "additionalProperties": {
+                  "$ref": "#/definitions/keyframeElement"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "keyframeElement": {
+      "type": "object",
+      "additionalProperties": true,
+      "title": "AnimationKeyFrameElement",
+      "description": "Transform of one shape element (bone) at this keyframe; unset values are interpolated from neighbouring keyframes.",
+      "properties": {
+        "offsetX": {
+          "type": "number",
+          "description": "Position offset on X, in model units (1/16 block)."
+        },
+        "offsetY": {
+          "type": "number",
+          "description": "Position offset on Y, in model units (1/16 block)."
+        },
+        "offsetZ": {
+          "type": "number",
+          "description": "Position offset on Z, in model units (1/16 block)."
+        },
+        "rotationX": {
+          "type": "number",
+          "description": "Rotation around X, in degrees."
+        },
+        "rotationY": {
+          "type": "number",
+          "description": "Rotation around Y, in degrees."
+        },
+        "rotationZ": {
+          "type": "number",
+          "description": "Rotation around Z, in degrees."
+        },
+        "stretchX": {
+          "type": "number",
+          "description": "Scale on X."
+        },
+        "stretchY": {
+          "type": "number",
+          "description": "Scale on Y."
+        },
+        "stretchZ": {
+          "type": "number",
+          "description": "Scale on Z."
+        },
+        "originX": {
+          "type": "number",
+          "description": "Rotation origin override on X, in model units."
+        },
+        "originY": {
+          "type": "number",
+          "description": "Rotation origin override on Y, in model units."
+        },
+        "originZ": {
+          "type": "number",
+          "description": "Rotation origin override on Z, in model units."
+        },
+        "rotShortestDistanceX": {
+          "description": "Interpolate the X rotation along the shortest way (needed for full turns; consecutive keys must stay < 180 degrees apart).",
+          "type": "boolean",
+          "default": false
+        },
+        "rotShortestDistanceY": {
+          "description": "Interpolate the Y rotation along the shortest way (needed for full turns; consecutive keys must stay < 180 degrees apart).",
+          "type": "boolean",
+          "default": false
+        },
+        "rotShortestDistanceZ": {
+          "description": "Interpolate the Z rotation along the shortest way (needed for full turns; consecutive keys must stay < 180 degrees apart).",
+          "type": "boolean",
+          "default": false
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,93 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://alegacyvsquest/schemas/worldbossevents.schema.json",
+  "title": "Alegacy World Boss Events (config/worldbossevents/*.json)",
+  "description": "Server-wide boss events bound to an encounter (e.g. Selenarch). Summoning the encounter's ambient boss awakens the event: every online player sees the atmosphere. A victory plays the dawn atmosphere once and starts the global cooldown; a wipe returns the event to ready. Loaded on both sides (AssetsLoaded).",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "events": {
+      "type": "array",
+      "description": "Event definitions. An event without id is skipped; a duplicate id replaces the earlier one.",
+      "items": { "$ref": "#/definitions/event" }
+    }
+  },
+  "definitions": {
+    "rgb": {
+      "type": "array",
+      "description": "RGB colour, 0..1 per channel (clamped). Fewer than 3 values (or omitted) leaves this colour untouched.",
+      "minItems": 3,
+      "items": { "type": "number", "minimum": 0, "maximum": 1 }
+    },
+    "event": {
+      "type": "object",
+      "title": "WorldBossEventDefinition",
+      "additionalProperties": true,
+      "required": ["id"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Event id (state and cooldown are saved under it), e.g. \"alzenith:selenarch\"."
+        },
+        "encounterId": {
+          "type": "string",
+          "description": "Encounter whose summon awakens the event and whose boss kill ends it, e.g. \"alzenith:encounter:selenarch\"."
+        },
+        "cooldownHours": {
+          "type": "number",
+          "description": "Global cooldown after a victory, in game hours.",
+          "default": 12960
+        },
+        "readyMessageKey": {
+          "type": "string",
+          "description": "Lang key broadcast to everyone when the cooldown ends (optional, no args)."
+        },
+        "awakenMessageKey": {
+          "type": "string",
+          "description": "Lang key broadcast to everyone when the boss is summoned (optional, no args)."
+        },
+        "victoryMessageKey": {
+          "type": "string",
+          "description": "Lang key broadcast to everyone on victory (optional, no args)."
+        },
+        "wipeMessageKey": {
+          "type": "string",
+          "description": "Lang key broadcast to everyone when the fight is lost (optional, no args)."
+        },
+        "cooldownMessageKey": {
+          "type": "string",
+          "description": "Summon refusal shown while the event is on cooldown. Arg {0}: time left."
+        },
+        "atmosphere": {
+          "$ref": "#/definitions/atmosphere",
+          "description": "Client atmosphere while the event is awake."
+        },
+        "dawn": {
+          "$ref": "#/definitions/atmosphere",
+          "description": "Client atmosphere played once after a victory, for durationSeconds."
+        }
+      }
+    },
+    "atmosphere": {
+      "type": "object",
+      "title": "WorldAtmosphereConfig",
+      "description": "Visual-only client atmosphere. Negative numbers / missing colours leave that part of the sky untouched.",
+      "additionalProperties": true,
+      "properties": {
+        "fogColor": { "$ref": "#/definitions/rgb", "description": "Fog colour, RGB 0..1." },
+        "fogDensity": { "type": "number", "description": "Fog density; negative = untouched.", "default": -1 },
+        "fogMin": { "type": "number", "description": "Minimum fog (0..1); negative = untouched.", "default": -1 },
+        "ambientColor": { "$ref": "#/definitions/rgb", "description": "Ambient light colour, RGB 0..1." },
+        "sceneBrightness": { "type": "number", "description": "Scene light (1 = untouched, 0.2 = deep night); negative = untouched.", "default": -1 },
+        "fogBrightness": { "type": "number", "description": "Fog brightness; negative = untouched.", "default": -1 },
+        "cloudBrightness": { "type": "number", "description": "Cloud brightness; negative = untouched.", "default": -1 },
+        "music": { "type": "string", "description": "Music track looped while active (sound asset, e.g. \"alzenith:music/eclipse\")." },
+        "ambientSound": { "type": "string", "description": "Ambient sound looped while active (sound asset)." },
+        "ambientVolume": { "type": "number", "description": "Volume of ambientSound.", "minimum": 0, "default": 0.6 },
+        "moonTexture": { "type": "string", "description": "Texture shown instead of the moon (every phase) while active, e.g. \"alzenith:textures/environment/selenarchmoon.png\"." },
+        "fadeSeconds": { "type": "number", "description": "Fade in/out time in seconds (at least 0.1).", "default": 6 },
+        "durationSeconds": { "type": "number", "description": "Dawn only: how long it plays, in seconds (0 = no dawn).", "default": 40 }
+      }
+    }
+  }
+}

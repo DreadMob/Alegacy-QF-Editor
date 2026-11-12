@@ -109,6 +109,7 @@ export const core: Record<string, Record<Lang, string>> = {
   "packs.label": { ru: "КВЕСТПАКИ", en: "QUEST PACKS" },
   "packs.selectMod": { ru: "Открыть папку пака…", en: "Open pack folder…" },
   "sidebar.altars": { ru: "Алтари", en: "Altars" },
+  "sidebar.configSets": { ru: "Прочие конфиги", en: "Other configs" },
   "sidebar.runesConfig": { ru: "Настройки рун", en: "Runes config" },
   "sidebar.chaosArena": { ru: "Арена Хаоса", en: "Chaos Arena" },
   "sidebar.content": { ru: "Контент", en: "Content" },

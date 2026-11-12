@@ -1,0 +1,747 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://alegacyvsquest/schemas/activitycollections.schema.json",
+  "title": "Alegacy Activity Collections (config/activitycollections/*.json)",
+  "description": "Vanilla Vintage Story entity activity collections (EntityActivityCollection), not a QF format: loaded by the game's EntityActivitySystem for entities whose activitydriven behavior names the file (path prefixed with config/activitycollections/), and listed by the in-game activity editor. The files are written by that editor with Json.NET TypeNameHandling, so every polymorphic object and list carries \"$type\". QF only touches albase musician.json from the quest wand (QuestPackWandSystem rewrites GotoAction targets and TurnAction yaw; domain from config QuestWandMusicianDomain, default albase). Only action/condition types used in packs are described; other vanilla types are allowed.",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "$type": {
+      "type": "string",
+      "description": "\"Vintagestory.GameContent.EntityActivityCollection, VSSurvivalMod\"."
+    },
+    "Name": {
+      "type": "string",
+      "description": "Collection name (usually the file name)."
+    },
+    "Activities": {
+      "description": "Activities of this collection. Written by the game with Json.NET type names: an object {\"$type\", \"$values\"}; a plain array is accepted too.",
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": true,
+          "required": [
+            "$values"
+          ],
+          "properties": {
+            "$type": {
+              "type": "string",
+              "description": "Json.NET collection type name."
+            },
+            "$values": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/activity"
+              }
+            }
+          }
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/activity"
+          }
+        }
+      ]
+    }
+  },
+  "definitions": {
+    "activity": {
+      "type": "object",
+      "title": "EntityActivity",
+      "additionalProperties": true,
+      "properties": {
+        "$type": {
+          "type": "string"
+        },
+        "Slot": {
+          "type": "integer",
+          "default": 0,
+          "description": "Activity slot; activities in different slots run in parallel."
+        },
+        "Priority": {
+          "type": "number",
+          "default": 1.0,
+          "description": "Higher priority wins among activities whose conditions hold."
+        },
+        "Name": {
+          "type": "string",
+          "description": "Display name in the activity editor."
+        },
+        "Code": {
+          "type": "string",
+          "description": "Activity code (used by StartActivityAction and the quest wand)."
+        },
+        "ConditionsOp": {
+          "description": "How conditions combine (EnumConditionLogicOp): 0 OR, 1 AND.",
+          "anyOf": [
+            {
+              "type": "integer",
+              "enum": [
+                0,
+                1
+              ]
+            },
+            {
+              "type": "string",
+              "enum": [
+                "OR",
+                "AND"
+              ]
+            }
+          ],
+          "default": 1
+        },
+        "Conditions": {
+          "description": "Conditions (IActionCondition). Written by the game with Json.NET type names: an object {\"$type\", \"$values\"}; a plain array is accepted too.",
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": true,
+              "required": [
+                "$values"
+              ],
+              "properties": {
+                "$type": {
+                  "type": "string",
+                  "description": "Json.NET collection type name."
+                },
+                "$values": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/condition"
+                  }
+                }
+              }
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/condition"
+              }
+            }
+          ]
+        },
+        "Actions": {
+          "description": "Actions run in order (IEntityAction). Written by the game with Json.NET type names: an object {\"$type\", \"$values\"}; a plain array is accepted too.",
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": true,
+              "required": [
+                "$values"
+              ],
+              "properties": {
+                "$type": {
+                  "type": "string",
+                  "description": "Json.NET collection type name."
+                },
+                "$values": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/definitions/action"
+                  }
+                }
+              }
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/action"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "condition": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "$type"
+      ],
+      "properties": {
+        "$type": {
+          "type": "string",
+          "description": "Json.NET type name, e.g. \"Vintagestory.GameContent.WaitAction, VSSurvivalMod\". Required: it picks the class."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "$type": {
+                "type": "string",
+                "pattern": "^Vintagestory\\.GameContent\\.VariableCondition,"
+              }
+            },
+            "required": [
+              "$type"
+            ]
+          },
+          "then": {
+            "title": "VariableCondition",
+            "description": "True when an activity variable compares to Value.",
+            "properties": {
+              "scope": {
+                "description": "Variable scope (EnumActivityVariableScope): 0 Entity, 1 Group, 2 Player, 3 Global, 4 EntityPlayer. Json.NET also accepts the name.",
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "enum": [
+                      0,
+                      1,
+                      2,
+                      3,
+                      4
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "Entity",
+                      "Group",
+                      "Player",
+                      "Global",
+                      "EntityPlayer"
+                    ]
+                  }
+                ],
+                "default": 0
+              },
+              "Name": {
+                "type": "string",
+                "description": "Variable name."
+              },
+              "Comparison": {
+                "type": "string",
+                "enum": [
+                  ">",
+                  "<",
+                  "=="
+                ],
+                "description": "\">\"/\"<\" compare as numbers, \"==\" as strings (missing variable = \"0\" for numeric compares); anything else is false."
+              },
+              "Value": {
+                "type": "string",
+                "description": "Value to compare with."
+              },
+              "Invert": {
+                "type": "boolean",
+                "description": "Negates the condition.",
+                "default": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "$type": {
+                "type": "string",
+                "pattern": "^Vintagestory\\.GameContent\\.MountedCondition,"
+              }
+            },
+            "required": [
+              "$type"
+            ]
+          },
+          "then": {
+            "title": "MountedCondition",
+            "description": "True while the entity is mounted on something matching mountCode.",
+            "properties": {
+              "mountCode": {
+                "type": "string",
+                "description": "Mount (seat entity) code wildcard.",
+                "default": "*"
+              },
+              "Invert": {
+                "type": "boolean",
+                "description": "Negates the condition.",
+                "default": false
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "$type": {
+                "type": "string",
+                "pattern": "^Vintagestory\\.GameContent\\.TimeOfDayCondition,"
+              }
+            },
+            "required": [
+              "$type"
+            ]
+          },
+          "then": {
+            "title": "TimeOfDayCondition",
+            "description": "True between minHour and maxHour (in-game hours).",
+            "properties": {
+              "minHour": {
+                "type": "number",
+                "description": "Start hour of day."
+              },
+              "maxHour": {
+                "type": "number",
+                "description": "End hour of day."
+              },
+              "Invert": {
+                "type": "boolean",
+                "description": "Negates the condition.",
+                "default": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "action": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "$type"
+      ],
+      "properties": {
+        "$type": {
+          "type": "string",
+          "description": "Json.NET type name, e.g. \"Vintagestory.GameContent.WaitAction, VSSurvivalMod\". Required: it picks the class."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "$type": {
+                "type": "string",
+                "pattern": "^Vintagestory\\.GameContent\\.LookatEntityAction,"
+              }
+            },
+            "required": [
+              "$type"
+            ]
+          },
+          "then": {
+            "title": "LookatEntityAction",
+            "description": "Turns toward the nearest entity with that code.",
+            "properties": {
+              "targetEntityCode": {
+                "type": "string",
+                "description": "Entity code (asset location) to look at."
+              },
+              "searchRange": {
+                "type": "number",
+                "description": "Search range in blocks."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "$type": {
+                "type": "string",
+                "pattern": "^Vintagestory\\.GameContent\\.PlayAnimationAction,"
+              }
+            },
+            "required": [
+              "$type"
+            ]
+          },
+          "then": {
+            "title": "PlayAnimationAction",
+            "description": "Plays an animation.",
+            "properties": {
+              "meta": {
+                "type": "object",
+                "title": "AnimationMetaData",
+                "additionalProperties": true,
+                "description": "Vanilla animation metadata (same as entity animation entries).",
+                "properties": {
+                  "$type": {
+                    "type": "string"
+                  },
+                  "Code": {
+                    "type": "string",
+                    "description": "Animation code."
+                  },
+                  "Animation": {
+                    "type": "string",
+                    "description": "Shape animation name."
+                  },
+                  "AnimationSpeed": {
+                    "type": "number",
+                    "description": "Playback speed.",
+                    "default": 1
+                  },
+                  "BlendMode": {
+                    "description": "Blend mode (EnumAnimationBlendMode, int or name)."
+                  }
+                }
+              },
+              "DurationHours": {
+                "type": "number",
+                "description": "In-game hours to play; -1 = until the animation ends.",
+                "default": -1
+              },
+              "DurationIrlSeconds": {
+                "type": "number",
+                "description": "Real seconds to play; -1 = not used.",
+                "default": -1
+              },
+              "OnAnimEnd": {
+                "type": "integer",
+                "enum": [
+                  0,
+                  1
+                ],
+                "description": "0 = repeat the animation (until a duration runs out), 1 = stop the action.",
+                "default": 0
+              },
+              "OnInterrupt": {
+                "type": "integer",
+                "enum": [
+                  0,
+                  1,
+                  2,
+                  3
+                ],
+                "description": "0 = stop when talked to/trade/come, 1 = stop on trade/come, 2 = stop when asked to come, 3 = don't stop.",
+                "default": 0
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "$type": {
+                "type": "string",
+                "pattern": "^Vintagestory\\.GameContent\\.WaitAction,"
+              }
+            },
+            "required": [
+              "$type"
+            ]
+          },
+          "then": {
+            "title": "WaitAction",
+            "description": "Waits.",
+            "properties": {
+              "durationSeconds": {
+                "type": "number",
+                "description": "Seconds to wait."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "$type": {
+                "type": "string",
+                "pattern": "^Vintagestory\\.GameContent\\.GotoAction,"
+              }
+            },
+            "required": [
+              "$type"
+            ]
+          },
+          "then": {
+            "title": "GotoAction",
+            "description": "Walks to a position. The QF quest wand rewrites these targets in musician.json.",
+            "properties": {
+              "targetX": {
+                "type": "number",
+                "description": "Target X (absolute world coordinate)."
+              },
+              "targetY": {
+                "type": "number",
+                "description": "Target Y."
+              },
+              "targetZ": {
+                "type": "number",
+                "description": "Target Z."
+              },
+              "AnimCode": {
+                "type": "string",
+                "description": "Walk animation.",
+                "default": "walk"
+              },
+              "AnimSpeed": {
+                "type": "number",
+                "default": 1,
+                "description": "Walk animation speed."
+              },
+              "WalkSpeed": {
+                "type": "number",
+                "default": 0.02,
+                "description": "Movement speed."
+              },
+              "Astar": {
+                "type": "boolean",
+                "default": true,
+                "description": "Use A* path finding (else straight line)."
+              },
+              "Radius": {
+                "type": "number",
+                "default": 0,
+                "description": "Random radius around the target."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "$type": {
+                "type": "string",
+                "pattern": "^Vintagestory\\.GameContent\\.TurnAction,"
+              }
+            },
+            "required": [
+              "$type"
+            ]
+          },
+          "then": {
+            "title": "TurnAction",
+            "description": "Turns the entity.",
+            "properties": {
+              "yaw": {
+                "type": "number",
+                "description": "Yaw to turn to."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "$type": {
+                "type": "string",
+                "pattern": "^Vintagestory\\.GameContent\\.EquipAction,"
+              }
+            },
+            "required": [
+              "$type"
+            ]
+          },
+          "then": {
+            "title": "EquipAction",
+            "description": "Puts an item in a hand.",
+            "properties": {
+              "Target": {
+                "type": "string",
+                "description": "Slot: \"righthand\" or \"lefthand\" (others are ignored by vanilla here)."
+              },
+              "Value": {
+                "type": "string",
+                "description": "Item stack to equip (JSON item stack / code)."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "$type": {
+                "type": "string",
+                "pattern": "^Vintagestory\\.GameContent\\.UnequipAction,"
+              }
+            },
+            "required": [
+              "$type"
+            ]
+          },
+          "then": {
+            "title": "UnequipAction",
+            "description": "Empties a hand.",
+            "properties": {
+              "Target": {
+                "type": "string",
+                "description": "Slot: \"righthand\" or \"lefthand\"."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "$type": {
+                "type": "string",
+                "pattern": "^Vintagestory\\.GameContent\\.SetVarAction,"
+              }
+            },
+            "required": [
+              "$type"
+            ]
+          },
+          "then": {
+            "title": "SetVarAction",
+            "description": "Sets an activity variable.",
+            "properties": {
+              "scope": {
+                "description": "Variable scope (EnumActivityVariableScope): 0 Entity, 1 Group, 2 Player, 3 Global, 4 EntityPlayer. Json.NET also accepts the name.",
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "enum": [
+                      0,
+                      1,
+                      2,
+                      3,
+                      4
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "Entity",
+                      "Group",
+                      "Player",
+                      "Global",
+                      "EntityPlayer"
+                    ]
+                  }
+                ],
+                "default": 0
+              },
+              "op": {
+                "type": "string",
+                "enum": [
+                  "set",
+                  "incrementby",
+                  "decrementby"
+                ],
+                "description": "Operation."
+              },
+              "name": {
+                "type": "string",
+                "description": "Variable name."
+              },
+              "value": {
+                "type": "string",
+                "description": "Value (or step for increment/decrement)."
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "$type": {
+                "type": "string",
+                "pattern": "^Vintagestory\\.GameContent\\.PlaySongAction,"
+              }
+            },
+            "required": [
+              "$type"
+            ]
+          },
+          "then": {
+            "title": "PlaySongAction",
+            "description": "Plays a song with an animation.",
+            "properties": {
+              "soundLocation": {
+                "type": "string",
+                "description": "Sound asset location."
+              },
+              "durationSeconds": {
+                "type": "number",
+                "description": "Song length in seconds."
+              },
+              "pitch": {
+                "type": "number",
+                "default": 1,
+                "description": "Pitch."
+              },
+              "range": {
+                "type": "number",
+                "default": 32,
+                "description": "Audible range in blocks."
+              },
+              "volume": {
+                "type": "number",
+                "default": 1,
+                "description": "Volume."
+              },
+              "animMeta": {
+                "type": "object",
+                "title": "AnimationMetaData",
+                "additionalProperties": true,
+                "description": "Vanilla animation metadata (same as entity animation entries).",
+                "properties": {
+                  "$type": {
+                    "type": "string"
+                  },
+                  "Code": {
+                    "type": "string",
+                    "description": "Animation code."
+                  },
+                  "Animation": {
+                    "type": "string",
+                    "description": "Shape animation name."
+                  },
+                  "AnimationSpeed": {
+                    "type": "number",
+                    "description": "Playback speed.",
+                    "default": 1
+                  },
+                  "BlendMode": {
+                    "description": "Blend mode (EnumAnimationBlendMode, int or name)."
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "$type": {
+                "type": "string",
+                "pattern": "^Vintagestory\\.GameContent\\.StartActivityAction,"
+              }
+            },
+            "required": [
+              "$type"
+            ]
+          },
+          "then": {
+            "title": "StartActivityAction",
+            "description": "Starts another activity.",
+            "properties": {
+              "activityCode": {
+                "type": "string",
+                "description": "Activity code, or comma-separated codes to pick one randomly."
+              },
+              "target": {
+                "type": "string",
+                "enum": [
+                  "self",
+                  "other"
+                ],
+                "description": "Start it on self or on entities from entitySelector."
+              },
+              "priority": {
+                "type": "number",
+                "default": -1,
+                "description": "Priority, -1 = ignore."
+              },
+              "slot": {
+                "type": "integer",
+                "default": -1,
+                "description": "Activity slot, -1 = default."
+              },
+              "entitySelector": {
+                "type": "string",
+                "description": "Entity selector (command syntax) when target is \"other\"."
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

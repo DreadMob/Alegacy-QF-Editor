@@ -1,0 +1,77 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://alegacyvsquest/schemas/killdrops.schema.json",
+  "title": "Alegacy Kill Drops (config/killdrops/*.json)",
+  "description": "Extra loot from creatures killed by a player (e.g. seasonal event candy from any mob). Loaded server-side by KillDropSystem from config/killdrops/*.json of every mod/domain; all rules of all files apply independently.",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "rules": {
+      "type": "array",
+      "description": "Drop rules. A rule without items is skipped.",
+      "items": {
+        "$ref": "#/definitions/rule"
+      }
+    }
+  },
+  "definitions": {
+    "rule": {
+      "type": "object",
+      "additionalProperties": true,
+      "title": "KillDropRule",
+      "description": "One drop rule, rolled on every non-player creature death whose killer is a player.",
+      "properties": {
+        "id": {
+          "description": "Rule id (used in log warnings).",
+          "type": "string"
+        },
+        "eventId": {
+          "description": "Seasonal event id that must be active (e.g. \"halloween\"). Empty = always.",
+          "type": "string"
+        },
+        "entityCodes": {
+          "description": "Entity codes that can drop (wildcards allowed). Empty = every creature.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "excludeCodes": {
+          "description": "Entity codes that never drop (wildcards allowed), e.g. creatures with their own event loot.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "chance": {
+          "description": "Drop chance per kill (0-1).",
+          "type": "number",
+          "default": 0.1,
+          "minimum": 0,
+          "maximum": 1
+        },
+        "items": {
+          "description": "Item or block codes; one is picked at random per drop. Unknown codes are logged and skipped.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        },
+        "minQuantity": {
+          "description": "Minimum stack size of the drop.",
+          "type": "integer",
+          "default": 1
+        },
+        "maxQuantity": {
+          "description": "Maximum stack size of the drop (inclusive).",
+          "type": "integer",
+          "default": 1
+        }
+      },
+      "required": [
+        "items"
+      ]
+    }
+  }
+}

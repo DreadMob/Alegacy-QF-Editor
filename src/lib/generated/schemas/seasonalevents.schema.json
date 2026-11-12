@@ -1,0 +1,129 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://alegacyvsquest/schemas/seasonalevents.schema.json",
+  "title": "Alegacy Seasonal Events (config/seasonalevents/*.json)",
+  "description": "Yearly event windows. Content opts in with an \"eventId\" field (quests, shops, block break spawns, seasonal NPCs); unknown ids count as inactive. When a window closes the server runs the wrap-up once: rank prizes, currency conversions, then currency resets. Admins can force an event on/off with /avq event.",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "events": {
+      "type": "array",
+      "description": "Event windows. An event without id or with an unparsable from/to is skipped; a duplicate id replaces the earlier one.",
+      "items": { "$ref": "#/definitions/event" }
+    }
+  },
+  "definitions": {
+    "monthDay": {
+      "type": "string",
+      "description": "Day of the year as \"MM-dd\" (server local time).",
+      "pattern": "^\\s*\\d{1,2}-\\d{1,2}\\s*$"
+    },
+    "event": {
+      "type": "object",
+      "title": "SeasonalEventConfig",
+      "additionalProperties": true,
+      "required": ["id", "from", "to"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Event id referenced by content \"eventId\" fields (case-insensitive)."
+        },
+        "from": {
+          "$ref": "#/definitions/monthDay",
+          "description": "First day of the window, \"MM-dd\", inclusive."
+        },
+        "to": {
+          "$ref": "#/definitions/monthDay",
+          "description": "Last day of the window, \"MM-dd\", inclusive. May be before from to wrap the new year (\"12-20\" to \"01-10\")."
+        },
+        "enabled": {
+          "type": "boolean",
+          "description": "False keeps the event off regardless of the calendar (an admin override still wins).",
+          "default": true
+        },
+        "langPrefix": {
+          "type": "string",
+          "description": "Lang prefix for the event NPC info tab: {prefix}-info-tab, {prefix}-info-about, {prefix}-info-howitworks-{key}, ... Without it no info tab is shown."
+        },
+        "infoKeys": {
+          "type": "array",
+          "description": "Keys of the \"how it works\" sections, in order; each shows lang {langPrefix}-info-howitworks-{key} if it exists.",
+          "items": { "type": "string" }
+        },
+        "pointsCurrency": {
+          "type": "string",
+          "description": "Currency code that ranks the leaderboard and the end-of-event prizes (event points)."
+        },
+        "leaderboardSize": {
+          "type": "integer",
+          "description": "Rows shown in the info tab leaderboard (the admin command shows at least 10).",
+          "default": 10
+        },
+        "prizes": {
+          "type": "array",
+          "description": "Prizes by final rank of pointsCurrency, given when the calendar window closes (delivered on next login when offline).",
+          "items": { "$ref": "#/definitions/prize" }
+        },
+        "conversions": {
+          "type": "array",
+          "description": "Currency conversions run for every player when the window closes (after prizes); the source currency is set to 0.",
+          "items": { "$ref": "#/definitions/conversion" }
+        },
+        "resetCurrencies": {
+          "type": "array",
+          "description": "Currency codes set to 0 for every player when the window closes (after conversions).",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "prize": {
+      "type": "object",
+      "title": "SeasonalEventPrize",
+      "additionalProperties": true,
+      "properties": {
+        "fromRank": {
+          "type": "integer",
+          "description": "First rank (1-based, inclusive) that gets this prize.",
+          "minimum": 1,
+          "default": 1
+        },
+        "toRank": {
+          "type": "integer",
+          "description": "Last rank (inclusive) that gets this prize.",
+          "minimum": 1,
+          "default": 1
+        },
+        "commands": {
+          "type": "array",
+          "description": "Server commands run as console when the player is online; {player} (name) and {uid} are replaced.",
+          "items": { "type": "string" }
+        },
+        "messageLangKey": {
+          "type": "string",
+          "description": "Lang key sent to the player on delivery. Arg {0}: rank."
+        }
+      }
+    },
+    "conversion": {
+      "type": "object",
+      "title": "SeasonalEventConversion",
+      "additionalProperties": true,
+      "required": ["from", "to"],
+      "properties": {
+        "from": {
+          "type": "string",
+          "description": "Source currency code (emptied)."
+        },
+        "to": {
+          "type": "string",
+          "description": "Target currency code."
+        },
+        "rate": {
+          "type": "number",
+          "description": "Target amount per 1 source (result rounded down).",
+          "default": 0
+        }
+      }
+    }
+  }
+}

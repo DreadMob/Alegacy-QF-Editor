@@ -8,6 +8,39 @@ pub struct ConfigFile {
     pub data: Value,
 }
 
+#[derive(serde::Serialize)]
+pub struct ConfigSet {
+    pub files: Vec<ConfigFile>,
+    /// Folder a new file of this config goes to: `<first asset dir>/config/<name>`.
+    pub new_file_dir: Option<String>,
+}
+
+/// Every file of one config kind in a pack: `config/<name>/**/*.json`, `config/<name>.json` and
+/// `config/<name>-*.json` (how the framework's GetMany prefixes find them), sorted by path.
+#[tauri::command]
+pub fn load_config_set(mod_path: String, name: String) -> ConfigSet {
+    let mut paths = Vec::new();
+    let asset_dirs = loader::get_asset_dirs(Path::new(&mod_path));
+    for asset_dir in &asset_dirs {
+        let config = asset_dir.join("config");
+        let dir = config.join(&name);
+        if dir.is_dir() { paths.extend(loader::find_json_files(&dir)); }
+        let Ok(entries) = std::fs::read_dir(&config) else { continue };
+        for entry in entries.flatten() {
+            let file = entry.file_name().to_string_lossy().to_string();
+            let single = file == format!("{}.json", name);
+            let suffixed = file.starts_with(&format!("{}-", name)) && file.ends_with(".json");
+            if (single || suffixed) && entry.path().is_file() { paths.push(entry.path()); }
+        }
+    }
+    paths.sort();
+    let files = paths.into_iter()
+        .filter_map(|file| loader::read_json(&file).ok().map(|data| ConfigFile { path: file.to_string_lossy().to_string(), data }))
+        .collect();
+    let new_file_dir = asset_dirs.first().map(|d| d.join("config").join(&name).to_string_lossy().to_string());
+    ConfigSet { files, new_file_dir }
+}
+
 #[tauri::command]
 pub fn load_achievements(mod_path: String) -> Vec<ConfigFile> {
     let mut results = Vec::new();
@@ -413,4 +446,28 @@ pub fn load_altars(mod_path: String) -> AltarsData {
         }
     }
     AltarsData { blocks, books }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn config_set_finds_folder_single_and_suffixed_files() {
+        let root = std::env::temp_dir().join(format!("aqe-configset-{}", std::process::id()));
+        let config = root.join("assets").join("demo").join("config");
+        std::fs::create_dir_all(config.join("chatnotify").join("sub")).unwrap();
+        std::fs::create_dir_all(config.join("chatnotifyother")).unwrap();
+        for (rel, text) in [
+            ("chatnotify.json", "{}"), ("chatnotify-extra.json", "{}"), ("chatnotify/sub/a.json", "{}"),
+            ("chatnotifyother/b.json", "{}"), ("chatnotify-notes.txt", ""),
+        ] { std::fs::write(config.join(rel), text).unwrap(); }
+
+        let set = load_config_set(root.to_string_lossy().to_string(), "chatnotify".into());
+        let mut names: Vec<_> = set.files.iter().map(|f| f.path.rsplit(['/', '\\']).next().unwrap().to_string()).collect();
+        names.sort();
+        assert_eq!(names, ["a.json", "chatnotify-extra.json", "chatnotify.json"]);
+        assert!(set.new_file_dir.unwrap().ends_with("chatnotify"));
+        std::fs::remove_dir_all(&root).ok();
+    }
 }

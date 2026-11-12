@@ -1,0 +1,168 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://alegacyvsquest/schemas/customplayermodels.schema.json",
+  "title": "Alegacy Custom Player Models (config/customplayermodels/*.json)",
+  "description": "Custom player models (races) for character selection. Read by the third-party mod PlayerModelLib (CustomModelsSystem.Load, class CustomModelConfig; fields checked against PlayerModelLib 1.24.0), not by the framework; alegacy_patches only reads the model codes (/alraces). Root: model code -> model config; the registered code is <file domain>:<key>. Property names are matched case-insensitively (packs use PascalCase for model fields, camelCase inside skinnable parts).",
+  "type": "object",
+  "additionalProperties": { "$ref": "#/definitions/model" },
+  "definitions": {
+    "stringArray": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "vec2": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "elementsByShape": {
+      "type": "object",
+      "description": "Wearable shape path -> shape element names.",
+      "additionalProperties": {
+        "type": "array",
+        "items": { "type": "string" }
+      }
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": true,
+      "title": "CustomModelConfig",
+      "required": ["ShapePath"],
+      "properties": {
+        "Enabled": { "type": "boolean", "description": "false = the model is not freely selectable (players need it unlocked, e.g. via extraCustomModels / /alraces).", "default": true },
+        "Name": { "type": "string", "description": "Display name; null = lang key of the model code." },
+        "Domain": { "type": "string", "description": "Asset domain of the model's assets.", "default": "game" },
+        "Group": { "type": "string", "description": "Model group in the selection window (models sharing a group are listed together).", "default": "" },
+        "Icon": { "type": "string", "description": "Icon texture of the model in the selection window (domain:path).", "default": "" },
+        "GroupIcon": { "type": "string", "description": "Icon texture of the model's group.", "default": "" },
+        "ShapePath": { "type": "string", "description": "Body shape (shapes/<path>.json, domain:path). Every texture it lists must exist or the model is skipped.", "default": "" },
+        "BaseShapeCode": { "type": "string", "description": "Model whose skeleton/animations the shape is built on (e.g. \"playermodellib:seraph\").", "default": "" },
+        "SkinnableParts": {
+          "type": "array",
+          "description": "Customisable parts shown in the character window (parts with enabled false are dropped).",
+          "items": { "$ref": "#/definitions/skinnablePart" },
+          "default": []
+        },
+        "WearableModelReplacers": { "type": "object", "description": "Wearable item code -> shape path used for it on this model.", "additionalProperties": { "type": "string" }, "default": {} },
+        "WearableCompositeModelReplacers": { "type": "object", "description": "Wearable item code -> composite shape used for it on this model.", "additionalProperties": { "type": "object", "additionalProperties": true }, "default": {} },
+        "WearableModelReplacersByShape": { "type": "object", "description": "Wearable shape path -> replacement shape path on this model.", "additionalProperties": { "type": "string" }, "default": {} },
+        "DisabledElementsByShape": { "$ref": "#/definitions/elementsByShape", "description": "Wearable shape path -> model elements hidden while that wearable is worn.", "default": {} },
+        "EnabledElementsByShape": { "$ref": "#/definitions/elementsByShape", "description": "Wearable shape path -> model elements shown while that wearable is worn.", "default": {} },
+        "AnimationsMetaData": {
+          "type": "array",
+          "description": "Animation entries added to / overriding the player's animations for this model (vanilla AnimationMetaData, keyed by code).",
+          "items": { "$ref": "#/definitions/animation" },
+          "default": []
+        },
+        "AvailableClasses": { "$ref": "#/definitions/stringArray", "description": "Character classes this model may pick (empty = all).", "default": [] },
+        "SkipClasses": { "$ref": "#/definitions/stringArray", "description": "Character classes hidden for this model.", "default": [] },
+        "ExtraTraits": { "$ref": "#/definitions/stringArray", "description": "Traits every player of this model gets (config/traits.json codes).", "default": [] },
+        "ExclusiveClasses": { "$ref": "#/definitions/stringArray", "description": "Character classes only this model may pick.", "default": [] },
+        "CollisionBox": { "$ref": "#/definitions/vec2", "description": "[width, height] of the collision box in blocks; empty = seraph's.", "default": [] },
+        "EyeHeight": { "type": "number", "description": "Eye height in blocks at size 1.", "default": 1.7 },
+        "SizeRange": { "$ref": "#/definitions/vec2", "description": "[min, max] model size the player can choose.", "default": [0.8, 1.2] },
+        "ScaleColliderWithSizeHorizontally": { "type": "boolean", "description": "Scale collision box width with the chosen size.", "default": true },
+        "ScaleColliderWithSizeVertically": { "type": "boolean", "description": "Scale collision box height with the chosen size.", "default": true },
+        "MaxCollisionBox": { "$ref": "#/definitions/vec2", "description": "[width, height] cap of the scaled collision box.", "default": [3.4028235e38, 3.4028235e38] },
+        "MinCollisionBox": { "$ref": "#/definitions/vec2", "description": "[width, height] floor of the scaled collision box.", "default": [0, 0] },
+        "MaxEyeHeight": { "type": "number", "description": "Cap of the scaled eye height.", "default": 3.4028235e38 },
+        "MinEyeHeight": { "type": "number", "description": "Floor of the scaled eye height.", "default": 0 },
+        "AddTags": { "$ref": "#/definitions/stringArray", "description": "Entity tags added to players of this model.", "default": [] },
+        "RemoveTags": { "$ref": "#/definitions/stringArray", "description": "Entity tags removed from players of this model.", "default": [] },
+        "ModelSizeFactor": { "type": "number", "description": "Render size multiplier of the model.", "default": 1 },
+        "HeadBobbingScale": { "type": "number", "description": "First-person head bobbing multiplier.", "default": 1 },
+        "GuiModelScale": { "type": "number", "description": "Size multiplier in the character window preview.", "default": 1 },
+        "WalkEyeHeightMultiplier": { "type": "number", "description": "Eye height multiplier while walking.", "default": 1 },
+        "SprintEyeHeightMultiplier": { "type": "number", "description": "Eye height multiplier while sprinting.", "default": 1 },
+        "SneakEyeHeightMultiplier": { "type": "number", "description": "Eye height multiplier while sneaking.", "default": 0.8 },
+        "StepHeight": { "type": "number", "description": "Step-up height in blocks.", "default": 0.6 },
+        "MaxOxygenFactor": { "type": "number", "description": "Multiplier of maximum breath underwater.", "default": 1 },
+        "CreateCuboidsForAttachmentPoints": { "type": "boolean", "description": "Create helper elements for the shape's attachment points.", "default": true },
+        "RandomIdleAnimations": { "$ref": "#/definitions/stringArray", "description": "Animation codes played now and then while idle; null = none." }
+      }
+    },
+    "skinnablePart": {
+      "type": "object",
+      "additionalProperties": true,
+      "title": "SkinnablePartExtended",
+      "required": ["code"],
+      "properties": {
+        "code": { "type": "string", "description": "Part code (key in presets and lang)." },
+        "type": { "type": "string", "description": "What the part changes (vanilla EnumSkinnableType, case-insensitive).", "enum": ["shape", "texture", "voice", "Shape", "Texture", "Voice"], "default": "shape" },
+        "hidden": { "type": "boolean", "description": "Not shown in the window.", "default": false },
+        "colbreak": { "type": "boolean", "description": "Start a new column in the window.", "default": false },
+        "useDropDown": { "type": "boolean", "description": "Show variants as a drop-down instead of colour swatches.", "default": false },
+        "disableElements": { "$ref": "#/definitions/stringArray", "description": "Shape elements hidden while this part is active." },
+        "shapeTemplate": { "type": "object", "description": "Composite shape template for shape variants ({code} = variant code).", "additionalProperties": true },
+        "textureTarget": { "type": "string", "description": "Shape texture code the variant textures are applied to." },
+        "textureTemplate": { "type": "string", "description": "Texture template path for texture variants." },
+        "textureRenderTo": { "type": "object", "description": "Vanilla Vec2i offset the texture is drawn to.", "additionalProperties": true },
+        "variants": {
+          "type": "array",
+          "description": "Selectable variants.",
+          "items": { "$ref": "#/definitions/variant" }
+        },
+        "targetSkinParts": { "$ref": "#/definitions/stringArray", "description": "Other parts this part's texture is overlaid on.", "default": [] },
+        "overlayMode": {
+          "type": "string",
+          "description": "How the variant texture is blended over the target (PlayerModelLib EnumTextureOverlayMode).",
+          "enum": ["Replace", "Normal", "NormalPreserveAlpha", "AlphaMask", "AlphaMaskBlackAndWhite", "AlphaMaskBlackAndWhiteInverted", "Darken", "Lighten", "Multiply", "MultiplyPreserveAlpha", "Screen", "ColorDodge", "ColorBurn", "Overlay", "OverlayCutout", "HueBlend", "HueShift", "SaturationBlend", "LuminosityBlend", "HueSaturationBlend"],
+          "default": "Normal"
+        },
+        "overlayTexture": { "type": "boolean", "description": "Legacy flag; not a field of the current PlayerModelLib or vanilla classes (ignored)." },
+        "enabled": { "type": "boolean", "description": "false = the part is dropped on load.", "default": true },
+        "tabCode": { "type": "string", "description": "Tab of the character window the part is shown on.", "default": "default" },
+        "disableElementsByVariantCode": { "type": "object", "description": "Variant code -> shape elements hidden while that variant is picked.", "additionalProperties": { "type": "array", "items": { "type": "string" } }, "default": {} },
+        "solidColor": { "type": "boolean", "description": "Free colour picker instead of fixed variants.", "default": false },
+        "canvas": { "type": "boolean", "description": "Paintable canvas part.", "default": false },
+        "colorsNumber": { "type": "integer", "description": "Number of colours of a canvas part.", "default": 3 },
+        "priority": { "type": "number", "description": "Overlay order (higher = drawn later).", "default": 0 },
+        "size": { "type": "array", "items": { "type": "integer" }, "description": "[width, height] of a canvas in pixels.", "default": [] },
+        "overlayOffset": { "type": "array", "items": { "type": "integer" }, "description": "[x, y] pixel offset of the overlay on the target texture.", "default": [] },
+        "fixedHue": { "type": "number", "description": "Fixed hue of a solid colour part (-1 = free).", "default": -1 },
+        "fixedSaturation": { "type": "number", "description": "Fixed saturation (-1 = free).", "default": -1 },
+        "fixedLuminosity": { "type": "number", "description": "Fixed luminosity (-1 = free).", "default": -1 },
+        "fixedAlpha": { "type": "number", "description": "Fixed alpha (-1 = free).", "default": -1 },
+        "hideFromGui": { "type": "boolean", "description": "Hide the part in the window.", "default": false }
+      }
+    },
+    "variant": {
+      "type": "object",
+      "additionalProperties": true,
+      "title": "SkinnablePartVariant",
+      "required": ["code"],
+      "properties": {
+        "code": { "type": "string", "description": "Variant code (value in presets; lang key skinpart-<part>-<code>)." },
+        "category": { "type": "string", "description": "Variant category.", "default": "standard" },
+        "shape": { "type": "object", "description": "Composite shape of a shape variant.", "additionalProperties": true },
+        "texture": { "type": "string", "description": "Texture of a texture variant (domain:path)." },
+        "sound": { "type": "string", "description": "Voice sound of a voice variant." },
+        "color": { "type": ["integer", "string"], "description": "Swatch colour as a signed ARGB int (string form allowed)." }
+      }
+    },
+    "animation": {
+      "type": "object",
+      "additionalProperties": true,
+      "title": "AnimationMetaData",
+      "required": ["code"],
+      "properties": {
+        "code": { "type": "string", "description": "Animation code." },
+        "animation": { "type": "string", "description": "Shape animation code played." },
+        "weight": { "type": "number", "default": 1, "description": "Blend weight." },
+        "elementWeight": { "type": "object", "additionalProperties": { "type": "number" }, "description": "Per-element blend weight." },
+        "animationSpeed": { "type": "number", "default": 1, "description": "Playback speed." },
+        "mulWithWalkSpeed": { "type": "boolean", "default": false, "description": "Scale speed with walk speed." },
+        "easeInSpeed": { "type": "number", "default": 10, "description": "Ease-in speed." },
+        "easeOutSpeed": { "type": "number", "default": 10, "description": "Ease-out speed." },
+        "triggeredBy": { "type": "object", "additionalProperties": true, "description": "Vanilla AnimationTrigger (onControls, matchExact, defaultAnim)." },
+        "blendMode": { "type": "string", "enum": ["Add", "Average", "AddAverage"], "default": "Add", "description": "How keyframes combine with running animations." },
+        "elementBlendMode": { "type": "object", "additionalProperties": { "type": "string", "enum": ["Add", "Average", "AddAverage"] }, "description": "Per-element blend mode." },
+        "supressDefaultAnimation": { "type": "boolean", "default": false, "description": "Stop the default animation while playing." },
+        "clientSide": { "type": "boolean", "default": false, "description": "Client-only animation." },
+        "withFpVariant": { "type": "boolean", "default": false, "description": "Use a first-person variant (<code>-fp)." },
+        "animationSounds": { "type": "array", "items": { "type": "object", "additionalProperties": true }, "description": "Sounds played at given frames." }
+      }
+    }
+  }
+}

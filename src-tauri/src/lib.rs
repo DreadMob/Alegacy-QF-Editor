@@ -25,6 +25,7 @@ pub fn run() {
             load_localization,
             load_misc_configs,
             load_achievements,
+            load_config_set,
             load_shops,
             load_private_shops,
             load_world_events,

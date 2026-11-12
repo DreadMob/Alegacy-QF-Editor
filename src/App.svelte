@@ -10,6 +10,7 @@
   import NpcEditor from "./components/NpcEditor.svelte";
   import LocalizationEditor from "./components/LocalizationEditor.svelte";
   import MiscConfigsEditor from "./components/MiscConfigsEditor.svelte";
+  import ConfigSetsEditor from "./components/ConfigSetsEditor.svelte";
   import PatchnotesEditor from "./components/PatchnotesEditor.svelte";
   import AchievementsEditor from "./components/AchievementsEditor.svelte";
   import ShopsEditor from "./components/ShopsEditor.svelte";
@@ -33,7 +34,7 @@
   import type { Guide } from "./lib/guides";
   import { canUndo, canRedo, undo, redo, subscribe as subscribeHistory } from "./lib/history";
 
-  type View = "welcome" | "guide" | "items" | "bosses" | "quests" | "npcs" | "localization" | "patchnotes" | "achievements" | "shops" | "private-shops" | "reroll" | "promo" | "quiz" | "world-events" | "interface" | "names-icons" | "display" | "settings" | "chaos-arena" | "runes" | "seasonpass" | "modifiers" | "encounters" | "regions" | "progression" | "validate" | "altars" | "runes-config";
+  type View = "welcome" | "guide" | "items" | "bosses" | "quests" | "npcs" | "localization" | "patchnotes" | "achievements" | "shops" | "private-shops" | "reroll" | "promo" | "quiz" | "world-events" | "interface" | "names-icons" | "display" | "settings" | "chaos-arena" | "runes" | "seasonpass" | "modifiers" | "encounters" | "regions" | "progression" | "validate" | "altars" | "runes-config" | "config-sets";
   let currentView = $state<View>("welcome");
   let questsRoot = $state<string>(localStorage.getItem("alegacy-quests-root") || "");
   let questPacks = $state<string[]>([]);
@@ -358,6 +359,8 @@
       <RunesConfigEditor {lang} />
     {:else if currentView === "altars"}
       <AltarsEditor modPath={activeModPath} {lang} />
+    {:else if currentView === "config-sets"}
+      <ConfigSetsEditor modPath={activeModPath} {lang} />
     {:else if currentView === "patchnotes"}
       <PatchnotesEditor modPath={activeModPath} {lang} />
     {:else if currentView === "achievements"}

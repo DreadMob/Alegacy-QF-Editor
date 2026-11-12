@@ -404,6 +404,283 @@ export const ACTION_OBJECTIVE_SIGNATURES: Record<string, string[]> = {
   ]
 };
 
+/** Named positional args per quest action (src/Quests/Core/QuestActionArgs.cs), same notation; ...name? = any number. */
+export const ACTION_ARG_SIGNATURES: Record<string, string[]> = {
+  "openquests": [
+    "tab=0"
+  ],
+  "openserverinfo": [],
+  "playsound": [
+    "sound",
+    "volume=0.35",
+    "pitch?"
+  ],
+  "preloadbossmusic": [
+    "...url"
+  ],
+  "startambientmusic": [
+    "musicKey"
+  ],
+  "stopambientmusic": [],
+  "notify": [
+    "langKey"
+  ],
+  "discover": [
+    "langKey"
+  ],
+  "showquestfinaldialog": [
+    "titleLangKey",
+    "textLangKey",
+    "option1LangKey?",
+    "option2LangKey?"
+  ],
+  "showquiz": [
+    "quizId",
+    "reset=true"
+  ],
+  "closedialogue": [],
+  "revealname": [
+    "...selector?"
+  ],
+  "openrerolldialog": [],
+  "openprivateshop": [
+    "shopId"
+  ],
+  "importprofile": [],
+  "openshop": [
+    "shopId"
+  ],
+  "opentransmog": [],
+  "cleartransmog": [],
+  "openruneawakening": [],
+  "despawnquestgiver": [
+    "delayMs"
+  ],
+  "spawnentities": [
+    "...entity"
+  ],
+  "spawnany": [
+    "...entity"
+  ],
+  "spawnentitiesatplayer": [
+    "...entity"
+  ],
+  "spawnsmoke": [],
+  "recruitentity": [],
+  "cycleentityanimation": [],
+  "damageentity": [
+    "damage=50"
+  ],
+  "damagequestgiver": [
+    "damage",
+    "seconds=0"
+  ],
+  "cooldownblock": [],
+  "setquestgiverattribute": [
+    "attribute",
+    "type",
+    "value"
+  ],
+  "setglobalvariable": [
+    "variable",
+    "value"
+  ],
+  "healplayer": [
+    "amount=1000"
+  ],
+  "addplayerattribute": [
+    "attribute",
+    "value"
+  ],
+  "setplayervariable": [
+    "attribute",
+    "value"
+  ],
+  "addplayerint": [
+    "attribute",
+    "delta",
+    "max?",
+    "onceKey?"
+  ],
+  "multiplystat": [
+    "statPath",
+    "multiplier",
+    "max?",
+    "min?"
+  ],
+  "landclaimallowance": [
+    "value?"
+  ],
+  "landclaimmaxareas": [
+    "value?"
+  ],
+  "removeplayerattribute": [
+    "attribute"
+  ],
+  "allowcharselonce": [],
+  "removetraits": [
+    "...trait"
+  ],
+  "addtraits": [],
+  "servercommand": [
+    "...command"
+  ],
+  "playercommand": [
+    "...command"
+  ],
+  "repairheldany": [
+    "amount",
+    "npc?"
+  ],
+  "completequest": [
+    "questId?",
+    "questGiverId?"
+  ],
+  "acceptquest": [
+    "questId",
+    "questGiverId?"
+  ],
+  "setquestdescription": [
+    "questId~",
+    "langKey"
+  ],
+  "addreputation": [
+    "scope",
+    "target",
+    "delta",
+    "max?",
+    "onceKey?"
+  ],
+  "addjournalentry": [
+    "loreCode",
+    "...chapters"
+  ],
+  "addvanillajournalentry": [
+    "loreCode",
+    "...chapters"
+  ],
+  "giveitem": [
+    "item",
+    "count",
+    "name?",
+    "...description"
+  ],
+  "giveitemattr": [
+    "item",
+    "count",
+    "...attrs"
+  ],
+  "givecontainer": [
+    "container",
+    "liquid",
+    "count"
+  ],
+  "takeitem": [
+    "item",
+    "count"
+  ],
+  "questitem": [
+    "actionItem"
+  ],
+  "giveactionitem": [
+    "actionItem"
+  ],
+  "randomquestitem": [
+    "count~",
+    "...actionItem"
+  ],
+  "consumeactionitem": [],
+  "checkinventoryspace": [
+    "slots"
+  ],
+  "randomkill": [
+    "count",
+    "min",
+    "max",
+    "langKey",
+    "...mobs"
+  ],
+  "rollkillobjectives": [
+    "count",
+    "min",
+    "max",
+    "langKey",
+    "...mobs"
+  ],
+  "randomitem": [
+    "count",
+    "min",
+    "max",
+    "...items"
+  ],
+  "takerandomitems": [
+    "questId?"
+  ],
+  "resetwalkdistance": [
+    "questId?",
+    "slots=1"
+  ],
+  "checkobjective": [],
+  "markinteraction": [
+    "pos"
+  ],
+  "markentityinteraction": [
+    "questId",
+    "target",
+    "objectiveId",
+    "requiredKey?",
+    "requiredMin?"
+  ],
+  "markduelparticipation": [],
+  "resettimer": [
+    "questId",
+    "objectiveId"
+  ],
+  "resetexperimentalobjective": [
+    "objectiveType",
+    "questId",
+    "objectiveId"
+  ],
+  "trackencounter": [],
+  "trackboss": [],
+  "resetencountertracker": [],
+  "resetbosstrackergeneric": [],
+  "encounterchallengebonuses": [],
+  "unlockachievement": [
+    "achievement"
+  ],
+  "fireachievementevent": [
+    "event",
+    "code?",
+    "count=1"
+  ],
+  "addcorelevel": [
+    "rune"
+  ],
+  "addaspectlevel": [
+    "rune"
+  ],
+  "unlockaspect": [
+    "rune"
+  ],
+  "addrunecurrency": [
+    "rune",
+    "amount"
+  ],
+  "addcurrency": [
+    "currency",
+    "amount",
+    "chance?"
+  ],
+  "guidecheck": [
+    "...points?"
+  ],
+  "guidegui": [],
+  "teleportto": [
+    "point"
+  ]
+};
+
 /** Fewest args per action id (IQuestAction.RequiredArgs); ids not listed take any number. */
 export const ACTION_MIN_ARGS: Record<string, number> = {
   "acceptquest": 1,

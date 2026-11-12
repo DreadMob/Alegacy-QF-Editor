@@ -1,0 +1,131 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://alegacyvsquest/schemas/encounterbosspools.schema.json",
+  "title": "Alegacy Encounter Boss Pools (config/encounterbosspools/*.json)",
+  "description": "Reusable boss/mini-boss pools that encounter waves reference by code (wave 'bossPoolRef'). Loaded by EncounterBossPoolRegistry from every mod. A file is either a root object with a 'pools' list (preferred) or a single pool object. Pool codes are case-insensitive and must be unique across all mods (the first one loaded wins, duplicates are skipped with a warning). A pool with no code, an entry without entityCode/entityTag or a blank sub-pool reference is rejected whole.",
+  "anyOf": [
+    {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["pools"],
+      "properties": {
+        "pools": {
+          "type": "array",
+          "description": "Pools defined in this file. Each must have a unique code.",
+          "items": { "$ref": "#/definitions/pool" }
+        }
+      }
+    },
+    { "$ref": "#/definitions/pool" }
+  ],
+  "definitions": {
+    "pool": {
+      "type": "object",
+      "title": "EncounterBossPool",
+      "additionalProperties": true,
+      "required": ["code"],
+      "description": "A pool of boss entries. The resolved pool is the entries of all sub-pools (first one with a given entity code/tag wins) with this pool's own entries merged on top by entity code (or tag): an own entry for an entity that a sub-pool already has only overrides its non-default fields.",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Unique pool code, e.g. \"albase:duat-gate-boss\". Referenced by encounter waves and by other pools' subPools."
+        },
+        "entries": {
+          "type": "array",
+          "description": "Direct boss entries. They override same-entity entries from sub-pools.",
+          "items": { "$ref": "#/definitions/bossEntry" },
+          "default": []
+        },
+        "subPools": {
+          "type": "array",
+          "description": "Codes of other pools whose entries are included (resolved recursively; cycles are broken with a warning, unknown codes are skipped).",
+          "items": { "type": "string", "minLength": 1 },
+          "default": []
+        }
+      }
+    },
+    "bossEntry": {
+      "type": "object",
+      "title": "WaveBossEntry",
+      "additionalProperties": true,
+      "description": "One boss candidate. Needs entityCode or entityTag. When it overrides a sub-pool entry, only values that differ from the defaults below are applied.",
+      "anyOf": [
+        { "required": ["entityCode"] },
+        { "required": ["entityTag"] }
+      ],
+      "properties": {
+        "entityCode": {
+          "type": "string",
+          "description": "Entity code of the boss to spawn. Also the merge key inside a pool."
+        },
+        "entityTag": {
+          "type": "string",
+          "description": "Entity tag; at spawn a random loaded entity type with this tag is picked. Used as merge key when entityCode is empty."
+        },
+        "bossKey": {
+          "type": "string",
+          "description": "Unique boss key for kill tracking (e.g. \"albase:duat:duat-pharaoh-boss\")."
+        },
+        "healthMult": {
+          "type": "number",
+          "description": "Boss health multiplier.",
+          "default": 1.0
+        },
+        "damageMult": {
+          "type": "number",
+          "description": "Boss damage multiplier.",
+          "default": 1.0
+        },
+        "damageTierBonus": {
+          "type": "integer",
+          "description": "Added to the boss attack damage tier (0 = no bonus).",
+          "default": 0
+        },
+        "tier": {
+          "type": "integer",
+          "description": "Explicit tier override for this boss. 0 = use the encounter difficulty tier.",
+          "default": 0
+        },
+        "paired": {
+          "type": "boolean",
+          "description": "Spawn the boss as a pair with a linked health pool (twin boss).",
+          "default": false
+        },
+        "pairedCount": {
+          "type": "integer",
+          "description": "Number of bosses spawned when paired.",
+          "default": 2
+        },
+        "enrageTimerSeconds": {
+          "type": "number",
+          "description": "Enrage timer in seconds. 0 = no enrage.",
+          "default": 0
+        },
+        "phases": {
+          "type": "array",
+          "description": "Optional phase transitions at health percentages.",
+          "items": {
+            "type": "object",
+            "title": "BossPhaseTrigger",
+            "additionalProperties": true,
+            "properties": {
+              "healthPercent": {
+                "type": "number",
+                "description": "Health percentage (0-100) at which the phase triggers."
+              },
+              "action": {
+                "type": "string",
+                "description": "Action to perform: \"spawnAdds\", \"enrage\" or \"heal\"."
+              },
+              "adds": {
+                "type": "array",
+                "description": "Mobs to spawn when action is \"spawnAdds\" (wave mob entries, same shape as in encounter waves; spawn presets are resolved against the encounter).",
+                "items": { "type": "object", "additionalProperties": true }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

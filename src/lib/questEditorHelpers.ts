@@ -1,5 +1,5 @@
 // Small display helpers of the quest editor and its cards.
-import { ACTION_OBJECTIVE_SIGNATURES } from "./generated/frameworkCatalog";
+import { ACTION_OBJECTIVE_SIGNATURES, ACTION_ARG_SIGNATURES } from "./generated/frameworkCatalog";
 
 /** Emoji for an action-objective id. */
 export function objectiveIcon(id: string): string {
@@ -15,11 +15,32 @@ export function objectiveIcon(id: string): string {
   return "📌";
 }
 
-/** Placeholder for an action-objective arg: its name from the framework signature (questId, count, ...). */
-export function objectiveArgName(id: string, idx: number): string {
-  const sig = ACTION_OBJECTIVE_SIGNATURES[id?.toLowerCase()];
+/** Signature entry for arg `idx` (a trailing rest covers every later arg). */
+function signatureEntry(sig: string[] | undefined, idx: number): string {
   if (!sig?.length) return "";
   const last = sig[sig.length - 1];
-  const raw = sig[idx] ?? (last.startsWith("...") ? last : "");
-  return raw.replace(/^\.\.\./, "").replace(/=.*$/, "").replace(/[?~]$/, "");
+  return sig[idx] ?? (last.startsWith("...") ? last : "");
+}
+
+/** Bare arg name of a signature entry: "...mobs" → "mobs", "volume=0.35" → "volume", "slot~" → "slot". */
+export function argName(entry: string): string {
+  return entry.replace(/^\.\.\./, "").replace(/=.*$/, "").replace(/[?~]$/, "");
+}
+
+/** Placeholder for an action-objective arg: its name from the framework signature (questId, count, ...). */
+export function objectiveArgName(id: string, idx: number): string {
+  return argName(signatureEntry(ACTION_OBJECTIVE_SIGNATURES[id?.toLowerCase()], idx));
+}
+
+/** Framework signature of a quest action (QuestActionArgs), or undefined for an unknown id. */
+export function actionSignature(id: string): string[] | undefined {
+  return ACTION_ARG_SIGNATURES[id?.toLowerCase()];
+}
+
+/** Placeholder for a quest action arg: name, plus "= default" or "(optional)" marks. */
+export function actionArgPlaceholder(id: string, idx: number): string {
+  const entry = signatureEntry(actionSignature(id), idx);
+  if (!entry) return "";
+  const def = entry.match(/=(.*)$/);
+  return def ? `${argName(entry)}=${def[1]}` : argName(entry) + (/[?~]$/.test(entry) ? "?" : "");
 }

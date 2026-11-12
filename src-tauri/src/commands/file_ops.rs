@@ -121,6 +121,7 @@ pub fn save_json_file(app: tauri::AppHandle, file_path: String, data: Value, cre
     }
 
     let content = render(&data, existing.as_ref().map(|(t, _)| t.as_str()))?;
+    if let Some(dir) = path.parent() { fs::create_dir_all(dir).map_err(|e| e.to_string())?; }
     let output = if had_bom { format!("\u{FEFF}{}", content) } else { content };
     fs::write(&path, output.as_bytes()).map_err(|e| e.to_string())
 }

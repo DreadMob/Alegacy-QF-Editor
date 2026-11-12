@@ -1,0 +1,14 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://alegacyvsquest/schemas/bossdebufficons.schema.json",
+  "title": "Alegacy Boss Debuff Icons (config/bossdebufficons.json)",
+  "description": "Client-side map of boss debuff / boss ability codes to image icons shown in the status effect HUD (StatusEffectIconConfig). Read from config/bossdebufficons.json of every mod domain; all files are merged, a later domain overrides an earlier one for the same code. Keys are matched case-insensitively; codes without an entry keep the default drawn icon.",
+  "type": "object",
+  "propertyNames": {
+    "minLength": 1
+  },
+  "additionalProperties": {
+    "type": "string",
+    "description": "Image asset of the icon, full asset path with domain (e.g. \"albase:textures/gui/bossdebuffs/guardianward.webp\"). Empty = no custom icon."
+  }
+}

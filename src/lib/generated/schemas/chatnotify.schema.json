@@ -1,0 +1,115 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://alegacyvsquest/schemas/chatnotify.schema.json",
+  "title": "Alegacy Chat Announcement Rows (config/chatnotify*.json)",
+  "description": "Settings rows of the profile bell (chat announcement filter). Loaded on both sides from every asset under config/chatnotify* of any mod (config/chatnotify.json, config/chatnotify-*.json, config/chatnotify/*.json). An announcement belongs to the highest-priority row with a matching rule; unmatched announcements go to everyone; participants of an encounter always receive it.",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "nearbyRadius": {
+      "type": "number",
+      "description": "Radius of the \"nearby only\" choice, in blocks. Values <= 0 are ignored; the last loaded file that sets it wins.",
+      "default": 150
+    },
+    "categories": {
+      "type": "array",
+      "description": "Settings rows. A row without code, or without any rule that lists events, is skipped with a warning; a duplicate code replaces the earlier row.",
+      "items": { "$ref": "#/definitions/category" }
+    }
+  },
+  "definitions": {
+    "mode": {
+      "type": "string",
+      "enum": ["all", "nearby", "off"],
+      "description": "all = every announcement, nearby = only within nearbyRadius, off = none. Anything else reads as all."
+    },
+    "category": {
+      "type": "object",
+      "title": "ChatNotifyCategoryDef",
+      "additionalProperties": true,
+      "required": ["code", "matches"],
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Unique row code (case-insensitive); the player's choice is stored under it, keep it stable."
+        },
+        "name": {
+          "type": "string",
+          "description": "Lang key of the row label."
+        },
+        "default": {
+          "$ref": "#/definitions/mode",
+          "description": "Mode used until the player picks one: all | nearby | off.",
+          "default": "all"
+        },
+        "nearby": {
+          "type": "boolean",
+          "description": "Whether the \"nearby only\" choice is offered (false for announcements with no place in the world).",
+          "default": true
+        },
+        "order": {
+          "type": "integer",
+          "description": "Position of the row in the settings window (lower first; ties keep load order).",
+          "default": 0
+        },
+        "priority": {
+          "type": "integer",
+          "description": "Higher wins when several rows match one announcement (ties: the earlier row by order).",
+          "default": 0
+        },
+        "matches": {
+          "type": "array",
+          "description": "The row covers an announcement when ANY of these rules matches it.",
+          "minItems": 1,
+          "items": { "$ref": "#/definitions/match" }
+        }
+      }
+    },
+    "match": {
+      "type": "object",
+      "title": "ChatNotifyMatch",
+      "description": "The event must be listed, and every optional filter that is set must pass.",
+      "additionalProperties": true,
+      "required": ["events"],
+      "properties": {
+        "events": {
+          "type": "array",
+          "description": "Announcement event codes (case-insensitive); a rule without events never matches.",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "enum": [
+              "bosskill",
+              "playerkilledbyboss",
+              "encounter-preparation",
+              "encounter-completion",
+              "encounter-fail",
+              "encounter-awaken",
+              "encounter-rotation",
+              "encounter-modifier",
+              "achievement",
+              "quest",
+              "casereward",
+              "reroll"
+            ]
+          }
+        },
+        "entityTags": {
+          "type": "array",
+          "description": "Optional: the source entity has any of these entity tags (e.g. \"ossuary\", \"duat\").",
+          "items": { "type": "string" }
+        },
+        "targetIds": {
+          "type": "array",
+          "description": "Optional: the source entity's quest target id matches any of these (* wildcard, case-insensitive), e.g. \"*:bosshunt:*\".",
+          "items": { "type": "string" }
+        },
+        "encounterIds": {
+          "type": "array",
+          "description": "Optional: the encounter id matches any of these (* wildcard, case-insensitive), e.g. \"albase:encounter:duat-*\".",
+          "items": { "type": "string" }
+        }
+      }
+    }
+  }
+}

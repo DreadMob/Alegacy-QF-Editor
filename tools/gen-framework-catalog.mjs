@@ -95,6 +95,15 @@ if (existsSync(sigFile)) {
   }
 }
 
+// Named positional args per quest action (QuestActionArgs.Signatures), same notation; new string[0] = no args.
+const actionSignatures = {};
+const actionSigFile = join(srcDir, "Quests", "Core", "QuestActionArgs.cs");
+if (existsSync(actionSigFile)) {
+  for (const m of readFileSync(actionSigFile, "utf8").matchAll(/\["(\w+)"\]\s*=\s*new(?:\[\]\s*\{([^}]*)\}|\s+string\[0\])/g)) {
+    actionSignatures[m[1].toLowerCase()] = m[2] ? [...m[2].matchAll(/"([^"]*)"/g)].map((x) => x[1]) : [];
+  }
+}
+
 // Fewest args per action id (IQuestAction.RequiredArgs: `MinArgs => N` in PlayerActionBase/EntityActionBase
 // subclasses, or a direct `RequiredArgs => N`). Classes inherit it from their base; ids not listed need none.
 const classInfo = new Map(); // class -> { base, min }
@@ -186,6 +195,8 @@ writeFileSync(
     emit("FRAMEWORK_TRACKER_TYPES", sorted(trackers), trackers) +
     "\n/** Named args per action objective (src/Quests/Core/ActionObjectiveArgs.cs): name? optional, name=x default, name~ droppable, ...name rest. */\n" +
     `export const ACTION_OBJECTIVE_SIGNATURES: Record<string, string[]> = ${JSON.stringify(signatures, null, 2)};\n` +
+    "\n/** Named positional args per quest action (src/Quests/Core/QuestActionArgs.cs), same notation; ...name? = any number. */\n" +
+    `export const ACTION_ARG_SIGNATURES: Record<string, string[]> = ${JSON.stringify(actionSignatures, null, 2)};\n` +
     "\n/** Fewest args per action id (IQuestAction.RequiredArgs); ids not listed take any number. */\n" +
     `export const ACTION_MIN_ARGS: Record<string, number> = ${JSON.stringify(minArgs, null, 2)};\n` +
     "\n/** Old action ids that still work (QuestPackValidator.DeprecatedActionAliases): old → canonical. */\n" +

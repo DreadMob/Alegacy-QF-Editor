@@ -1,0 +1,63 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://alegacyvsquest/schemas/blockbreakspawns.schema.json",
+  "title": "Alegacy Block Break Spawns (config/blockbreakspawns/*.json)",
+  "description": "Server-side rules that turn a block broken by a player into a creature by chance (e.g. a harvested pumpkin becomes an evil pumpkin during Halloween). Rules of all files are tried in load order; the first rule whose block matches, whose event is active and whose chance roll succeeds wins, so put rarer rules first.",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "rules": {
+      "type": "array",
+      "description": "Spawn rules. A rule without entityCode or blockCodes is skipped.",
+      "items": { "$ref": "#/definitions/rule" }
+    }
+  },
+  "definitions": {
+    "rule": {
+      "type": "object",
+      "title": "BlockBreakSpawnRule",
+      "additionalProperties": true,
+      "required": ["entityCode", "blockCodes"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Rule id, used in log warnings only."
+        },
+        "eventId": {
+          "type": "string",
+          "description": "Seasonal event id (config/seasonalevents); the rule fires only while that event is active. Empty = always. Unknown ids count as inactive."
+        },
+        "blockCodes": {
+          "type": "array",
+          "description": "Block codes that trigger the rule, wildcards allowed (e.g. \"game:pumpkin-fruit-4\", \"game:pumpkin-fruit-*\").",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
+        "chance": {
+          "type": "number",
+          "description": "Probability per break (0..1).",
+          "minimum": 0,
+          "maximum": 1,
+          "default": 0.05
+        },
+        "entityCode": {
+          "type": "string",
+          "description": "Entity type code spawned at the block (centre, facing the player). An unknown code logs a warning and spawns nothing (drops are still cancelled)."
+        },
+        "cancelDrops": {
+          "type": "boolean",
+          "description": "When true the block drops nothing: it \"became\" the creature.",
+          "default": true
+        },
+        "sound": {
+          "type": "string",
+          "description": "Sound asset played at the block on spawn (range 16), e.g. \"alegacyevents:sounds/creature/evilpumpkin/spawn\"."
+        },
+        "messageLangKey": {
+          "type": "string",
+          "description": "Lang key sent to the breaking player as a chat notification."
+        }
+      }
+    }
+  }
+}

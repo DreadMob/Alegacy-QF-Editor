@@ -148,6 +148,7 @@ export const quest: Record<string, Record<Lang, string>> = {
   "action.deprecated": { ru: "устар. — используйте {0}", en: "old alias — use {0}" },
   "action.switchTo": { ru: "заменить на {0}", en: "switch to {0}" },
   "action.minArgs": { ru: "нужно аргументов: не меньше {0} (сейчас {1})", en: "needs at least {0} args (has {1})" },
+  "action.noArgs": { ru: "без аргументов", en: "no args" },
   "action.takeRandomItemsHint": { ru: "Забирает предметы, выбранные действием randomitem. Ставьте в actionRewards.", en: "Takes the items rolled by randomitem. Put it in actionRewards." },
   "randomTargets.mobCount": { ru: "Мобов", en: "Mobs" },
   "randomTargets.itemCount": { ru: "Предметов", en: "Items" },

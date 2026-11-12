@@ -3,7 +3,7 @@
 // Run: node tools/gen-schema-types.mjs   (or: npm run sync-schemas)
 
 import { compile } from "json-schema-to-typescript";
-import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, copyFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 
@@ -50,4 +50,23 @@ for (const { file, out } of targets) {
   });
   writeFileSync(join(outDir, out), BANNER + ts, "utf8");
   console.log(`✓ ${file} → src/lib/generated/${out}`);
+}
+
+// Schemas the generic config form reads at runtime (src/lib/configKinds.ts): copied as they are.
+const formSchemas = [
+  "abilities", "playeranimations", "nightspawns", "killdrops", "blockbreakspawns", "chatnotify", "seasonalevents",
+  "worldbossevents", "encounterbosspools", "activitycollections", "questcompletionrewards", "quest-migrations",
+  "guidepoints", "customplayermodels", "customplayermodels-presets", "characterclasses", "bossdebufficons", "toolskins",
+];
+mkdirSync(join(outDir, "schemas"), { recursive: true });
+for (const name of formSchemas) {
+  const src = join(schemasDir, `${name}.schema.json`);
+  if (!existsSync(src)) {
+    console.error(`✗ schema not found: ${src}`);
+    process.exitCode = 1;
+    continue;
+  }
+  JSON.parse(readFileSync(src, "utf8")); // refuse to copy a broken schema
+  copyFileSync(src, join(outDir, "schemas", `${name}.schema.json`));
+  console.log(`✓ ${name}.schema.json → src/lib/generated/schemas/`);
 }

@@ -1,0 +1,75 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://alegacyvsquest/schemas/questcompletionrewards.schema.json",
+  "title": "Alegacy Quest Completion Rewards (config/questcompletionrewards.json)",
+  "description": "One-time rewards a player claims at an NPC or faction once a set of quests is completed. Loaded by QuestCompletionRewardSystem from config/questcompletionrewards.json (or files under config/questcompletionrewards/) of every mod; all lists are concatenated. Shown in the quest giver's reputation panel as locked / available / claimed cards.",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "rewards": {
+      "type": "array",
+      "description": "Reward definitions.",
+      "default": [],
+      "items": { "$ref": "#/definitions/reward" }
+    }
+  },
+  "definitions": {
+    "reward": {
+      "type": "object",
+      "title": "QuestCompletionReward",
+      "additionalProperties": true,
+      "required": ["id", "scope", "targetId", "requiredQuestIds"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique reward id (matched case-insensitively, used by the claim packet). Rewards without an id are not shown. Also the fallback title and the base of the default claimed flag."
+        },
+        "scope": {
+          "type": "string",
+          "enum": ["npc", "faction"],
+          "description": "Where the reward is shown: at the quest giver whose reputation NPC id is targetId (\"npc\") or whose reputation faction is targetId (\"faction\"). Compared case-insensitively."
+        },
+        "targetId": {
+          "type": "string",
+          "description": "Reputation NPC id or faction id (per scope), e.g. \"albase:bosshunter\"."
+        },
+        "titleLangKey": {
+          "type": "string",
+          "description": "Lang key of the card title. Default: the reward id."
+        },
+        "requirementLangKey": {
+          "type": "string",
+          "description": "Lang key of the requirement text. When empty and the reward is available, \"alegacyvsquest:reputation-available\" is shown."
+        },
+        "x": {
+          "type": "number",
+          "description": "Horizontal position of the card in the reward grid (cards are sorted by y, then x, then id).",
+          "default": 0
+        },
+        "y": {
+          "type": "number",
+          "description": "Vertical position of the card in the reward grid.",
+          "default": 0
+        },
+        "iconItemCode": {
+          "type": "string",
+          "description": "Item code drawn as the card icon."
+        },
+        "requiredQuestIds": {
+          "type": "array",
+          "description": "Quest ids that must all be completed. An empty list means the reward can never be claimed. Missing ones are listed on the card via their \"<questId>-title\" lang keys.",
+          "items": { "type": "string" },
+          "default": []
+        },
+        "rewardAction": {
+          "type": "string",
+          "description": "Action string run on claim (same syntax as quest actions, e.g. \"questitem albase:some-item\" or \"giveitem game:arrow-flint 10\"). The claimed flag is set before it runs."
+        },
+        "onceKey": {
+          "type": "string",
+          "description": "Player watched-attribute bool that marks the reward as claimed. Default: \"alegacyvsquest:questcompletionreward:<id>\"."
+        }
+      }
+    }
+  }
+}

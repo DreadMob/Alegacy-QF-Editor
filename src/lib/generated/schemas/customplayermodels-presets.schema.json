@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://alegacyvsquest/schemas/customplayermodels-presets.schema.json",
+  "title": "Alegacy Player Model Presets (config/customplayermodels-presets/*.json)",
+  "description": "Ready-made skin presets for custom player models (races). Read by the third-party mod PlayerModelLib (CustomModelsSystem.LoadPresets), not by the framework. Shape: model code -> preset code -> skinnable part code -> variant code. A preset for a model that is not loaded is skipped silently.",
+  "type": "object",
+  "additionalProperties": {
+    "type": "object",
+    "description": "Presets of one model. Key = model code from config/customplayermodels; without a domain the file's domain is prepended (\"lunar\" in alzenith = \"alzenith:lunar\").",
+    "additionalProperties": {
+      "type": "object",
+      "description": "One preset. Key = preset code (overrides a preset of the same code from an earlier file).",
+      "additionalProperties": {
+        "type": "string",
+        "description": "Variant code picked for this skinnable part (key = SkinnableParts[].code of the model)."
+      }
+    }
+  }
+}

@@ -1,0 +1,101 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://alegacyvsquest/schemas/toolskins.schema.json",
+  "title": "Alegacy Tool Skin Pack (config/toolskins/*.json)",
+  "description": "One tool/armour skin pack: a look drawn instead of vanilla tools or armour pieces, stats untouched. Read by alegacy_patches (Modules/ToolSkins/ToolSkinCatalog.Build), not by the framework, from config/toolskins/*.json of every mod; built on client and server. Files load in asset-path order; a pack whose code is already taken, or that restyles no tool and no armour, is skipped. Keys are case-sensitive.",
+  "type": "object",
+  "additionalProperties": true,
+  "properties": {
+    "code": {
+      "type": "string",
+      "description": "Unique pack code, stored on the restyled stack and in the player's owned list. Default: the file name without .json."
+    },
+    "names": {
+      "type": "object",
+      "description": "Display name by language code (\"en\", \"ru\"); falls back to \"en\", then to the code.",
+      "additionalProperties": { "type": "string" }
+    },
+    "note": {
+      "type": "string",
+      "description": "Free-text author note. Not read by the loader."
+    },
+    "tools": {
+      "type": "object",
+      "description": "Tool kind -> art drawn instead of every vanilla tool of that kind (game:pickaxe-*, prospectingpick-*, hoe-*, axe-felling-*, shovel-*, blade-falx-*). An entry without both shape.base and textures.main.base, or with another kind, is ignored.",
+      "propertyNames": {
+        "enum": ["pickaxe", "prospectingpick", "hoe", "axe", "shovel", "falx"]
+      },
+      "additionalProperties": { "$ref": "#/definitions/toolArt" }
+    },
+    "armor": {
+      "type": "object",
+      "description": "Worn armour item code -> hidden look item drawn instead of it (worn, held, in slots), e.g. \"alzenith:eclipseplate-body\": \"alzenith:eclipseplatelook-body-abyss\". The slot is the second dash part of the key's path (head/body/legs); other keys are ignored.",
+      "propertyNames": {
+        "pattern": "^([^:]+:)?[^-]+-(head|body|legs)(-.*)?$"
+      },
+      "additionalProperties": { "type": "string" }
+    },
+    "icons": {
+      "type": "object",
+      "description": "Icon asset per kind in the skin window (tool kinds or armorhead/armorbody/armorlegs). Full asset path with domain. Default: alegacy_patches:textures/gui/toolskins/<pack>-<kind>.webp (the albase tool packs use icons shipped there).",
+      "propertyNames": {
+        "enum": ["pickaxe", "prospectingpick", "hoe", "axe", "shovel", "falx", "armorhead", "armorbody", "armorlegs"]
+      },
+      "additionalProperties": { "type": "string" }
+    },
+    "unlockedBy": {
+      "type": "string",
+      "description": "Code of another pack: owning it owns this one too (e.g. the cuirass variant of a colourway)."
+    },
+    "unlockedBySeal": {
+      "type": "string",
+      "description": "Seal collection id (e.g. \"albase:seal-duat\"): the pack is owned once the player completed that seal."
+    },
+    "free": {
+      "type": "boolean",
+      "description": "Owned by every player.",
+      "default": false
+    }
+  },
+  "definitions": {
+    "assetRef": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["base"],
+      "properties": {
+        "base": {
+          "type": "string",
+          "description": "Asset code with domain, without folder prefix and extension (e.g. \"albase:item/toolskin/dwarf/pickaxe\")."
+        }
+      }
+    },
+    "transform": {
+      "type": "object",
+      "description": "Vanilla-style model transform. Not read by the loader: skins are modelled in the vanilla tool's coordinates and the vanilla tool's transforms are used.",
+      "additionalProperties": true
+    },
+    "toolArt": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "shape": {
+          "$ref": "#/definitions/assetRef",
+          "description": "Shape drawn instead of the tool (shapes/<base>.json)."
+        },
+        "textures": {
+          "type": "object",
+          "description": "Shape textures; only \"main\" is read and replaces the shape's main texture.",
+          "additionalProperties": { "$ref": "#/definitions/assetRef" },
+          "properties": {
+            "main": { "$ref": "#/definitions/assetRef" }
+          }
+        },
+        "guiTransform": { "$ref": "#/definitions/transform" },
+        "tpHandTransform": { "$ref": "#/definitions/transform" },
+        "groundTransform": { "$ref": "#/definitions/transform" },
+        "toolrackTransform": { "$ref": "#/definitions/transform" },
+        "groundStorageTransform": { "$ref": "#/definitions/transform" }
+      }
+    }
+  }
+}
