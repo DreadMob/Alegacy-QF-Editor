@@ -338,7 +338,7 @@
                       {#if expandedTier.has(tierKey)}<ChevronDown size={14} class="text-zinc-500" />{:else}<ChevronRight size={14} class="text-zinc-500" />{/if}
                       <span class="text-xs font-bold text-amber-400">Lv.{tier.Level}</span>
                       <span class="text-[10px] text-zinc-500">{tier.XpRequired} XP</span>
-                      <span class="text-[10px] text-zinc-600 ml-auto">{tier.FreeReward ? "🎁" : "—"} / {tier.PremiumReward ? "👑" : "—"}</span>
+                      <span class="flex items-center gap-1 text-[10px] text-zinc-600 ml-auto">{#if tier.FreeReward}<Gift size={11} class="text-emerald-400/80" />{:else}—{/if} / {#if tier.PremiumReward}<Crown size={11} class="text-amber-400/80" />{:else}—{/if}</span>
                       <button onclick={(e) => { e.stopPropagation(); removeTier(tIdx); }} class="text-red-400/50 hover:text-red-400 transition-colors p-0.5"><Trash2 size={11} /></button>
                     </div>
                     {#if expandedTier.has(tierKey)}

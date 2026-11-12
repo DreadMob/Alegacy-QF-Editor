@@ -1,6 +1,6 @@
 <script lang="ts">
   // A kill / gather / block / interact objective: valid codes, demand, tags and the advanced options.
-  import { X } from "@lucide/svelte";
+  import { X, Swords, Package, Pickaxe, BrickWall, Hand, Pin } from "@lucide/svelte";
   import { t, type Lang } from "../lib/i18n";
   import { QUEST_ACTION_PICKER_CODES, QUEST_ACTIONS, ACTION_DEFAULT_ARGS } from "../lib/types";
   import { loadPackIds } from "../lib/packIds";
@@ -21,13 +21,14 @@
     onremove: () => void;
   }
   let { obj, type, lang, modPath, entityCodes, onchange, onremove }: Props = $props();
+  let TypeIcon = $derived(type === "kill" ? Swords : type === "gather" ? Package : type === "break" ? Pickaxe : type === "place" ? BrickWall : type === "interact" ? Hand : Pin);
   let localization = $state<Record<string, Record<string, string>>>({});
   $effect(() => { loadPackIds(modPath).then((r) => (localization = r.localization)); });
 </script>
 
   <div class="bg-zinc-950 border border-zinc-800 rounded-md p-2 space-y-1">
     <div class="flex items-center gap-2">
-      <span class="text-sm">{type === "kill" ? "⚔️" : type === "gather" ? "📦" : type === "break" ? "⛏️" : type === "place" ? "🧱" : type === "interact" ? "👆" : "📌"}</span>
+      <TypeIcon size={14} class="text-zinc-500 shrink-0" />
       {#if type === "kill" || type === "interact"}
         <AutocompleteInput value={(obj.validCodes ?? []).join(", ")} suggestions={entityCodes} placeholder="entity-code" className="flex-1 text-xs font-mono" onchange={(v) => { obj.validCodes = v.split(",").map(s => s.trim()).filter(s => s); onchange(); }} />
       {:else}

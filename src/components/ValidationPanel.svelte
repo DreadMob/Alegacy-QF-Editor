@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { AlertCircle, AlertTriangle, RefreshCw, ChevronDown, ChevronRight, Key, Link, Copy } from "@lucide/svelte";
+  import { AlertCircle, AlertTriangle, RefreshCw, ChevronDown, ChevronRight, Key, Link, Copy, Info, ShieldCheck } from "@lucide/svelte";
   import { api } from "../lib/fileService";
   import { validateAll, type ValidationIssue } from "../lib/validation";
   import { t, type Lang } from "../lib/i18n";
@@ -82,8 +82,7 @@
       encounter: { ru: "Энкаунтеры", en: "Encounters" },
       localization: { ru: "Локализация", en: "Localization" },
     };
-    const sevLabel = severity === "error" ? "❌" : severity === "info" ? "ℹ️" : "⚠️";
-    return `${sevLabel} ${typeLabels[type]?.[lang] || type}`;
+    return typeLabels[type]?.[lang] || type;
   }
 
   async function copyMissingKeys() {
@@ -127,7 +126,7 @@
     <div class="flex-1 overflow-y-auto">
       {#if issues.length === 0}
         <div class="flex flex-col items-center justify-center h-full text-zinc-500 gap-2">
-          <span class="text-4xl">✅</span>
+          <ShieldCheck size={36} strokeWidth={1.25} class="text-emerald-400/70" />
           <span class="text-sm">{t("validationpanel.noIssuesFound", lang)}</span>
         </div>
       {:else}
@@ -160,6 +159,7 @@
               <!-- svelte-ignore a11y_click_events_have_key_events -->
               <div onclick={() => toggleGroup(groupKey)} class="flex items-center gap-2 px-4 py-2.5 bg-zinc-900/50 hover:bg-zinc-900 cursor-pointer">
                 {#if expandedTypes.has(groupKey)}<ChevronDown size={13} class="text-zinc-500" />{:else}<ChevronRight size={13} class="text-zinc-500" />{/if}
+                {#if groupKey.startsWith("error:")}<AlertCircle size={13} class="text-red-400" />{:else if groupKey.startsWith("info:")}<Info size={13} class="text-sky-400" />{:else}<AlertTriangle size={13} class="text-amber-400" />{/if}
                 <span class="text-sm font-medium text-zinc-200">{getGroupLabel(groupKey)}</span>
                 <span class="text-[10px] text-zinc-500 bg-zinc-800 px-1.5 py-0.5 rounded">{groupIssues.length}</span>
               </div>

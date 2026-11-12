@@ -609,7 +609,7 @@
             {#if questIssues.length}
               <div class="bg-yellow-500/5 border border-yellow-500/20 rounded-md p-2.5 space-y-0.5">
                 {#each questIssues as issue}
-                  <div class="text-[11px] text-yellow-300/80 flex items-start gap-1.5"><span class="shrink-0">{issue.severity === "error" ? "🔴" : "🟡"}</span><span class="font-mono">{issue.text}</span></div>
+                  <div class="text-[11px] text-yellow-300/80 flex items-start gap-1.5"><span class="shrink-0 mt-[5px] w-1.5 h-1.5 rounded-full {issue.severity === "error" ? "bg-red-400" : "bg-amber-400"}"></span><span class="font-mono">{issue.text}</span></div>
                 {/each}
               </div>
             {/if}

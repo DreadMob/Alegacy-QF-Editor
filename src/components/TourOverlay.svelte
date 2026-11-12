@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ArrowLeft, ArrowRight, X, Check, MousePointerClick } from "@lucide/svelte";
+  import { ArrowLeft, ArrowRight, X, Check, MousePointerClick, Lightbulb } from "@lucide/svelte";
   import { t, type Lang } from "../lib/i18n";
   import type { GuideStep } from "../lib/guides";
 
@@ -122,7 +122,7 @@
     {/if}
     {#if step.tip}
       <div class="mt-2 flex gap-1.5 bg-amber-500/5 border border-amber-500/20 rounded-md px-2.5 py-1.5">
-        <span class="text-amber-400 text-[10px]">💡</span>
+        <Lightbulb size={11} class="text-amber-400 shrink-0 mt-px" />
         <p class="text-[10px] text-amber-200/80 leading-relaxed">{step.tip[lang]}</p>
       </div>
     {/if}

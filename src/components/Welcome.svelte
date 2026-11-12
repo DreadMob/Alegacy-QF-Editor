@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { FileCode2, Skull, ScrollText, Sword, Info, Target, BarChart3, TrendingUp, ShieldCheck, Download, Upload } from "@lucide/svelte";
+  import { FileCode2, Skull, ScrollText, Sword, Info, Target, BarChart3, TrendingUp, ShieldCheck, Download, Upload, SearchCheck, Languages } from "@lucide/svelte";
   import { t, type Lang } from "../lib/i18n";
   import { api } from "../lib/fileService";
   import { ATTRIBUTE_NAMES } from "../lib/types";
@@ -272,7 +272,7 @@
       {#if hardcodeStats}
         <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-5">
           <div class="flex items-center gap-2 mb-3">
-            <span class="text-base">🔍</span>
+            <SearchCheck size={15} strokeWidth={1.75} class="text-amber-500/80" />
             <h3 class="text-sm font-semibold text-zinc-200">{t("welcome.hardcodedText", lang)}</h3>
             <span class="text-xs text-zinc-500 ml-auto">
               {#if hardcodeStats.total === 0}
@@ -353,7 +353,7 @@
             <div class="space-y-1 max-h-64 overflow-y-auto">
               {#each validationIssues.slice(0, 200) as issue}
                 <div class="flex items-start gap-2 text-xs">
-                  <span class="shrink-0">{issue.severity === "error" ? "🔴" : issue.severity === "info" ? "🔵" : "🟡"}</span>
+                  <span class="shrink-0 mt-[5px] w-1.5 h-1.5 rounded-full {issue.severity === "error" ? "bg-red-400" : issue.severity === "info" ? "bg-sky-400" : "bg-amber-400"}"></span>
                   <span class="font-mono text-zinc-500 shrink-0">{issue.entityType}:{issue.entityId}</span>
                   <span class="text-zinc-300">{issue.message}</span>
                   {#if issue.missingKey}<span class="font-mono text-red-400/70">{issue.missingKey}</span>{/if}
@@ -371,7 +371,7 @@
       {#if locStats && Object.keys(locStats.byLocale).length > 0}
         <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-5">
           <div class="flex items-center gap-2 mb-3">
-            <span class="text-base">🌐</span>
+            <Languages size={15} strokeWidth={1.75} class="text-amber-500/80" />
             <h3 class="text-sm font-semibold text-zinc-200">{t("welcome.localizationProgress", lang)}</h3>
             <span class="text-xs text-zinc-500 ml-auto">{locStats.total} {t("welcome.uniqueKeys", lang)}</span>
           </div>

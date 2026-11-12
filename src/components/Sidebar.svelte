@@ -20,12 +20,13 @@
 
   type Accent = "amber" | "emerald" | "yellow" | "purple";
   const ACCENT_BG: Record<Accent, string> = {
-    amber: "bg-amber-500/10 text-amber-400",
-    emerald: "bg-emerald-500/10 text-emerald-400",
-    yellow: "bg-yellow-500/10 text-yellow-400",
-    purple: "bg-purple-500/10 text-purple-400",
+    amber: "bg-amber-500/[0.08] text-amber-200",
+    emerald: "bg-emerald-500/[0.08] text-emerald-200",
+    yellow: "bg-yellow-500/[0.08] text-yellow-200",
+    purple: "bg-purple-500/[0.08] text-purple-200",
   };
   const ACCENT_TEXT: Record<Accent, string> = { amber: "text-amber-400", emerald: "text-emerald-400", yellow: "text-yellow-400", purple: "text-purple-400" };
+  const ACCENT_BAR: Record<Accent, string> = { amber: "bg-amber-500", emerald: "bg-emerald-400", yellow: "bg-yellow-400", purple: "bg-purple-400" };
 
   interface NavItem { view: View; tour: string; icon: typeof Home; labelKey?: string; label?: (l: Lang) => string; accent?: Accent }
   interface NavGroup { key: string; experimental?: boolean; items: NavItem[] }
@@ -92,27 +93,31 @@
   }
 </script>
 
-<aside class="w-60 bg-zinc-950 border-r border-zinc-800 flex flex-col z-10">
+<aside class="w-60 bg-zinc-950 border-r border-zinc-800/80 flex flex-col z-10">
   <!-- Logo -->
-  <div class="h-12 flex items-center px-4 border-b border-zinc-800">
-    <div class="flex items-center gap-2.5">
-      <img src="/logo.png" alt="AQF" class="w-7 h-7 rounded-md" />
-      <span class="font-semibold text-sm text-zinc-100 tracking-tight">Alegacy Editor</span>
-      <span class="text-[10px] font-mono bg-zinc-800 text-zinc-500 px-1.5 py-0.5 rounded ml-1">0.6</span>
+  <div class="h-12 flex items-center px-4 border-b border-zinc-800/80">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <img src="/logo.png" alt="AQF" class="w-7 h-7 rounded ring-1 ring-amber-500/25" />
+      <div class="flex flex-col leading-none min-w-0">
+        <span class="font-display font-semibold text-[13px] text-zinc-100 tracking-[0.08em]">Alegacy</span>
+        <span class="text-[9px] text-zinc-500 uppercase tracking-[0.2em] mt-1">Quest Editor</span>
+      </div>
+      <span class="text-[9px] font-mono text-amber-500/70 border border-amber-500/20 px-1.5 py-px rounded-sm ml-1 self-start mt-0.5">0.6</span>
     </div>
   </div>
 
   <!-- Quest Packs -->
-  <div class="p-3 border-b border-zinc-800">
-      <div class="text-[10px] font-semibold text-zinc-500 uppercase tracking-wider mb-2 px-1">{t("packs.label", lang)}</div>
+  <div class="px-3 pt-3 pb-3 border-b border-zinc-800/80">
+      <div class="flex items-center gap-2 text-[10px] font-semibold text-zinc-500 uppercase tracking-[0.14em] mb-2 px-1">{t("packs.label", lang)}<span class="flex-1 h-px bg-zinc-800/80"></span></div>
       {#if questPacks.length > 0}
-        <div class="space-y-0.5 max-h-40 overflow-y-auto">
+        <div class="space-y-px max-h-40 overflow-y-auto">
           {#each questPacks as pack}
             <button
               data-tour="pack-list"
               onclick={() => onSelectPack(pack)}
-              class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded text-xs transition-colors {activePack === pack ? 'bg-amber-500/10 text-amber-400 border border-amber-500/30' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200 border border-transparent'}"
+              class="relative w-full flex items-center gap-2 px-2.5 py-1.5 rounded text-xs transition-colors {activePack === pack ? 'bg-amber-500/[0.08] text-amber-200' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'}"
             >
+              {#if activePack === pack}<span class="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-full bg-amber-500"></span>{/if}
               <Package size={13} class={activePack === pack ? "text-amber-400" : "text-zinc-600"} />
               <span class="truncate font-medium">{pack}</span>
             </button>
@@ -122,7 +127,7 @@
           <button
             data-tour="create-pack"
             onclick={onCreatePack}
-            class="w-full flex items-center gap-2 mt-1.5 bg-zinc-900 hover:bg-zinc-800 border border-dashed border-zinc-700 hover:border-zinc-600 rounded-md px-2.5 py-1.5 text-xs text-zinc-500 hover:text-zinc-300 transition-colors"
+            class="w-full flex items-center gap-2 mt-1.5 hover:bg-zinc-900 border border-dashed border-zinc-800 hover:border-amber-500/30 rounded px-2.5 py-1.5 text-xs text-zinc-500 hover:text-amber-200 transition-colors"
           >
             <Plus size={12} />
             <span>{t("create.questPack", lang)}</span>
@@ -131,16 +136,16 @@
       {:else}
         <button
           onclick={onSelectFolder}
-          class="w-full flex items-center gap-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 rounded-md px-3 py-2 text-xs text-zinc-400 transition-colors"
+          class="w-full flex items-center gap-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 hover:border-amber-500/30 rounded px-3 py-2 text-xs text-zinc-300 transition-colors"
         >
-          <FolderOpen size={13} class="text-zinc-500" />
+          <FolderOpen size={13} class="text-amber-500/80" />
           <span>{t("packs.selectMod", lang)}</span>
         </button>
         {#if onCreatePack}
           <button
             data-tour="create-pack"
             onclick={onCreatePack}
-            class="w-full flex items-center gap-2 mt-1.5 bg-zinc-900 hover:bg-zinc-800 border border-dashed border-zinc-700 hover:border-zinc-600 rounded-md px-2.5 py-1.5 text-xs text-zinc-500 hover:text-zinc-300 transition-colors"
+            class="w-full flex items-center gap-2 mt-1.5 hover:bg-zinc-900 border border-dashed border-zinc-800 hover:border-amber-500/30 rounded px-2.5 py-1.5 text-xs text-zinc-500 hover:text-amber-200 transition-colors"
           >
             <Plus size={12} />
             <span>{t("create.questPack", lang)}</span>
@@ -150,14 +155,15 @@
   </div>
 
   <!-- Navigation -->
-  <nav class="flex-1 px-3 py-3 space-y-0.5 overflow-y-auto">
+  <nav class="flex-1 px-3 py-3 space-y-px overflow-y-auto">
     {#each NAV_GROUPS as group, gi}
       <button
         onclick={() => toggleGroup(group.key)}
-        class="w-full flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider px-2 {gi === 0 ? 'mb-2' : 'mt-4 mb-2'} {group.experimental ? 'text-zinc-600' : 'text-zinc-500'} hover:text-zinc-300"
+        class="group w-full flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] px-1 {gi === 0 ? 'mb-1.5' : 'mt-5 mb-1.5'} {group.experimental ? 'text-zinc-600' : 'text-zinc-500'} hover:text-zinc-300 transition-colors"
       >
-        <ChevronRight size={10} class="transition-transform {isCollapsed(group) ? '' : 'rotate-90'}" />
+        <ChevronRight size={10} class="shrink-0 transition-transform {isCollapsed(group) ? '' : 'rotate-90'}" />
         {t(group.key, lang)}
+        <span class="flex-1 h-px bg-zinc-800/80 ml-1"></span>
       </button>
       {#if !isCollapsed(group)}
         {#each group.items as item}
@@ -166,12 +172,13 @@
           <button
             data-tour={item.tour}
             onclick={() => onNavigate(item.view)}
-            class="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors {active ? ACCENT_BG[accent] : group.experimental ? 'text-zinc-500 hover:bg-zinc-800/50 hover:text-zinc-300' : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'}"
+            class="relative w-full flex items-center gap-3 px-3 py-[7px] rounded text-[13px] font-medium transition-colors {active ? ACCENT_BG[accent] : group.experimental ? 'text-zinc-500 hover:bg-zinc-900 hover:text-zinc-300' : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100'}"
           >
-            <item.icon size={15} class={active ? ACCENT_TEXT[accent] : group.experimental ? "text-zinc-600" : "text-zinc-500"} />
+            {#if active}<span class="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-full {ACCENT_BAR[accent]}"></span>{/if}
+            <item.icon size={15} strokeWidth={1.75} class={active ? ACCENT_TEXT[accent] : group.experimental ? "text-zinc-600" : "text-zinc-500"} />
             {item.label ? item.label(lang) : t(item.labelKey!, lang)}
             {#if group.experimental}
-              <span class="ml-auto text-[9px] bg-zinc-800 text-zinc-500 px-1.5 py-0.5 rounded">{t("sidebar.experimental", lang)}</span>
+              <span class="ml-auto text-[9px] border border-zinc-800 text-zinc-500 px-1.5 py-px rounded-sm">{t("sidebar.experimental", lang)}</span>
             {/if}
           </button>
         {/each}

@@ -1,6 +1,6 @@
 <script lang="ts">
   // A customObjectives[] entry: tracker type, demand, validCodes.
-  import { X } from "@lucide/svelte";
+  import { X, Puzzle } from "@lucide/svelte";
   import { QUEST_TRACKER_TYPES } from "../lib/types";
   import type { CustomObjective as SchemaCustomObjective } from "../lib/generated/questSchema";
 
@@ -15,7 +15,7 @@
 
   <div class="bg-zinc-950 border border-zinc-800 rounded-md p-2 space-y-1">
     <div class="flex items-center gap-2">
-      <span class="text-sm">🧩</span>
+      <Puzzle size={14} class="text-zinc-500 shrink-0" />
       <select value={obj.type} onchange={(e) => { obj.type = (e.target as HTMLSelectElement).value; onchange(); }} class="text-xs font-mono bg-zinc-900 border border-zinc-800 rounded px-1.5 py-0.5 text-emerald-400">
         {#each QUEST_TRACKER_TYPES as tt}<option value={tt}>{tt}</option>{/each}
         {#if obj.type && !QUEST_TRACKER_TYPES.includes(obj.type)}<option value={obj.type}>{obj.type} (custom)</option>{/if}

@@ -17,19 +17,19 @@
     <button
       type="button"
       onclick={() => onchange(!value)}
-      class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors shrink-0 {value ? 'bg-emerald-500/80' : 'bg-zinc-700'}"
+      class="relative inline-flex h-6 w-11 items-center rounded-full border transition-colors shrink-0 {value ? 'bg-amber-500/80 border-amber-400/60' : 'bg-zinc-900 border-zinc-700 hover:border-zinc-600'}"
       title={value ? trueLabel : falseLabel}
     >
-      <span class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform {value ? 'translate-x-6' : 'translate-x-1'}"></span>
+      <span class="inline-block h-4 w-4 transform rounded-full shadow-sm transition-transform {value ? 'translate-x-[22px] bg-zinc-50' : 'translate-x-[3px] bg-zinc-500'}"></span>
     </button>
   </div>
 {:else}
   <button
     type="button"
     onclick={() => onchange(!value)}
-    class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors shrink-0 {value ? 'bg-emerald-500/80' : 'bg-zinc-700'}"
+    class="relative inline-flex h-6 w-11 items-center rounded-full border transition-colors shrink-0 {value ? 'bg-amber-500/80 border-amber-400/60' : 'bg-zinc-900 border-zinc-700 hover:border-zinc-600'}"
     title={value ? trueLabel : falseLabel}
   >
-    <span class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform {value ? 'translate-x-6' : 'translate-x-1'}"></span>
+    <span class="inline-block h-4 w-4 transform rounded-full shadow-sm transition-transform {value ? 'translate-x-[22px] bg-zinc-50' : 'translate-x-[3px] bg-zinc-500'}"></span>
   </button>
 {/if}

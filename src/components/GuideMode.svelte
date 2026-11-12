@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Package, ScrollText, Users, Sword, Skull, Languages, Trophy, ArrowLeft, ArrowRight, Check, ExternalLink, BookOpen, Play } from "@lucide/svelte";
+  import { Package, ScrollText, Users, Sword, Skull, Languages, Trophy, ArrowLeft, ArrowRight, Check, ExternalLink, BookOpen, Play, Lightbulb } from "@lucide/svelte";
   import { t, type Lang } from "../lib/i18n";
   import { GUIDES, type Guide, type GuideTargetView } from "../lib/guides";
 
@@ -137,7 +137,7 @@
 
         {#if step.tip}
           <div class="mt-4 flex gap-2 bg-amber-500/5 border border-amber-500/20 rounded-lg px-3.5 py-2.5">
-            <span class="text-amber-400 text-xs shrink-0 mt-px">💡</span>
+            <Lightbulb size={13} class="text-amber-400 shrink-0 mt-0.5" />
             <p class="text-xs text-amber-200/80 leading-relaxed">{step.tip[lang]}</p>
           </div>
         {/if}

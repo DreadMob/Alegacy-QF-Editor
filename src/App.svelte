@@ -287,37 +287,41 @@
 />
 
 <main class="flex-1 flex flex-col min-w-0 overflow-hidden" style="background: var(--bg-surface)">
-  <header class="h-12 flex items-center justify-between px-6 border-b border-zinc-800 bg-zinc-950 shrink-0">
+  <header class="h-12 flex items-center justify-between gap-4 px-5 border-b border-zinc-800/80 bg-zinc-950 shrink-0">
     <div class="flex items-center gap-2 text-sm min-w-0">
-      <HardDrive size={14} class="text-zinc-500 shrink-0" />
+      <HardDrive size={14} strokeWidth={1.75} class="text-amber-500/60 shrink-0" />
       {#if activeModPath}
-        <span class="text-zinc-500 font-mono text-xs truncate">{activeModPath}</span>
+        <span class="text-zinc-500 font-mono text-[11px] truncate" title={activeModPath}>{activeModPath}</span>
       {:else}
         <span class="text-zinc-600 text-xs italic">{t("app.noFolder", lang)}</span>
       {/if}
     </div>
-    <div class="flex items-center gap-3 shrink-0">
-      <button onclick={() => showCommandPalette = true} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-zinc-200 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors" title="Ctrl+K">
+    <div class="flex items-center gap-2 shrink-0">
+      <button onclick={() => showCommandPalette = true} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-700 text-zinc-400 hover:text-zinc-100 rounded text-xs font-medium transition-colors pl-2 pr-1.5 py-1" title="Ctrl+K">
         <Search size={13} />
-        <span class="text-zinc-600">Ctrl+K</span>
+        <kbd class="text-[10px] text-zinc-500 border border-zinc-800 bg-zinc-950 rounded-sm px-1 py-px">Ctrl+K</kbd>
       </button>
-      <button onclick={() => doUndo()} disabled={!canUndo()} class="flex items-center bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-zinc-200 p-1.5 rounded-md transition-colors disabled:opacity-30 disabled:cursor-default" title="Undo (Ctrl+Z)">
-        <Undo2 size={14} />
-      </button>
-      <button onclick={() => doRedo()} disabled={!canRedo()} class="flex items-center bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-zinc-200 p-1.5 rounded-md transition-colors disabled:opacity-30 disabled:cursor-default" title="Redo (Ctrl+Y)">
-        <Redo2 size={14} />
-      </button>
-      <button onclick={toggleAutoSave} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors {autoSaveEnabled ? 'text-emerald-400 border-emerald-500/30' : 'text-zinc-400'}" title={autoSaveEnabled ? (t("app.autoSaveOn", lang)) : (t("app.autoSaveOff", lang))}>
-        <Save size={13} />
+      <div class="flex items-center border border-zinc-800 rounded overflow-hidden">
+        <button onclick={() => doUndo()} disabled={!canUndo()} class="flex items-center bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 p-1.5 transition-colors disabled:opacity-30 disabled:hover:bg-zinc-900 disabled:cursor-default" title="Undo (Ctrl+Z)">
+          <Undo2 size={14} />
+        </button>
+        <span class="w-px self-stretch bg-zinc-800"></span>
+        <button onclick={() => doRedo()} disabled={!canRedo()} class="flex items-center bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 p-1.5 transition-colors disabled:opacity-30 disabled:hover:bg-zinc-900 disabled:cursor-default" title="Redo (Ctrl+Y)">
+          <Redo2 size={14} />
+        </button>
+      </div>
+      <button onclick={toggleAutoSave} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border p-1.5 rounded text-xs font-medium transition-colors {autoSaveEnabled ? 'text-emerald-400 border-emerald-500/30' : 'text-zinc-400 hover:text-zinc-100 border-zinc-800 hover:border-zinc-700'}" title={autoSaveEnabled ? (t("app.autoSaveOn", lang)) : (t("app.autoSaveOff", lang))}>
+        <Save size={14} />
       </button>
       {#if autoSaveStatus}
         <span class="text-[10px] text-emerald-400 animate-pulse">{autoSaveStatus}</span>
       {/if}
-      <button onclick={toggleLang} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 hover:text-zinc-200 px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors" title="Switch language">
+      <span class="w-px h-5 bg-zinc-800 mx-1"></span>
+      <button onclick={toggleLang} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 hover:border-zinc-700 text-zinc-400 hover:text-zinc-100 rounded text-xs font-medium transition-colors px-2 py-1.5" title="Switch language">
         <Globe size={13} />
         {lang.toUpperCase()}
       </button>
-      <button onclick={() => onNavigate("settings")} class="flex items-center gap-2 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 hover:text-zinc-100 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
+      <button onclick={() => onNavigate("settings")} class="flex items-center gap-2 border px-3 py-1.5 rounded text-xs font-medium transition-colors {currentView === 'settings' ? 'bg-amber-500/10 border-amber-500/30 text-amber-200' : 'bg-zinc-900 hover:bg-zinc-800 border-zinc-800 hover:border-zinc-700 text-zinc-300 hover:text-zinc-100'}">
         <Settings size={14} />
         {t("app.settings", lang)}
       </button>
@@ -325,7 +329,7 @@
   </header>
 
   {#if folderError}
-    <div class="px-6 py-2 bg-red-500/10 border-b border-red-500/30 text-red-400 text-sm">{folderError}</div>
+    <div class="px-5 py-2 bg-red-500/[0.07] border-b border-red-500/25 text-red-300 text-sm">{folderError}</div>
   {/if}
 
   <div data-tour="main-content" class="flex-1 overflow-hidden" style="background: var(--bg-surface)">
