@@ -496,6 +496,10 @@ export const GENERATED_BOSS_ABILITIES: Record<string, { staged: boolean; source:
         "default": "effect/swoosh"
       },
       {
+        "key": "animation",
+        "type": "text"
+      },
+      {
         "key": "catchSound",
         "type": "text",
         "default": "game:sounds/held/shieldblock-metal-heavy"
@@ -687,6 +691,11 @@ export const GENERATED_BOSS_ABILITIES: Record<string, { staged: boolean; source:
         "key": "decayPerSec",
         "type": "number",
         "default": 0.5
+      },
+      {
+        "key": "maxHelpers",
+        "type": "number",
+        "default": 2
       },
       {
         "key": "burstRadius",
@@ -1232,6 +1241,11 @@ export const GENERATED_BOSS_ABILITIES: Record<string, { staged: boolean; source:
         "default": "towards"
       },
       {
+        "key": "dashDistance",
+        "type": "number",
+        "default": 0
+      },
+      {
         "key": "windupAnimation",
         "type": "text"
       },
@@ -1247,6 +1261,15 @@ export const GENERATED_BOSS_ABILITIES: Record<string, { staged: boolean; source:
         "key": "soundRange",
         "type": "number",
         "default": 24
+      },
+      {
+        "key": "damage",
+        "type": "number",
+        "default": 0
+      },
+      {
+        "key": "damageLevel",
+        "type": "number"
       }
     ]
   },
@@ -1283,6 +1306,11 @@ export const GENERATED_BOSS_ABILITIES: Record<string, { staged: boolean; source:
         "key": "weaknessFactor",
         "type": "number",
         "default": 0.3
+      },
+      {
+        "key": "disarmFactor",
+        "type": "number",
+        "default": 0.5
       },
       {
         "key": "sound",
@@ -2091,6 +2119,11 @@ export const GENERATED_BOSS_ABILITIES: Record<string, { staged: boolean; source:
         "default": "game:sounds/effect/echochamber"
       },
       {
+        "key": "windupMs",
+        "type": "number",
+        "default": 0
+      },
+      {
         "key": "centerDamage",
         "type": "number",
         "default": 15
@@ -2408,6 +2441,15 @@ export const GENERATED_BOSS_ABILITIES: Record<string, { staged: boolean; source:
         "key": "soundRange",
         "type": "number",
         "default": 24
+      },
+      {
+        "key": "damage",
+        "type": "number",
+        "default": 0
+      },
+      {
+        "key": "damageLevel",
+        "type": "number"
       }
     ]
   },
@@ -2666,6 +2708,11 @@ export const GENERATED_BOSS_ABILITIES: Record<string, { staged: boolean; source:
         "default": 10
       },
       {
+        "key": "animation",
+        "type": "text",
+        "default": "cast"
+      },
+      {
         "key": "healMult",
         "type": "number",
         "default": 1
@@ -2897,6 +2944,10 @@ export const GENERATED_BOSS_ABILITIES: Record<string, { staged: boolean; source:
         "key": "arenaRange",
         "type": "number",
         "default": 48
+      },
+      {
+        "key": "animation",
+        "type": "text"
       },
       {
         "key": "sound",
@@ -3750,6 +3801,16 @@ export const GENERATED_BOSS_ABILITIES: Record<string, { staged: boolean; source:
         "default": "#5B4B8A"
       },
       {
+        "key": "lightIcon",
+        "type": "text",
+        "default": "☀"
+      },
+      {
+        "key": "shadowIcon",
+        "type": "text",
+        "default": "☾"
+      },
+      {
         "key": "sound",
         "type": "text",
         "default": "effect/translocate-breakdimension"
@@ -4012,6 +4073,20 @@ export const GENERATED_BOSS_ABILITIES: Record<string, { staged: boolean; source:
         "key": "undergroundStrikes",
         "type": "boolean",
         "default": false
+      },
+      {
+        "key": "strikeRadius",
+        "type": "number",
+        "default": 6
+      },
+      {
+        "key": "damage",
+        "type": "number",
+        "default": 6
+      },
+      {
+        "key": "damageLevel",
+        "type": "number"
       }
     ]
   },
@@ -5594,6 +5669,30 @@ export const GENERATED_BOSS_ABILITIES: Record<string, { staged: boolean; source:
         "key": "stunMs",
         "type": "number",
         "default": 1000
+      },
+      {
+        "key": "response",
+        "type": "text",
+        "default": "repulse"
+      },
+      {
+        "key": "animation",
+        "type": "text"
+      },
+      {
+        "key": "teleportDistance",
+        "type": "number",
+        "default": 10
+      },
+      {
+        "key": "howlSlow",
+        "type": "number",
+        "default": 0.5
+      },
+      {
+        "key": "howlSlowMs",
+        "type": "number",
+        "default": 3000
       },
       {
         "key": "slamDamage",

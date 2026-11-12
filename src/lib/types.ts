@@ -407,6 +407,7 @@ export const BOSS_ABILITY_CODES = Object.keys(BOSS_ABILITIES);
 export const QUEST_OBJECTIVES: Record<string, { ru: string; en: string }> = {
   walkdistance: { ru: "Пройти расстояние (метры)", en: "Walk distance (meters)" },
   randomkill: { ru: "Случайное убийство (предзаготовленные цели)", en: "Random kill (pre-rolled targets)" },
+  randomitem: { ru: "Случайные предметы (предзаготовленные цели)", en: "Random items (pre-rolled targets)" },
   checkvariable: { ru: "Проверить переменную игрока", en: "Check player variable" },
   timeofday: { ru: "Время суток", en: "Time of day gate" },
   interactat: { ru: "Взаимодействие на координатах", en: "Interact at coordinates" },
@@ -431,20 +432,17 @@ export const QUEST_OBJECTIVES: Record<string, { ru: string; en: string }> = {
   timer: { ru: "Таймер", en: "Timer gate" },
   craftitem: { ru: "Скрафтить предметы", en: "Craft items" },
   smeltitem: { ru: "Выплавить предметы", en: "Smelt items" },
-  // Encounter / trial / bounty objectives
+  // Encounter objectives
   killactiveencounter: { ru: "Убить босса активного энкаунтера", en: "Kill the active encounter boss" },
   timedkill: { ru: "Убить цель за отведённое время", en: "Kill target within time limit" },
   defendpoint: { ru: "Защитить точку", en: "Defend point" },
   escort: { ru: "Сопроводить сущность", en: "Escort entity" },
-  survive: { ru: "Выжить", en: "Survive" },
-  bountycompleteencounter: { ru: "Завершить энкаунтер (баунти)", en: "Complete encounter (bounty)" },
-  bountykillplayer: { ru: "Убить игрока (баунти)", en: "Kill player (bounty)" },
 };
 
 // QUEST_OBJECTIVE_CODES merges the labeled catalog above with every id the
 // framework actually registers (generated/frameworkCatalog.ts). Ids without a
 // human label render as their raw id — they are still valid.
-import { FRAMEWORK_ACTION_IDS, FRAMEWORK_OBJECTIVE_IDS, FRAMEWORK_TRACKER_TYPES } from "./generated/frameworkCatalog";
+import { FRAMEWORK_ACTION_IDS, FRAMEWORK_OBJECTIVE_IDS, FRAMEWORK_TRACKER_TYPES, DEPRECATED_ACTION_ALIASES } from "./generated/frameworkCatalog";
 import { GENERATED_BOSS_ABILITIES } from "./generated/bossAbilityFields";
 
 export const QUEST_OBJECTIVE_CODES = [...new Set([...Object.keys(QUEST_OBJECTIVES), ...FRAMEWORK_OBJECTIVE_IDS])];
@@ -488,7 +486,10 @@ export const QUEST_ACTIONS: Record<string, { ru: string; en: string }> = {
   checkobjective: { ru: "Форсировать проверку целей", en: "Force check objectives" },
   markinteraction: { ru: "Отметить взаимодействие", en: "Mark interaction" },
   markentityinteraction: { ru: "Отметить взаимодействие с сущностью", en: "Mark entity interaction" },
-  randomkill: { ru: "Настроить случайные цели", en: "Setup random kill targets" },
+  randomkill: { ru: "Выбрать случайных мобов для убийства", en: "Roll random kill targets" },
+  rollkillobjectives: { ru: "Выбрать случайных мобов (устар., → randomkill)", en: "Roll random kill targets (old, → randomkill)" },
+  randomitem: { ru: "Выбрать случайные предметы для сдачи", en: "Roll random items to bring" },
+  takerandomitems: { ru: "Забрать случайные предметы при сдаче", en: "Take the rolled random items on turn-in" },
   resettimer: { ru: "Сбросить таймер", en: "Reset timer" },
   resetexperimentalobjective: { ru: "Сбросить экспериментальную цель", en: "Reset experimental objective" },
   // Entity spawning
@@ -550,17 +551,24 @@ export const QUEST_ACTIONS: Record<string, { ru: string; en: string }> = {
   givecontainer: { ru: "Выдать контейнер", en: "Give container" },
   repairheldany: { ru: "Починить предмет в руке", en: "Repair held item" },
   markduelparticipation: { ru: "Отметить участие в дуэли", en: "Mark duel participation" },
-  // Dual action/objective ids (registered as both)
-  killactiveencounter: { ru: "Убить босса активного энкаунтера", en: "Kill the active encounter boss" },
-  timedkill: { ru: "Убить цель за отведённое время", en: "Kill target within time limit" },
-  defendpoint: { ru: "Защитить точку", en: "Defend point" },
-  escort: { ru: "Сопроводить сущность", en: "Escort entity" },
-  survive: { ru: "Выжить", en: "Survive" },
-  bountycompleteencounter: { ru: "Завершить энкаунтер (баунти)", en: "Complete encounter (bounty)" },
-  bountykillplayer: { ru: "Убить игрока (баунти)", en: "Kill player (bounty)" },
+  giveitemattr: { ru: "Выдать предмет с атрибутами", en: "Give item with attributes" },
+  cleartransmog: { ru: "Сбросить трансмогрификацию", en: "Clear transmog" },
 };
 
 export const QUEST_ACTION_CODES = [...new Set([...Object.keys(QUEST_ACTIONS), ...FRAMEWORK_ACTION_IDS])];
+
+// Old ids that still work (trackboss, questitem, rollkillobjectives …): valid, but not offered for new actions.
+export { DEPRECATED_ACTION_ALIASES };
+export const QUEST_ACTION_PICKER_CODES = QUEST_ACTION_CODES.filter(id => !(id in DEPRECATED_ACTION_ALIASES));
+
+// Args a freshly added action starts with (the rest start empty).
+export const ACTION_DEFAULT_ARGS: Record<string, string[]> = {
+  randomkill: ["1", "3", "5", "", "drifter-normal", "drifter-deep"],
+  randomitem: ["1", "4", "8", "game:flaxfibers", "game:redmeat-raw"],
+};
+
+// Actions edited with RandomTargetsForm instead of a bare arg list.
+export const RANDOM_TARGET_ACTIONS = new Set(["randomkill", "rollkillobjectives", "randomitem"]);
 
 // Tracker types usable in customObjectives[].type (generated from the framework).
 export const QUEST_TRACKER_TYPES: readonly string[] = FRAMEWORK_TRACKER_TYPES;

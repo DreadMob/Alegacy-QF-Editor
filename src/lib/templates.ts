@@ -2,7 +2,7 @@
 
 export type QuestTemplateType =
   | "blank" | "kill" | "gather" | "explore" | "boss"
-  | "escort" | "survive" | "bounty" | "chain" | "staged" | "encounter";
+  | "escort" | "survive" | "random" | "chain" | "staged" | "encounter";
 
 export interface QuestTemplateMeta {
   icon: string;
@@ -18,7 +18,7 @@ export const QUEST_TEMPLATES: Record<QuestTemplateType, QuestTemplateMeta> = {
   boss:    { icon: "💀", nameKey: "tpl.boss",    descKey: "tpl.bossDesc" },
   escort:  { icon: "🛡️", nameKey: "tpl.escort",  descKey: "tpl.escortDesc" },
   survive: { icon: "⏱️", nameKey: "tpl.survive", descKey: "tpl.surviveDesc" },
-  bounty:  { icon: "🎯", nameKey: "tpl.bounty",  descKey: "tpl.bountyDesc" },
+  random:  { icon: "🎲", nameKey: "tpl.random",  descKey: "tpl.randomDesc" },
   chain:   { icon: "🔗", nameKey: "tpl.chain",   descKey: "tpl.chainDesc" },
   staged:  { icon: "📚", nameKey: "tpl.staged",  descKey: "tpl.stagedDesc" },
   encounter: { icon: "⚔️", nameKey: "tpl.encounter", descKey: "tpl.encounterDesc" },
@@ -60,22 +60,30 @@ export function createQuestTemplate(id: string, template: QuestTemplateType = "b
       base.itemRewards = [{ itemCode: "game:item-reward", amount: 1 }];
       break;
     case "escort":
-      // Custom tracker: follow NPC to destination (escort tracker)
-      strip("killObjectives", "actionObjectives", "gatherObjectives");
-      base.customObjectives = [{ type: "escort", demand: 1, args: ["<npc-entity-code>", "<target-waypoint>"] }];
+      // Experimental escort objective: stay near the NPC for 120 s (or "waypoint", x, y, z, radius)
+      strip("killObjectives", "gatherObjectives");
+      base.actionObjectives = [{ id: "escort", objectiveId: "escort", args: [id, "escort", "<npc-entity-code>", "120"] }];
       base.itemRewards = [{ itemCode: "game:item-reward", amount: 1 }];
       break;
     case "survive":
-      // Custom tracker: survive for N seconds
-      strip("killObjectives", "actionObjectives", "gatherObjectives");
-      base.customObjectives = [{ type: "survive", demand: 1, duration: 300 }];
+      // Timer objective: last N seconds after accepting
+      strip("killObjectives", "gatherObjectives");
+      base.actionObjectives = [{ id: "timer", objectiveId: "survive", args: [id, "survive", "300"] }];
       base.itemRewards = [{ itemCode: "game:item-reward", amount: 1 }];
       break;
-    case "bounty":
-      // Custom tracker: complete a specific encounter
-      strip("killObjectives", "actionObjectives", "gatherObjectives");
-      base.customObjectives = [{ type: "bountycompleteencounter", demand: 1, encounterId: "<modid>:encounter:id" }];
-      base.actionRewards = [{ id: "notify", args: [`${id}-done-notify`] }];
+    case "random":
+      // Random targets rolled on accept: kill 3–5 of one mob from the list, bring 4–8 of one item;
+      // takerandomitems removes the rolled items on turn-in.
+      base.onAcceptedActions = [
+        { id: "randomkill", args: ["1", "3", "5", `${id}-kill-notify`, "drifter-normal", "drifter-deep", "shiver"] },
+        { id: "randomitem", args: ["1", "4", "8", "game:flaxfibers", "game:clay-blue", "game:redmeat-raw"] },
+      ];
+      base.actionObjectives = [
+        { id: "randomkill", args: [id] },
+        { id: "randomitem", args: [id] },
+      ];
+      base.actionRewards = [{ id: "takerandomitems", args: [] }];
+      base.itemRewards = [{ itemCode: "game:item-reward", amount: 1 }];
       break;
     case "chain":
       // Follow-up quest — requires another quest completed first
@@ -84,12 +92,9 @@ export function createQuestTemplate(id: string, template: QuestTemplateType = "b
       base.itemRewards = [{ itemCode: "game:item-reward", amount: 1 }];
       break;
     case "encounter":
-      // Encounter-linked: quest completes when the linked encounter is done.
-      // createQuest() also writes a stub config/encounters/<id>.json.
+      // Encounter-linked: createQuest() also writes a stub config/encounters/<id>.json whose
+      // questHooks.onComplete names this quest, which force-completes it when the encounter is won.
       strip("killObjectives", "actionObjectives", "gatherObjectives");
-      const encDomain = id.includes(":") ? id.split(":")[0] : "mypack";
-      const encPath = id.split(":").pop();
-      base.customObjectives = [{ type: "bountycompleteencounter", demand: 1, encounterId: `${encDomain}:encounter:${encPath}` }];
       base.itemRewards = [{ itemCode: "game:item-reward", amount: 1 }];
       break;
     case "staged":

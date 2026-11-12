@@ -46,6 +46,10 @@ notifyOnComplete?: boolean
  * Offer only while this boss key is the active ambient rotation boss.
  */
 ambientActiveBoss?: string
+/**
+ * Seasonal event id (config/seasonalevents): the quest is offered only while that event's yearly window is active.
+ */
+eventId?: string
 killObjectiveCompleteSound?: string
 killObjectiveCompleteSoundPitch?: number
 killObjectiveCompleteSoundVolume?: number

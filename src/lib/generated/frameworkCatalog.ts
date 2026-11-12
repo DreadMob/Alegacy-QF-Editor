@@ -108,6 +108,8 @@ export const FRAMEWORK_ACTION_IDS = [
   /** src/Quests/Actions/Core/QuestActionRegistry.cs */
   "questitem",
   /** src/Quests/Actions/Core/QuestActionRegistry.cs */
+  "randomitem",
+  /** src/Quests/Actions/Core/QuestActionRegistry.cs */
   "randomkill",
   /** src/Quests/Actions/Core/QuestActionRegistry.cs */
   "randomquestitem",
@@ -131,6 +133,8 @@ export const FRAMEWORK_ACTION_IDS = [
   "resetwalkdistance",
   /** src/Quests/Actions/Core/QuestActionRegistry.cs */
   "revealname",
+  /** src/Quests/Actions/Core/QuestActionRegistry.cs */
+  "rollkillobjectives",
   /** src/Quests/Actions/Core/QuestActionRegistry.cs */
   "servercommand",
   /** src/Quests/Actions/Core/QuestActionRegistry.cs */
@@ -159,6 +163,8 @@ export const FRAMEWORK_ACTION_IDS = [
   "stopambientmusic",
   /** src/Quests/Actions/Core/QuestActionRegistry.cs */
   "takeitem",
+  /** src/Quests/Actions/Core/QuestActionRegistry.cs */
+  "takerandomitems",
   /** src/Guide/GuideActionRegistrar.cs */
   "teleportto",
   /** src/Quests/Actions/Core/QuestActionRegistry.cs */
@@ -213,6 +219,8 @@ export const FRAMEWORK_OBJECTIVE_IDS = [
   /** src/Quests/Registry/QuestObjectiveRegistry.cs */
   "plantflowers",
   /** src/Quests/Registry/QuestObjectiveRegistry.cs */
+  "randomitem",
+  /** src/Quests/Registry/QuestObjectiveRegistry.cs */
   "randomkill",
   /** src/Quests/Registry/QuestObjectiveRegistry.cs */
   "reachwaypoint",
@@ -239,10 +247,6 @@ export const FRAMEWORK_TRACKER_TYPES = [
   "bountycompleteencounter",
   /** src/Systems/Bounty/BountySystem.cs */
   "bountykillplayer",
-  /** src/Quests/Objectives/ObjectiveTrackerRegistry.cs */
-  "escort",
-  /** src/Quests/Objectives/ObjectiveTrackerRegistry.cs */
-  "survive",
 ] as const;
 
 /** Named args per action objective (src/Quests/Core/ActionObjectiveArgs.cs): name? optional, name=x default, name~ droppable, ...name rest. */
@@ -326,6 +330,9 @@ export const ACTION_OBJECTIVE_SIGNATURES: Record<string, string[]> = {
   "randomkill": [
     "questId"
   ],
+  "randomitem": [
+    "questId"
+  ],
   "walkdistance": [
     "questId",
     "slot~",
@@ -385,7 +392,8 @@ export const ACTION_OBJECTIVE_SIGNATURES: Record<string, string[]> = {
   "defendpoint": [
     "questId",
     "objectiveId",
-    "count"
+    "count",
+    "encounter?"
   ],
   "timedkill": [
     "questId",
@@ -393,5 +401,155 @@ export const ACTION_OBJECTIVE_SIGNATURES: Record<string, string[]> = {
     "entity",
     "count",
     "seconds"
+  ]
+};
+
+/** Fewest args per action id (IQuestAction.RequiredArgs); ids not listed take any number. */
+export const ACTION_MIN_ARGS: Record<string, number> = {
+  "acceptquest": 1,
+  "addcurrency": 2,
+  "addjournalentry": 1,
+  "addplayerattribute": 2,
+  "addplayerint": 2,
+  "addreputation": 3,
+  "addrunecurrency": 2,
+  "addvanillajournalentry": 2,
+  "checkinventoryspace": 1,
+  "damagequestgiver": 1,
+  "despawnquestgiver": 1,
+  "discover": 1,
+  "givecontainer": 3,
+  "giveitem": 2,
+  "giveitemattr": 2,
+  "markentityinteraction": 3,
+  "markinteraction": 1,
+  "multiplystat": 2,
+  "notify": 1,
+  "playercommand": 1,
+  "playsound": 1,
+  "preloadbossmusic": 1,
+  "randomitem": 4,
+  "randomkill": 5,
+  "removeplayerattribute": 1,
+  "removetraits": 1,
+  "repairheldany": 1,
+  "resetexperimentalobjective": 3,
+  "resettimer": 2,
+  "rollkillobjectives": 5,
+  "servercommand": 1,
+  "setglobalvariable": 2,
+  "setplayervariable": 2,
+  "setquestdescription": 1,
+  "setquestgiverattribute": 3,
+  "spawnany": 1,
+  "spawnentities": 1,
+  "spawnentitiesatplayer": 1,
+  "startambientmusic": 1,
+  "takeitem": 2,
+  "teleportto": 1
+};
+
+/** Old action ids that still work (QuestPackValidator.DeprecatedActionAliases): old → canonical. */
+export const DEPRECATED_ACTION_ALIASES: Record<string, string> = {
+  "trackboss": "trackencounter",
+  "resetbosstrackergeneric": "resetencountertracker",
+  "questitem": "giveactionitem",
+  "rollkillobjectives": "randomkill"
+};
+
+/** JSON keys the framework reads per quest model class (src/Quests/Core/Quest.cs); others are ignored (Q007). */
+export const QUEST_JSON_KEYS: Record<string, string[]> = {
+  "QuestStage": [
+    "stageTitleLangKey",
+    "descriptionLangKey",
+    "gatherObjectives",
+    "killObjectives",
+    "blockPlaceObjectives",
+    "blockBreakObjectives",
+    "interactObjectives",
+    "actionObjectives",
+    "customObjectives",
+    "onStageCompleteActions",
+    "stageCompleteSound"
+  ],
+  "Quest": [
+    "id",
+    "descriptionLangKey",
+    "cooldown",
+    "maxCharges",
+    "chargeCooldown",
+    "perPlayer",
+    "predecessor",
+    "predecessors",
+    "killObjectiveCompleteSound",
+    "killObjectiveCompleteSoundPitch",
+    "killObjectiveCompleteSoundVolume",
+    "onAcceptedActions",
+    "notifyOnComplete",
+    "gatherObjectives",
+    "killObjectives",
+    "blockPlaceObjectives",
+    "blockBreakObjectives",
+    "interactObjectives",
+    "actionObjectives",
+    "customObjectives",
+    "stages",
+    "itemRewards",
+    "randomItemRewards",
+    "actionRewards",
+    "reputationRequirements",
+    "ambientActiveBoss",
+    "eventId",
+    "customData"
+  ],
+  "Objective": [
+    "validCodes",
+    "validTags",
+    "demand",
+    "positions",
+    "removeAfterFinished",
+    "actionRewards",
+    "nameKey",
+    "completeSound",
+    "completePitch",
+    "completeVolume"
+  ],
+  "CustomObjective": [
+    "validCodes",
+    "validTags",
+    "demand",
+    "positions",
+    "removeAfterFinished",
+    "actionRewards",
+    "nameKey",
+    "completeSound",
+    "completePitch",
+    "completeVolume",
+    "type"
+  ],
+  "ItemReward": [
+    "itemCode",
+    "amount"
+  ],
+  "ActionWithArgs": [
+    "id",
+    "objectiveId",
+    "onCompleteActions",
+    "args"
+  ],
+  "RandomItemReward": [
+    "selectAmount",
+    "items"
+  ],
+  "RandomItem": [
+    "itemCode",
+    "minAmount",
+    "maxAmount"
+  ],
+  "QuestReputationRequirement": [
+    "scope",
+    "id",
+    "minValue",
+    "rankLangKey"
   ]
 };

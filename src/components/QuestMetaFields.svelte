@@ -53,6 +53,9 @@
   <div><span class="text-[10px] text-zinc-500 uppercase">Ambient Active Boss</span>
     <AutocompleteInput value={quest.ambientActiveBoss ?? ""} suggestions={entityCodes} placeholder="bossKey (gate by rotation)" className="w-full text-xs mt-0.5 font-mono" onchange={(v) => onUpdate("ambientActiveBoss", v)} />
   </div>
+  <div><span class="text-[10px] text-zinc-500 uppercase">Event Id</span>
+    <input type="text" value={quest.eventId ?? ""} placeholder="seasonal event id (config/seasonalevents)" onchange={(e) => onUpdate("eventId", (e.target as HTMLInputElement).value)} class="w-full text-xs mt-0.5 font-mono bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300" />
+  </div>
   <div class="flex items-end">
     {#if !hasStages}<button onclick={onConvertToStaged} class="w-full flex items-center justify-center gap-1.5 bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-purple-400 px-2 py-1.5 rounded text-xs transition-colors"><Layers size={12} />{t("quest.stages", lang)}</button>{/if}
   </div>

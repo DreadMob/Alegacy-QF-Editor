@@ -178,6 +178,9 @@
                         <div class="flex-1 min-w-0">
                           <div class="text-xs text-zinc-300">{issue.message}</div>
                           <div class="flex items-center gap-2 mt-1">
+                            {#if issue.code}
+                              <span class="text-[10px] font-mono text-zinc-400 bg-zinc-800 px-1.5 py-0.5 rounded">{issue.code}</span>
+                            {/if}
                             <span class="text-[10px] font-mono text-zinc-500">{issue.entityId}</span>
                             {#if issue.field}
                               <span class="text-[10px] text-zinc-600">· {issue.field}</span>

@@ -5,7 +5,10 @@
   import { t, type Lang } from "../lib/i18n";
   import { onEditorSave } from "../lib/useSaveShortcut";
   import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
-  import { QUEST_OBJECTIVES, QUEST_OBJECTIVE_CODES, QUEST_ACTIONS, QUEST_ACTION_CODES, QUEST_TRACKER_TYPES } from "../lib/types";
+  import { QUEST_OBJECTIVES, QUEST_OBJECTIVE_CODES, QUEST_ACTIONS, QUEST_ACTION_CODES, QUEST_ACTION_PICKER_CODES, QUEST_TRACKER_TYPES, DEPRECATED_ACTION_ALIASES, ACTION_DEFAULT_ARGS, RANDOM_TARGET_ACTIONS } from "../lib/types";
+  import { ACTION_MIN_ARGS, ACTION_OBJECTIVE_SIGNATURES } from "../lib/generated/frameworkCatalog";
+  import RandomTargetsForm from "./RandomTargetsForm.svelte";
+  import { questFrameworkRules } from "../lib/validation";
   import LangKeyInput from "./LangKeyInput.svelte";
   import AutocompleteInput from "./AutocompleteInput.svelte";
   import ItemPicker from "./ItemPicker.svelte";
@@ -158,6 +161,8 @@
         list?.forEach(o => o.validCodes?.forEach(c => checkEntityRef(c, `${where}.${name}`)));
     });
     checkLangKey(q.descriptionLangKey, "descriptionLangKey");
+    for (const r of questFrameworkRules(q))
+      issues.push({ severity: r.severity === "error" ? "error" : "warning", text: `${r.code} ${r.message}${r.hint ? ` (${r.hint})` : ""}` });
     return issues;
   });
 
@@ -238,6 +243,7 @@
     else if (field === "predecessors") currentQuest.data.predecessors = value.split(",").map(s => s.trim()).filter(Boolean);
     else if (field === "descriptionLangKey") currentQuest.data.descriptionLangKey = value || undefined;
     else if (field === "ambientActiveBoss") currentQuest.data.ambientActiveBoss = value || undefined;
+    else if (field === "eventId") currentQuest.data.eventId = value || undefined;
     else if (field === "killObjectiveCompleteSound") currentQuest.data.killObjectiveCompleteSound = value || undefined;
     else if (field === "killObjectiveCompleteSoundPitch") { const n = parseFloat(value); currentQuest.data.killObjectiveCompleteSoundPitch = isNaN(n) ? undefined : n; }
     else if (field === "killObjectiveCompleteSoundVolume") { const n = parseFloat(value); currentQuest.data.killObjectiveCompleteSoundVolume = isNaN(n) ? undefined : n; }
@@ -280,11 +286,19 @@
   function addAction(type: string, section: "actionRewards" | "onAcceptedActions" | "onFailedActions") {
     if (!currentQuest) return;
     const arr = (currentQuest.data[section] ??= []) as any[];
-    arr.push({ id: type, args: [] }); markChanged();
+    arr.push({ id: type, args: [...(ACTION_DEFAULT_ARGS[type] ?? [])] }); markChanged();
   }
   function addStageAction(type: string) {
     if (!currentStage) return;
-    (currentStage.onStageCompleteActions ??= []).push({ id: type, args: [] }); markChanged();
+    (currentStage.onStageCompleteActions ??= []).push({ id: type, args: [...(ACTION_DEFAULT_ARGS[type] ?? [])] }); markChanged();
+  }
+  // Placeholder for an action-objective arg: its name from the framework signature (questId, count, ...).
+  function objArgName(id: string, idx: number): string {
+    const sig = ACTION_OBJECTIVE_SIGNATURES[id?.toLowerCase()];
+    if (!sig?.length) return "";
+    const last = sig[sig.length - 1];
+    const raw = sig[idx] ?? (last.startsWith("...") ? last : "");
+    return raw.replace(/^\.\.\./, "").replace(/=.*$/, "").replace(/[?~]$/, "");
   }
 
   // Item rewards
@@ -417,6 +431,7 @@
       if (Array.isArray(data.stages))
         for (const s of data.stages)
           if (s.stageTitleLangKey) await locStub(s.stageTitleLangKey, "TODO: stage title");
+      if (newQuestTemplate === "random") await locStub(`${id}-kill-notify`, "Kill {0} × {1}");
 
       // Encounter-linked template also creates the encounter stub + its name key
       if (newQuestTemplate === "encounter") {
@@ -426,7 +441,9 @@
           encounterId: encId,
           nameKey: `${encId}-name`,
           activationBlock: "",
-          ambient: { rotationDays: 7, activationRange: 160, respawnInGameHours: 24, bosses: [], spawnMode: "proximity" },
+          mode: { rotationDays: 7, activationRange: 160, respawnInGameHours: 24, bosses: [], spawnMode: "proximity" },
+          // a bare quest id in questHooks force-completes that quest when the encounter is won
+          questHooks: { onComplete: [id] },
         }).catch(() => {});
         await locStub(`${encId}-name`, "TODO: encounter name");
       }
@@ -474,12 +491,26 @@
       <span class="text-[10px] text-zinc-500 truncate flex-1">{QUEST_ACTIONS[action.id]?.[lang] || QUEST_ACTIONS[action.id]?.["en"] || ""}</span>
       <button onclick={onRemove} class="p-0.5 text-zinc-600 hover:text-red-400 rounded"><X size={11} /></button>
     </div>
-    <div class="flex flex-wrap gap-1 items-center">
-      {#each (action.args ?? []) as arg, argIdx}
-        <input type="text" value={arg} onchange={(e) => { if (!action.args) action.args = []; action.args[argIdx] = (e.target as HTMLInputElement).value; markChanged(); }} class="text-[11px] font-mono w-28 px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded" />
-      {/each}
-      <button onclick={() => { if (!action.args) action.args = []; action.args.push(""); markChanged(); }} class="text-[10px] text-zinc-600 hover:text-zinc-300 border border-dashed border-zinc-700 rounded px-1.5 py-0.5">+</button>
-    </div>
+    {#if DEPRECATED_ACTION_ALIASES[action.id]}
+      <div class="flex items-center gap-2 mb-1.5 text-[10px] text-yellow-400/80">
+        <span>{t("action.deprecated", lang, [DEPRECATED_ACTION_ALIASES[action.id]])}</span>
+        <button onclick={() => { action.id = DEPRECATED_ACTION_ALIASES[action.id]; markChanged(); }} class="underline hover:text-yellow-300">{t("action.switchTo", lang, [DEPRECATED_ACTION_ALIASES[action.id]])}</button>
+      </div>
+    {/if}
+    {#if RANDOM_TARGET_ACTIONS.has(action.id)}
+      <RandomTargetsForm {action} {lang} {modPath} {entityCodes} onchange={markChanged} />
+    {:else}
+      {#if action.id === "takerandomitems"}<div class="text-[10px] text-zinc-600 mb-1">{t("action.takeRandomItemsHint", lang)}</div>{/if}
+      <div class="flex flex-wrap gap-1 items-center">
+        {#each (action.args ?? []) as arg, argIdx}
+          <input type="text" value={arg} onchange={(e) => { if (!action.args) action.args = []; action.args[argIdx] = (e.target as HTMLInputElement).value; markChanged(); }} class="text-[11px] font-mono w-28 px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded" />
+        {/each}
+        <button onclick={() => { if (!action.args) action.args = []; action.args.push(""); markChanged(); }} class="text-[10px] text-zinc-600 hover:text-zinc-300 border border-dashed border-zinc-700 rounded px-1.5 py-0.5">+</button>
+      </div>
+    {/if}
+    {#if (ACTION_MIN_ARGS[action.id] ?? 0) > (action.args?.length ?? 0)}
+      <div class="mt-1 text-[10px] text-red-400/80">{t("action.minArgs", lang, [ACTION_MIN_ARGS[action.id], action.args?.length ?? 0])}</div>
+    {/if}
   </div>
 {/snippet}
 
@@ -496,7 +527,7 @@
     {/if}
     <div class="flex flex-wrap gap-1 items-center">
       {#each obj.args as arg, argIdx}
-        <input type="text" value={arg} onchange={(e) => { obj.args[argIdx] = (e.target as HTMLInputElement).value; markChanged(); }} class="text-[11px] font-mono w-28 px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded" />
+        <input type="text" value={arg} placeholder={objArgName(obj.id, argIdx)} title={objArgName(obj.id, argIdx)} onchange={(e) => { obj.args[argIdx] = (e.target as HTMLInputElement).value; markChanged(); }} class="text-[11px] font-mono w-28 px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded" />
       {/each}
       <button onclick={() => { obj.args.push(""); markChanged(); }} class="text-[10px] text-zinc-600 hover:text-zinc-300 border border-dashed border-zinc-700 rounded px-1.5 py-0.5">+</button>
     </div>
@@ -544,7 +575,7 @@
           </div>
           {#each (obj.actionRewards ?? []) as ar, arIdx}
             <div class="flex items-center gap-1">
-              <AutocompleteInput value={ar.id} suggestions={QUEST_ACTION_CODES} placeholder="action-id" className="w-40 text-[10px] font-mono" onchange={(v) => { ar.id = v; markChanged(); }} />
+              <AutocompleteInput value={ar.id} suggestions={QUEST_ACTION_PICKER_CODES} placeholder="action-id" className="w-40 text-[10px] font-mono" onchange={(v) => { ar.id = v; markChanged(); }} />
               <input type="text" value={(ar.args ?? []).join(" ")} placeholder="args" onchange={(e) => { ar.args = (e.target as HTMLInputElement).value ? (e.target as HTMLInputElement).value.split(" ").filter(s => s) : []; markChanged(); }} class="flex-1 text-[10px] font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-400" />
               <button onclick={() => { obj.actionRewards?.splice(arIdx, 1); markChanged(); }} class="p-0.5 text-zinc-600 hover:text-red-400"><X size={9} /></button>
             </div>
@@ -603,7 +634,7 @@
     <span class="text-zinc-500 text-xs">({count})</span>
     <select onclick={(e) => e.stopPropagation()} onchange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) { addFn(v); (e.target as HTMLSelectElement).value = ""; } }} class="ml-auto bg-zinc-800 border border-zinc-700 text-zinc-300 text-[11px] rounded px-2 py-1">
       <option value="">+ Add...</option>
-      {#each QUEST_ACTION_CODES as code}<option value={code}>{QUEST_ACTIONS[code]?.[lang] || QUEST_ACTIONS[code]?.["en"] || code}</option>{/each}
+      {#each QUEST_ACTION_PICKER_CODES as code}<option value={code}>{QUEST_ACTIONS[code]?.[lang] || QUEST_ACTIONS[code]?.["en"] || code}</option>{/each}
     </select>
   </div>
 {/snippet}
@@ -821,7 +852,7 @@
                     <div class="space-y-1.5">
                       <div class="flex items-center gap-2">
                         <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("quests.onStageComplete", lang)}</span>
-                        <select onchange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) { addStageAction(v); (e.target as HTMLSelectElement).value = ""; } }} class="text-[10px] bg-zinc-800 border border-zinc-700 text-zinc-400 rounded px-1.5 py-0.5"><option value="">+add</option>{#each QUEST_ACTION_CODES as c}<option value={c}>{QUEST_ACTIONS[c]?.[lang] || QUEST_ACTIONS[c]?.["en"] || c}</option>{/each}</select>
+                        <select onchange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) { addStageAction(v); (e.target as HTMLSelectElement).value = ""; } }} class="text-[10px] bg-zinc-800 border border-zinc-700 text-zinc-400 rounded px-1.5 py-0.5"><option value="">+add</option>{#each QUEST_ACTION_PICKER_CODES as c}<option value={c}>{QUEST_ACTIONS[c]?.[lang] || QUEST_ACTIONS[c]?.["en"] || c}</option>{/each}</select>
                       </div>
                       {#each currentStage.onStageCompleteActions || [] as action, idx}
                         {@render actionNode(action, () => { currentStage.onStageCompleteActions?.splice(idx, 1); markChanged(); }, "#a78bfa")}

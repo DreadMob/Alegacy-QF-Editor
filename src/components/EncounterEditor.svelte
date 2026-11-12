@@ -107,6 +107,12 @@
     error = "";
     try {
       encounters = await api.loadEncounters(modPath);
+      // Rotating-boss settings live in "mode" (EncounterDefinition.mode); older editor builds wrote "ambient",
+      // which the framework never read. Move it over — the file changes on the next save.
+      for (const e of encounters) {
+        const d = e.data as any;
+        if (d?.ambient && typeof d.ambient === "object" && !(d.mode && typeof d.mode === "object")) { d.mode = d.ambient; delete d.ambient; }
+      }
       for (const e of encounters) seedSnapshot(e.path, e.data);
       selected = encounters.length > 0 ? 0 : -1;
       if (initialFilter) {
@@ -192,21 +198,21 @@
   }
 
   function addBoss() {
-    if (!current?.data?.ambient) return;
-    if (!current.data.ambient.bosses) current.data.ambient.bosses = [];
-    current.data.ambient.bosses.push({ bossKey: "new-boss", entityCode: "", questId: "" });
+    if (!current?.data?.mode) return;
+    if (!current.data.mode.bosses) current.data.mode.bosses = [];
+    current.data.mode.bosses.push({ bossKey: "new-boss", entityCode: "", questId: "" });
     markChanged();
   }
 
   function removeBoss(idx: number) {
-    if (!current?.data?.ambient?.bosses) return;
-    current.data.ambient.bosses.splice(idx, 1);
+    if (!current?.data?.mode?.bosses) return;
+    current.data.mode.bosses.splice(idx, 1);
     markChanged();
   }
 
   function updateBossField(idx: number, key: string, value: any) {
-    if (!current?.data?.ambient?.bosses?.[idx]) return;
-    current.data.ambient.bosses[idx][key] = value;
+    if (!current?.data?.mode?.bosses?.[idx]) return;
+    current.data.mode.bosses[idx][key] = value;
     markChanged();
   }
 
@@ -378,8 +384,8 @@
                 <EncounterHudPreview
                   encounterName={current.data.encounterId || ""}
                   resolvedName={resolveLocKey(current.data.nameKey || "")}
-                  mode={current.data.ambient ? "ambient" : "raid"}
-                  bossKey={current.data.ambient?.bosses?.[0]?.bossKey || ""}
+                  mode={current.data.mode ? "ambient" : "raid"}
+                  bossKey={current.data.mode?.bosses?.[0]?.bossKey || ""}
                   currentWave={1}
                   totalWaves={Object.keys(current.data.difficulties || {}).length || 1}
                   timeLimitMinutes={current.data.cooldownMinutes ?? 10}
@@ -397,7 +403,7 @@
           <button onclick={() => toggleSection("ambient")} class="w-full flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-zinc-300 hover:bg-zinc-800/50">
             {#if expandedSections.has("ambient")}<ChevronDown size={12} />{:else}<ChevronRight size={12} />{/if}
             {t("encounter.ambientMode", lang)}
-            {#if current.data.ambient}
+            {#if current.data.mode}
               <span class="text-[9px] text-emerald-400 ml-auto">enabled</span>
             {:else}
               <span class="text-[9px] text-zinc-600 ml-auto">disabled</span>
@@ -405,66 +411,66 @@
           </button>
           {#if expandedSections.has("ambient")}
             <div class="px-4 pb-4 space-y-3">
-              {#if !current.data.ambient}
-                <button onclick={() => { current.data.ambient = { rotationDays: 7, activationRange: 160, respawnInGameHours: 24, bosses: [], spawnMode: "proximity" }; markChanged(); }} class="text-xs text-amber-400 hover:text-amber-300 flex items-center gap-1">
+              {#if !current.data.mode}
+                <button onclick={() => { current.data.mode = { rotationDays: 7, activationRange: 160, respawnInGameHours: 24, bosses: [], spawnMode: "proximity" }; markChanged(); }} class="text-xs text-amber-400 hover:text-amber-300 flex items-center gap-1">
                   <Plus size={10} /> {t("encounter.addAmbientConfig", lang)}
                 </button>
               {:else}
                 <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
                   <div>
                     <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Rotation days</span>
-                    <input type="number" value={current.data.ambient.rotationDays ?? 7} step="0.5" onchange={(e) => { current.data.ambient.rotationDays = parseFloat((e.target as HTMLInputElement).value) || 7; markChanged(); }} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
+                    <input type="number" value={current.data.mode.rotationDays ?? 7} step="0.5" onchange={(e) => { current.data.mode.rotationDays = parseFloat((e.target as HTMLInputElement).value) || 7; markChanged(); }} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
                   </div>
                   <div>
                     <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Activation range</span>
-                    <input type="number" value={current.data.ambient.activationRange ?? 160} onchange={(e) => { current.data.ambient.activationRange = parseFloat((e.target as HTMLInputElement).value) || 160; markChanged(); }} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
+                    <input type="number" value={current.data.mode.activationRange ?? 160} onchange={(e) => { current.data.mode.activationRange = parseFloat((e.target as HTMLInputElement).value) || 160; markChanged(); }} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
                   </div>
                   <div>
                     <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Respawn (game hours)</span>
-                    <input type="number" value={current.data.ambient.respawnInGameHours ?? 24} step="0.5" onchange={(e) => { current.data.ambient.respawnInGameHours = parseFloat((e.target as HTMLInputElement).value) || 24; markChanged(); }} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
+                    <input type="number" value={current.data.mode.respawnInGameHours ?? 24} step="0.5" onchange={(e) => { current.data.mode.respawnInGameHours = parseFloat((e.target as HTMLInputElement).value) || 24; markChanged(); }} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
                   </div>
                   <div>
                     <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Spawn mode</span>
-                    <select value={current.data.ambient.spawnMode || "proximity"} onchange={(e) => { current.data.ambient.spawnMode = (e.target as HTMLSelectElement).value; markChanged(); }} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
+                    <select value={current.data.mode.spawnMode || "proximity"} onchange={(e) => { current.data.mode.spawnMode = (e.target as HTMLSelectElement).value; markChanged(); }} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
                       <option value="proximity">proximity</option>
                       <option value="summon">summon</option>
                     </select>
                   </div>
                   <div>
                     <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Active boss count</span>
-                    <input type="number" value={current.data.ambient.activeBossCount ?? 1} onchange={(e) => { current.data.ambient.activeBossCount = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
+                    <input type="number" value={current.data.mode.activeBossCount ?? 1} onchange={(e) => { current.data.mode.activeBossCount = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
                   </div>
                   <div>
                     <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Soft reset idle (hours)</span>
-                    <input type="number" value={current.data.ambient.softResetIdleHours ?? 1} step="0.25" onchange={(e) => { current.data.ambient.softResetIdleHours = parseFloat((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
+                    <input type="number" value={current.data.mode.softResetIdleHours ?? 1} step="0.25" onchange={(e) => { current.data.mode.softResetIdleHours = parseFloat((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
                   </div>
                   <div>
                     <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Relocate interval (hours)</span>
-                    <input type="number" value={current.data.ambient.relocateIntervalHours ?? 0} step="0.5" onchange={(e) => { current.data.ambient.relocateIntervalHours = parseFloat((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
+                    <input type="number" value={current.data.mode.relocateIntervalHours ?? 0} step="0.5" onchange={(e) => { current.data.mode.relocateIntervalHours = parseFloat((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
                   </div>
                   <div>
                     <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Rolled challenge count</span>
-                    <input type="number" value={current.data.ambient.rolledChallengeCount ?? 3} onchange={(e) => { current.data.ambient.rolledChallengeCount = parseInt((e.target as HTMLInputElement).value) || 3; markChanged(); }} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
+                    <input type="number" value={current.data.mode.rolledChallengeCount ?? 3} onchange={(e) => { current.data.mode.rolledChallengeCount = parseInt((e.target as HTMLInputElement).value) || 3; markChanged(); }} class="w-full text-xs bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" />
                   </div>
                   <div>
                     <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Death effect enabled</span>
-                    <BoolToggle value={current.data.ambient.deathEffectEnabled ?? true} onchange={(v) => { current.data.ambient.deathEffectEnabled = v; markChanged(); }} label="" description="" />
+                    <BoolToggle value={current.data.mode.deathEffectEnabled ?? false} onchange={(v) => { current.data.mode.deathEffectEnabled = v; markChanged(); }} label="" description="" />
                   </div>
                 </div>
 
                 <!-- Arena -->
                 <div class="flex gap-4 pt-2 border-t border-zinc-800">
-                  <BoolToggle value={current.data.ambient.arenaEnabled ?? false} onchange={(v) => { current.data.ambient.arenaEnabled = v; markChanged(); }} label="Arena enabled" description={t("encounter.arena", lang)} />
-                  <BoolToggle value={current.data.ambient.keepInventory ?? true} onchange={(v) => { current.data.ambient.keepInventory = v; markChanged(); }} label="Keep inventory" description={t("encounter.keepInventory", lang)} />
+                  <BoolToggle value={current.data.mode.arenaEnabled ?? false} onchange={(v) => { current.data.mode.arenaEnabled = v; markChanged(); }} label="Arena enabled" description={t("encounter.arena", lang)} />
+                  <BoolToggle value={current.data.mode.keepInventory ?? true} onchange={(v) => { current.data.mode.keepInventory = v; markChanged(); }} label="Keep inventory" description={t("encounter.keepInventory", lang)} />
                 </div>
 
                 <!-- Bosses -->
                 <div class="pt-2 border-t border-zinc-800">
                   <div class="flex items-center gap-2 mb-2">
-                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">Bosses ({current.data.ambient.bosses?.length || 0})</span>
+                    <span class="text-[10px] text-zinc-500 uppercase font-semibold">Bosses ({current.data.mode.bosses?.length || 0})</span>
                     <button onclick={addBoss} class="text-emerald-400 hover:text-emerald-300"><Plus size={10} /></button>
                   </div>
-                  {#each current.data.ambient.bosses || [] as boss, bIdx}
+                  {#each current.data.mode.bosses || [] as boss, bIdx}
                     <div class="bg-zinc-950 border border-zinc-800 rounded-md p-2 mb-2 space-y-2">
                       <div class="flex items-center gap-2">
                         <span class="text-[10px] text-zinc-400 font-mono">#{bIdx + 1}</span>

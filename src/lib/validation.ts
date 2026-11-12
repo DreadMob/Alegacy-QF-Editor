@@ -7,7 +7,11 @@ import {
   FRAMEWORK_ACTION_IDS,
   FRAMEWORK_OBJECTIVE_IDS,
   FRAMEWORK_TRACKER_TYPES,
+  ACTION_MIN_ARGS,
+  DEPRECATED_ACTION_ALIASES,
+  QUEST_JSON_KEYS,
 } from "./generated/frameworkCatalog";
+import { parseActionString } from "./questNormalize";
 
 export interface ValidationIssue {
   severity: "error" | "warning" | "info";
@@ -19,6 +23,8 @@ export interface ValidationIssue {
   missingKey?: string;
   /** Suggested fix or similar values */
   hint?: string;
+  /** Framework validator code (Q007, Q045 …) when the rule mirrors one */
+  code?: string;
 }
 
 export interface PackSnapshot {
@@ -53,7 +59,7 @@ interface QuestLike {
   reputationRequirements?: { scope?: string; id?: string; minValue?: number }[];
   [key: string]: any;
 }
-interface ActionLike { id?: string; objectiveId?: string; args?: string[]; onCompleteActions?: string; }
+interface ActionLike { id?: string; objectiveId?: string; args?: string[]; onCompleteActions?: string; [key: string]: any; }
 interface ObjectiveLike { validCodes?: string[]; validTags?: string[]; demand?: number; type?: string; [key: string]: any; }
 interface StageLike {
   stageTitleLangKey?: string;
@@ -175,6 +181,9 @@ export function validateAll(pack: PackSnapshot): ValidationIssue[] {
       checkActionList(qd[field], id, field, issues);
     }
 
+    // rules shared with the framework's QuestPackValidator (unknown fields, arg counts, random targets)
+    issues.push(...questFrameworkRules(qd));
+
     // objectives at root + per stage
     const scopes: { label: string; node: QuestLike | StageLike }[] = qd.stages?.length
       ? qd.stages.map((s, i) => ({ label: `stage ${i + 1}`, node: s }))
@@ -218,7 +227,7 @@ export function validateAll(pack: PackSnapshot): ValidationIssue[] {
   // ── Encounters: boss + quest refs ────────────────────────────────────────
   for (const enc of pack.encounters ?? []) {
     const id = enc.data?.encounterId ?? enc.path ?? "?";
-    for (const [i, boss] of (enc.data?.ambient?.bosses ?? enc.data?.bosses ?? []).entries()) {
+    for (const [i, boss] of (enc.data?.mode?.bosses ?? enc.data?.ambient?.bosses ?? enc.data?.bosses ?? []).entries()) {
       const ref = boss?.bossKey ?? boss?.entityCode;
       if (ref && bossCodes.size > 0 && !bossCodes.has(ref) && !bossCodes.has(ref.split(":").pop()!))
         issues.push({ severity: "warning", entityType: "encounter", entityId: id, field: `bosses[${i}]`, message: `Unknown boss: "${ref}"`, missingKey: ref });
@@ -281,6 +290,170 @@ function checkActionList(
         issues.push({ severity: "warning", entityType: "quest", entityId: questId, field: `${field}[${i}].onCompleteActions`, message: `Unknown action id in command string: "${first}"`, missingKey: first });
     }
   }
+}
+
+/**
+ * Per-quest rules that mirror the framework's QuestPackValidator one to one:
+ * Q007 unknown JSON field, Q043 old action alias, Q045 too few action args,
+ * Q046–Q048 random-target halves (randomkill / randomitem / takerandomitems).
+ */
+export function questFrameworkRules(qd: QuestLike): ValidationIssue[] {
+  const issues: ValidationIssue[] = [];
+  const id = qd?.id || "(empty)";
+  if (!qd || typeof qd !== "object") return issues;
+  const add = (severity: ValidationIssue["severity"], code: string, field: string, message: string, extra: Partial<ValidationIssue> = {}) =>
+    issues.push({ severity, entityType: "quest", entityId: id, field, message, code, ...extra });
+
+  // Q007 — QuestJsonKeys.Unknown
+  for (const { key, at, known } of unknownQuestKeys(qd)) {
+    const hint = closestKey(key, known);
+    add("warning", "Q007", `${at}${key}`, `Unknown field '${at}${key}' — the framework ignores it`, {
+      missingKey: key, hint: hint ? `Did you mean '${hint}'?` : undefined,
+    });
+  }
+
+  // Q043 / Q045 — action lists and action strings
+  const actionList = (list: unknown, where: string) => {
+    if (!Array.isArray(list)) return;
+    list.forEach((a: ActionLike, i) => {
+      if (!a || typeof a !== "object" || !a.id) return;
+      checkAlias(a.id, `${where}[${i}]`);
+      const need = ACTION_MIN_ARGS[a.id.toLowerCase()];
+      const got = Array.isArray(a.args) ? a.args.length : 0;
+      if (need && Array.isArray(a.args ?? []) && got < need)
+        add("error", "Q045", `${where}[${i}]`, `${where}[${i}] (${a.id}) needs at least ${need} args, got ${got}`);
+      if (a.onCompleteActions) actionString(a.onCompleteActions, `${where}[${i}].onCompleteActions`);
+    });
+  };
+  const actionString = (text: string, where: string) => {
+    for (const a of parseActionString(text)) {
+      checkAlias(a.id, where);
+      const need = ACTION_MIN_ARGS[a.id.toLowerCase()];
+      const got = a.args?.length ?? 0;
+      if (need && got < need) add("error", "Q045", where, `${where}: '${a.id}' needs at least ${need} args, got ${got}`);
+    }
+  };
+  const checkAlias = (actionId: string, where: string) => {
+    const canonical = DEPRECATED_ACTION_ALIASES[actionId.toLowerCase()];
+    if (canonical) add("warning", "Q043", where, `${where}: action '${actionId}' is an old alias, use '${canonical}'`);
+  };
+
+  actionList(qd.onAcceptedActions, "onAcceptedActions");
+  actionList(qd.actionRewards, "actionRewards");
+  const scopes: { at: string; node: QuestLike | StageLike }[] = qd.stages?.length
+    ? qd.stages.map((s, i) => ({ at: `stages[${i}].`, node: s }))
+    : [{ at: "", node: qd }];
+  for (const { at, node } of scopes) {
+    if (!node) continue;
+    actionList((node as StageLike).onStageCompleteActions, `${at}onStageCompleteActions`);
+    (node.actionObjectives ?? []).forEach((ao, i) => {
+      if (ao?.onCompleteActions) actionString(ao.onCompleteActions, `${at}actionObjectives[${i}].onCompleteActions`);
+    });
+  }
+
+  // Q046–Q048 — CheckRandomTargets (root and every stage, whichever the quest uses)
+  const actionIds = new Set<string>();
+  const objectiveIds = new Set<string>();
+  const ids = (list: unknown, into: Set<string>) => {
+    if (Array.isArray(list)) for (const a of list) if (a && typeof a === "object" && a.id) into.add(String(a.id).toLowerCase());
+  };
+  ids(qd.onAcceptedActions, actionIds);
+  ids(qd.actionRewards, actionIds);
+  ids(qd.actionObjectives, objectiveIds);
+  for (const s of qd.stages ?? []) {
+    ids(s?.onStageCompleteActions, actionIds);
+    ids(s?.actionObjectives, objectiveIds);
+  }
+  const rollsKill = actionIds.has("randomkill") || actionIds.has("rollkillobjectives");
+  if (objectiveIds.has("randomkill") && !rollsKill)
+    add("warning", "Q046", "onAcceptedActions", "Has a 'randomkill' objective but no 'randomkill' action in onAcceptedActions — nothing is rolled, the objective never completes");
+  if (rollsKill && !objectiveIds.has("randomkill"))
+    add("warning", "Q046", "actionObjectives", "Rolls random kill targets but has no 'randomkill' action objective — the kills are never checked");
+  if (objectiveIds.has("randomitem") && !actionIds.has("randomitem"))
+    add("warning", "Q047", "onAcceptedActions", "Has a 'randomitem' objective but no 'randomitem' action in onAcceptedActions — nothing is rolled, the objective never completes");
+  if (actionIds.has("randomitem") && !objectiveIds.has("randomitem"))
+    add("warning", "Q047", "actionObjectives", "Rolls random items but has no 'randomitem' action objective — the items are never checked");
+  if (objectiveIds.has("randomitem") && !actionIds.has("takerandomitems"))
+    add("warning", "Q048", "actionRewards", "Has a 'randomitem' objective but no 'takerandomitems' in actionRewards — the player keeps the items on turn-in");
+
+  return issues;
+}
+
+/** "$schema", "_note", "comment" — author annotations, not typos (QuestJsonKeys.IsComment). */
+function isCommentKey(key: string): boolean {
+  const k = key.toLowerCase();
+  return key.startsWith("$") || key.startsWith("_") || key.startsWith("//") || k === "comment" || k === "comments";
+}
+
+/** Unknown keys with their JSON path, walked like QuestJsonKeys.Unknown. Keys match case-insensitively (Json.NET). */
+export function unknownQuestKeys(qd: QuestLike): { key: string; at: string; known: string[] }[] {
+  const out: { key: string; at: string; known: string[] }[] = [];
+  const check = (model: unknown, cls: string, at: string) => {
+    if (!model || typeof model !== "object" || Array.isArray(model)) return;
+    const known = QUEST_JSON_KEYS[cls] ?? [];
+    const lower = new Set(known.map(k => k.toLowerCase()));
+    for (const key of Object.keys(model)) {
+      if (isCommentKey(key) || lower.has(key.toLowerCase())) continue;
+      out.push({ key, at, known });
+    }
+  };
+  const actions = (list: unknown, at: string) => {
+    if (Array.isArray(list)) list.forEach((a, i) => check(a, "ActionWithArgs", `${at}[${i}].`));
+  };
+  const models = (list: unknown, cls: string, at: string) => {
+    if (!Array.isArray(list)) return;
+    list.forEach((o, i) => {
+      check(o, cls, `${at}[${i}].`);
+      if (o && typeof o === "object") actions((o as ObjectiveLike).actionRewards, `${at}[${i}].actionRewards`);
+    });
+  };
+  const objectives = (node: any, at: string) => {
+    for (const f of OBJECTIVE_LISTS) models(node[f], f === "customObjectives" ? "CustomObjective" : "Objective", at + f);
+    actions(node.actionObjectives, at + "actionObjectives");
+  };
+
+  check(qd, "Quest", "");
+  objectives(qd, "");
+  actions(qd.onAcceptedActions, "onAcceptedActions");
+  actions(qd.actionRewards, "actionRewards");
+  models(qd.itemRewards, "ItemReward", "itemRewards");
+  models(qd.reputationRequirements, "QuestReputationRequirement", "reputationRequirements");
+  if (qd.randomItemRewards && typeof qd.randomItemRewards === "object") {
+    check(qd.randomItemRewards, "RandomItemReward", "randomItemRewards.");
+    models(qd.randomItemRewards.items, "RandomItem", "randomItemRewards.items");
+  }
+  (Array.isArray(qd.stages) ? qd.stages : []).forEach((stage, s) => {
+    if (!stage) return;
+    const at = `stages[${s}].`;
+    check(stage, "QuestStage", at);
+    objectives(stage, at);
+    actions(stage.onStageCompleteActions, at + "onStageCompleteActions");
+  });
+  return out;
+}
+
+/** The known key a typo most likely meant: edit distance ≤ 1/3 of its length (min 2) — QuestJsonKeys.Closest. */
+function closestKey(key: string, known: string[]): string | null {
+  let best: string | null = null;
+  let bestDist = Infinity;
+  const limit = Math.max(2, Math.floor(key.length / 3));
+  for (const k of known) {
+    const d = editDistance(key.toLowerCase(), k.toLowerCase());
+    if (d < bestDist) { bestDist = d; best = k; }
+  }
+  return bestDist <= limit ? best : null;
+}
+
+function editDistance(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  let cur = new Array<number>(b.length + 1);
+  for (let i = 1; i <= a.length; i++) {
+    cur[0] = i;
+    for (let j = 1; j <= b.length; j++)
+      cur[j] = Math.min(cur[j - 1] + 1, prev[j] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    [prev, cur] = [cur, prev];
+  }
+  return prev[b.length];
 }
 
 function findSimilar(needle: string, haystack: Set<string>, max = 3): string {
