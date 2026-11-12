@@ -281,12 +281,6 @@
   }
 
   // Dialogue triggers: vanilla ones, the quest giver's openers, or any quest action string (ConversablePatch.cs).
-  const DIALOGUE_TRIGGERS = [
-    "openquests", "openrerolldialog", "openserverinfo", "openruneawakening", "openpromocode", "openprivateshop",
-    "opentrade", "revealname", "giveitemstack", "playanimation", "takefrominventory", "repairheldtool", "repairheldarmor", "spawnentity", "attack", "closedialogue",
-    "acceptquest <questId>", "completequest <questId>", "openshop <shopId>", "opentransmog", "playsound <sound>", "discover <langKey>", "addjournalentry <loreCode> <chapterKey>", "addplayerattribute <key> <value>", "giveitem <item> <amount>", "teleportto <x> <y> <z>",
-  ];
-
   function updateQuestList(field: string, value: string) {
     if (!current?.questGiver) return;
     (current.questGiver as any)[field] = value.split(",").map(s => s.trim()).filter(s => s);
