@@ -1,42 +1,52 @@
 <script lang="ts">
+  // The boss name tag as EntityBehaviorBossNameTag draws it (Alegacy-Quest-Framework/src/Entity/Behavior/Boss/Things/):
+  // a text texture over the boss's head, white medium font tinted by `color`, background `backgroundColor` at
+  // `backgroundOpacity`, 3 px padding, black 2 px border at 50 %, shrinking with distance (scale capped at 1).
+  import { t, type Lang } from "../lib/i18n";
+
   interface Props {
     color?: string;
     backgroundColor?: string;
+    backgroundOpacity?: number;
     nameLangKey?: string;
+    name?: string;
     resolvedName?: string;
     renderRange?: number;
+    showOnlyWhenTargeted?: boolean;
+    lang?: Lang;
   }
-  let { color = "#FFFFFF", backgroundColor = "#000000", nameLangKey = "", resolvedName = "", renderRange = 60 }: Props = $props();
+  let { color, backgroundColor, backgroundOpacity, nameLangKey = "", name = "", resolvedName = "", renderRange, showOnlyWhenTargeted = false, lang = "en" }: Props = $props();
 
-  let displayName = $derived(resolvedName || nameLangKey || "Boss Name");
-
-  function rgba(hex: string, alpha: number): string {
-    const h = (hex || "#000").replace("#", "");
-    if (h.length < 6) return `rgba(0,0,0,${alpha})`;
-    const r = parseInt(h.substring(0, 2), 16);
-    const g = parseInt(h.substring(2, 4), 16);
-    const b = parseInt(h.substring(4, 6), 16);
-    return `rgba(${r},${g},${b},${alpha})`;
+  function hex(h: string | undefined): string | null {
+    const m = /^#?([0-9a-f]{6})$/i.exec((h ?? "").trim());
+    return m ? `#${m[1]}` : null;
   }
+  function rgba(h: string, a: number) {
+    const n = (i: number) => parseInt(h.substring(1 + i, 3 + i), 16);
+    return `rgba(${n(0)},${n(2)},${n(4)},${a})`;
+  }
+
+  // attributes["color"].AsString("#ff0000"); an unparsable colour falls back to white.
+  let textColor = $derived(color === undefined ? "#ff0000" : hex(color) ?? "#ffffff");
+  let bg = $derived(hex(backgroundColor ?? "#000000") ?? "#000000");
+  let bgAlpha = $derived(backgroundOpacity ?? 0.35);
+  let range = $derived(renderRange ?? 80);
+  // nameLangKey wins (its translation, else the key itself), then the plain `name`; nothing → no tag at all.
+  let text = $derived(nameLangKey ? (resolvedName || nameLangKey) : name);
 </script>
 
 <div class="flex flex-col items-center gap-2 py-3">
-  <!-- Name tag floating above (simulated) -->
-  <div class="relative">
-    <!-- Shadow/glow -->
-    <div class="absolute inset-0 rounded blur-sm opacity-50" style="background: {rgba(backgroundColor, 0.6)};"></div>
-    <!-- Name plate -->
+  {#if text}
     <div
-      class="relative px-3 py-1 rounded text-sm font-bold"
-      style="background: {rgba(backgroundColor, 0.85)}; color: {color}; border: 1px solid {rgba(color, 0.3)}; text-shadow: 0 1px 2px rgba(0,0,0,0.8);"
-    >
-      {displayName}
-    </div>
+      class="px-[3px] py-[3px] rounded-[1px] text-base leading-tight"
+      style="background: {rgba(bg, bgAlpha)}; color: {textColor}; border: 2px solid rgba(0,0,0,0.5);"
+    >{text}</div>
+  {:else}
+    <div class="text-[10px] text-zinc-500 italic">{t("nametag.noText", lang)}</div>
+  {/if}
+  <div class="w-12 h-16 rounded-t-full bg-zinc-700 border border-zinc-600"></div>
+  <div class="text-[9px] text-zinc-500 text-center max-w-[260px] leading-snug">
+    {t("nametag.range", lang).replace("{0}", String(range))}{#if showOnlyWhenTargeted} · {t("nametag.targeted", lang)}{/if}
+    <br />{t("nametag.suffixNote", lang)}
   </div>
-  <!-- Entity placeholder -->
-  <div class="w-12 h-16 rounded-t-full bg-zinc-700 border border-zinc-600 flex items-center justify-center">
-    <span class="text-[8px] text-zinc-500">entity</span>
-  </div>
-  <!-- Render range indicator -->
-  <div class="text-[9px] text-zinc-600">Visible at {renderRange} blocks</div>
 </div>

@@ -322,6 +322,8 @@
                       debuffNameKey={stage.debuffNameKey}
                       hudDurationSec={stage.hudDurationSec}
                       hideFromHud={stage.hideFromHud}
+                      abilityCode={ability.code}
+                      {lang}
                     />
                   </div>
                 {/if}
@@ -454,8 +456,12 @@
                 <BossNameTagPreview
                   color={ability.color}
                   backgroundColor={ability.backgroundColor}
+                  backgroundOpacity={ability.backgroundOpacity}
                   nameLangKey={ability.nameLangKey}
+                  name={ability.name}
                   renderRange={ability.renderRange}
+                  showOnlyWhenTargeted={ability.showOnlyWhenTargeted}
+                  {lang}
                 />
               </div>
             {/if}
