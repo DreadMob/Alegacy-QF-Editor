@@ -72,3 +72,18 @@ test("sample snapshot takes waves, boss and limits from the encounter", () => {
   assert.equal(s.difficultyId, "hard");
   assert.equal(s.playerEntries?.length, 2);
 });
+
+test("sample snapshot follows the encounter state like the server does", () => {
+  const def = { encounterId: "x", bosses: [{ entityCode: "albase:boss" }] } as any;
+  const o = { bossWave: true, players: 3, challenges: true, modifier: "" };
+  const prep = sampleSnapshot(def, { ...o, status: Status.Preparing });
+  const active = sampleSnapshot(def, { ...o, status: Status.Active });
+  const done = sampleSnapshot(def, { ...o, status: Status.Completed });
+  assert.equal(prep.bossWave, false);
+  assert.equal(prep.killedMobCount, 0);
+  assert.ok(prep.challenges!.every((c) => c.status === 2));
+  assert.equal(active.bossWave, true);
+  assert.equal(done.bossWave, false);
+  assert.equal(done.aliveMobCount, 0);
+  assert.ok(done.challenges!.every((c) => c.status !== 0 && c.status !== 2 || c.key === "deathless"));
+});

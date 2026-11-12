@@ -1095,24 +1095,35 @@ export function sampleSnapshot(def: EncounterLike, o: SampleOptions): HudSnapsho
   const waves = Array.isArray(diff?.waves) ? diff!.waves!.length : Array.isArray(def.waves) ? (def.waves as unknown[]).length : 0;
   const timeLimitMin = (diff?.timeLimitMinutes ?? (def.timeLimitMinutes as number | undefined)) ?? 0;
   const boss = firstBossCode(def as Record<string, unknown>);
+  // What the server puts into the snapshot per state: before the start nothing is spawned yet and challenges
+  // are pending (EncounterFightSubsystem.Hud: !Started -> PendingEnd); after the end the boss and mobs are gone
+  // and every challenge is decided.
+  const preparing = o.status === Status.Preparing;
+  const active = o.status === Status.Active;
+  const over = o.status === Status.Completed || o.status === Status.Cooldown || o.status === Status.Failed;
+  const fighting = active && o.bossWave;
   const names = ["Player1", "Player2", "Player3", "Player4", "Player5", "Player6"];
-  const players: HudPlayer[] = names.slice(0, o.players).map((name, i) => ({ name, kills: [3, 1, 0, 2, 0, 1][i], deaths: [0, 1, 0, 0, 2, 0][i], damageDealt: [4520, 3210, 1890, 950, 410, 120][i], isAlive: i !== 2, secondChanceUsed: i === 1 }));
+  const players: HudPlayer[] = names.slice(0, o.players).map((name, i) => preparing
+    ? { name, kills: 0, deaths: 0, damageDealt: 0, isAlive: true, secondChanceUsed: false }
+    : { name, kills: [3, 1, 0, 2, 0, 1][i], deaths: [0, 1, 0, 0, 2, 0][i], damageDealt: [4520, 3210, 1890, 950, 410, 120][i], isAlive: over ? true : i !== 2, secondChanceUsed: i === 1 });
+  const ch = (onTrack: number, pending: number): number =>
+    preparing ? Challenge.PendingEnd : over ? (o.status === Status.Failed ? Challenge.Failed : Challenge.Passed) : active ? onTrack : pending;
   return {
     encounterId: def.encounterId || "encounter", status: o.status, passive: o.passive ?? false,
-    currentWave: o.status === Status.Preparing ? 0 : Math.min(1, Math.max(0, waves - 1)), totalWaves: waves,
+    currentWave: preparing ? 0 : over ? Math.max(0, waves - 1) : Math.min(1, Math.max(0, waves - 1)), totalWaves: waves,
     difficultyId: diffs[0] ?? null,
-    elapsedMs: o.status === Status.Preparing ? 4000 : 154000,
-    timeLimitMs: o.status === Status.Preparing ? (((def.preparationSeconds as number | undefined) ?? 0) * 1000) : timeLimitMin * 60000,
+    elapsedMs: preparing ? 4000 : o.status === Status.Completed ? 412000 : 154000,
+    timeLimitMs: preparing ? (((def.preparationSeconds as number | undefined) ?? 0) * 1000) : timeLimitMin * 60000,
     speedkillLimitMs: o.challenges ? 300000 : 0,
     cooldownRemainingMs: o.status === Status.Cooldown ? (((def.cooldownMinutes as number | undefined) ?? 0) * 60000 || 0) : 0,
-    aliveMobCount: 5, totalMobCount: 12, killedMobCount: 7,
-    bossWave: o.bossWave, bossHealthPercent: o.bossWave ? 0.65 : 0, bossName: o.bossWave && boss ? `mob:${boss}` : null,
-    aliveParticipants: Math.max(0, o.players - (o.players > 2 ? 1 : 0)), totalParticipants: o.players,
+    aliveMobCount: active ? 5 : 0, totalMobCount: preparing ? 0 : 12, killedMobCount: preparing ? 0 : over ? 12 : 7,
+    bossWave: fighting, bossHealthPercent: fighting ? 0.65 : 0, bossName: fighting && boss ? `mob:${boss}` : null,
+    aliveParticipants: preparing || over ? o.players : Math.max(0, o.players - (o.players > 2 ? 1 : 0)), totalParticipants: o.players,
     playerEntries: o.players > 0 ? players : null,
     challenges: o.challenges ? [
-      { key: "speedkill", displayName: "Speedkill", status: Challenge.OnTrack },
-      { key: "deathless", displayName: "Deathless", status: Challenge.Failed },
-      { key: "enragebeat", displayName: "Enrage beat", status: Challenge.PendingEnd, progressCurrent: 2, progressMax: 5 },
+      { key: "speedkill", displayName: "Speedkill", status: ch(Challenge.OnTrack, Challenge.OnTrack) },
+      { key: "deathless", displayName: "Deathless", status: preparing ? Challenge.PendingEnd : Challenge.Failed },
+      { key: "enragebeat", displayName: "Enrage beat", status: ch(Challenge.PendingEnd, Challenge.PendingEnd), progressCurrent: over ? 5 : preparing ? 0 : 2, progressMax: 5 },
     ] : [],
     modifierName: o.modifier || null,
   };

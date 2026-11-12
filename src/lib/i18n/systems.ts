@@ -230,6 +230,7 @@ export const systems: Record<string, Record<Lang, string>> = {
   "hudpreview.approxNote": { ru: "Раскладка, размеры, цвета и тексты — как в коде игры (масштаб интерфейса 1). Векторные иконки показаны похожими символами; шрифт — системный Sans. В игре не проверено.", en: "Layout, sizes, colours and texts follow the game code (GUI scale 1). Vector icons are shown as similar glyphs; font is the system Sans. Not checked against an in-game render." },
   "hudpreview.bossWave": { ru: "Волна босса", en: "Boss wave" },
   "hudpreview.challenges": { ru: "Испытания", en: "Challenges" },
+  "hudpreview.failedHidden": { ru: "Провал: игра закрывает панель сразу, в этом состоянии HUD не виден.", en: "Failed: the game closes the panel at once, no HUD in this state." },
   "hudpreview.disabled": { ru: "hud.enabled = false — игра не показывает панель.", en: "hud.enabled = false — the game shows no panel." },
   "hudpreview.fallbackLayout": { ru: "Нет элементов: игра рисует запасную раскладку (заголовок, таймер, испытания или волна/убито).", en: "No elements: the game draws its fallback layout (header, timer, challenges or wave/killed)." },
   "hudpreview.ignoredTitle": { ru: "Игра не читает эти поля:", en: "The game ignores these fields:" },

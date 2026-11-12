@@ -134,6 +134,8 @@
 
   {#if hud?.enabled === false}
     <div class="text-[10px] text-zinc-500 italic text-center py-6">{t("hudpreview.disabled", lang)}</div>
+  {:else if status === Status.Failed}
+    <div class="text-[10px] text-zinc-500 italic text-center py-6">{t("hudpreview.failedHidden", lang)}</div>
   {:else}
     <!-- dark world-ish backdrop: the panel is drawn over the game view, top-left, 10 px from the corner -->
     <div class="rounded p-[10px] overflow-x-auto" style="background: linear-gradient(160deg, #3b4a3a, #27302a 60%, #1b211d);">
