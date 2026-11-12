@@ -2,7 +2,7 @@
   // Form for the framework's runes-config.json (RunesConfig.cs, ModConfig alegacyvsquest/runes-config.json).
   // Fields mirror docs/schemas/runesconfig.schema.json; unknown keys are kept on save.
   import { RefreshCw, Save, AlertCircle, Hexagon, FolderOpen, Plus, X } from "@lucide/svelte";
-  import { api, saveJsonFile } from "../lib/fileService";
+  import { api, saveJsonFile, parseJsonText } from "../lib/fileService";
   import { t, type Lang } from "../lib/i18n";
   import { onEditorSave } from "../lib/useSaveShortcut";
   import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
@@ -68,7 +68,7 @@
       } else {
         const text = await api.readTextFile(path);
         configPath = path;
-        configData = JSON.parse(text.replace(/^﻿/, ""));
+        configData = parseJsonText(text);
         seedSnapshot(path, configData);
         unsaved = false;
       }

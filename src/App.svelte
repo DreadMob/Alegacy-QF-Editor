@@ -172,8 +172,21 @@
 
   async function selectFolder() {
     try {
-      const selected = await openFolderDialog();
-      if (!selected) return;
+      const picked = await openFolderDialog();
+      if (!picked) return;
+      // Accept the pack itself, a folder inside it, its parent or a repo above it.
+      const resolved = await api.resolvePackFolder(picked);
+      if (!resolved.root) {
+        folderError = t(resolved.problem === "zips" ? "app.folderHasZips" : "app.noQuestPacksWithAssets", lang);
+        // An empty folder is fine for starting a new pack: keep it as the place "Create quest pack" writes to.
+        if (resolved.problem === "nopacks") {
+          questsRoot = picked;
+          localStorage.setItem("alegacy-quests-root", picked);
+          questPacks = []; packPaths = {}; activePack = "";
+        }
+        return;
+      }
+      const selected = resolved.root;
       const packs = await api.loadQuestPacks(selected);
       if (packs.length === 0) {
         folderError = t("app.noQuestPacksWithAssets", lang);
@@ -181,6 +194,7 @@
       }
       folderError = "";
       questsRoot = selected;
+      if (resolved.pack) { activePack = resolved.pack; localStorage.setItem("alegacy-active-pack", activePack); }
       const nextPaths: Record<string, string> = {};
       for (const p of packs) nextPaths[p.name] = p.path;
       packPaths = nextPaths;
@@ -337,7 +351,7 @@
     {:else if currentView === "progression"}
       <MiscConfigsEditor {modPath} {lang} forceTab="progression" />
     {:else if currentView === "settings"}
-      <SettingsEditor {lang} onSelectFolder={selectFolder} />
+      <SettingsEditor {lang} onSelectFolder={selectFolder} currentFolder={questsRoot} />
     {:else if currentView === "chaos-arena"}
       <ChaosArenaEditor {lang} />
     {:else if currentView === "runes-config"}

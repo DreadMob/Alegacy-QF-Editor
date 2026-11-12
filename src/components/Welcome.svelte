@@ -244,7 +244,10 @@
 
     {#if !modPath}
       <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-6 text-center">
-        <p class="text-zinc-400 text-sm mb-4">{t("welcome.selectPrompt", lang)}</p>
+        <p class="text-zinc-200 text-sm font-medium mb-2">{t("welcome.selectPrompt", lang)}</p>
+        <p class="text-zinc-400 text-xs max-w-xl mx-auto mb-2 leading-relaxed">{t("welcome.selectHelp", lang)}</p>
+        <p class="text-zinc-500 text-[11px] font-mono mb-2">{t("welcome.selectExample", lang)}</p>
+        <p class="text-zinc-500 text-xs mb-4">{t("welcome.noPackYet", lang)}</p>
         <button onclick={onSelectFolder} class="bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 px-4 py-2 rounded-md text-sm font-medium transition-colors border border-amber-500/30">{t("app.selectFolder", lang)}</button>
       </div>
     {:else if loadingStats}

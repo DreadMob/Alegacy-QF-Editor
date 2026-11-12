@@ -133,6 +133,16 @@
           <FolderOpen size={13} class="text-zinc-500" />
           <span>{t("packs.selectMod", lang)}</span>
         </button>
+        {#if onCreatePack}
+          <button
+            data-tour="create-pack"
+            onclick={onCreatePack}
+            class="w-full flex items-center gap-2 mt-1.5 bg-zinc-900 hover:bg-zinc-800 border border-dashed border-zinc-700 hover:border-zinc-600 rounded-md px-2.5 py-1.5 text-xs text-zinc-500 hover:text-zinc-300 transition-colors"
+          >
+            <Plus size={12} />
+            <span>{t("create.questPack", lang)}</span>
+          </button>
+        {/if}
       {/if}
   </div>
 

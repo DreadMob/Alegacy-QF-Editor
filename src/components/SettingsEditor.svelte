@@ -5,8 +5,10 @@
   import { getVsGamePath, setVsGamePath, clearShapeCache, tryAutoDetectVsPath } from "../lib/shapeStore";
   import FrameworkConfigEditor from "./FrameworkConfigEditor.svelte";
 
-  interface Props { lang: Lang; onSelectFolder?: () => void; }
-  let { lang, onSelectFolder }: Props = $props();
+  interface Props { lang: Lang; onSelectFolder?: () => void; currentFolder?: string; }
+  let { lang, onSelectFolder, currentFolder = "" }: Props = $props();
+  let backupDir = $state("");
+  $effect(() => { api.backupFolder().then((p) => backupDir = p).catch(() => {}); });
 
   let vsGamePath = $state<string>(getVsGamePath());
   let vsPathStatus = $state("");
@@ -74,10 +76,21 @@
           <p class="text-xs text-zinc-400 leading-relaxed mb-3">
             {t("settings.selectTheQuestPackFolder", lang)}
           </p>
+          {#if currentFolder}
+            <div class="text-[11px] text-zinc-500 mb-3">{t("settings.currentFolder", lang)}: <span class="font-mono text-zinc-300 select-all break-all">{currentFolder}</span></div>
+          {/if}
           <button onclick={onSelectFolder} class="flex items-center gap-2 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 px-3 py-2 rounded-md text-xs font-medium transition-colors">
             <FolderOpen size={14} />
             {t("settings.changeFolder", lang)}
           </button>
+        </div>
+      {/if}
+
+      {#if backupDir}
+        <h3 class="text-base font-semibold text-zinc-100 flex items-center gap-2 pt-4 border-t border-zinc-800"><FolderOpen size={18} class="text-amber-400" />{t("settings.backups", lang)}</h3>
+        <div class="bg-zinc-900/50 border border-zinc-800 rounded-lg p-4">
+          <p class="text-xs text-zinc-400 leading-relaxed mb-2">{t("settings.backupsDesc", lang)}</p>
+          <div class="text-[11px] font-mono text-zinc-300 select-all break-all">{backupDir}</div>
         </div>
       {/if}
 

@@ -17,6 +17,12 @@ export const api = {
   loadQuestPacks: (questsRoot: string) =>
     invoke<{ name: string; path: string }[]>("load_quest_packs", { questsRoot }),
 
+  /** Whatever folder the user picked → the folder holding the packs (+ the pack it was inside), or why not. */
+  resolvePackFolder: (selected: string) =>
+    invoke<{ root: string | null; pack: string | null; problem: "zips" | "nopacks" | null }>("resolve_pack_folder", { selected }),
+
+  backupFolder: () => invoke<string>("backup_folder"),
+
   loadItems: (modPath: string) =>
     invoke<{ path: string; folder: string; item: any }[]>("load_items", { modPath }),
 
@@ -288,4 +294,35 @@ export async function loadQuestConfigs(modPath: string) {
 
 export async function saveJsonFile(filePath: string, data: any, createBackup = true) {
   return api.saveJsonFile(filePath, data, createBackup);
+}
+
+/**
+ * JSON as the game reads it: strict first, then without `//` / `/* *\/` comments and trailing commas
+ * (same rules as loader::parse_json_text on the Rust side). A leading BOM is ignored.
+ */
+export function parseJsonText(text: string): any {
+  const src = text.replace(/^﻿/, "");
+  try { return JSON.parse(src); } catch (strict) {
+    try { return JSON.parse(relaxJson(src)); } catch { throw strict; }
+  }
+}
+
+export function relaxJson(input: string): string {
+  let out = "";
+  let inString = false;
+  for (let i = 0; i < input.length; i++) {
+    const c = input[i];
+    if (inString) {
+      out += c;
+      if (c === "\\" && i + 1 < input.length) { out += input[++i]; continue; }
+      if (c === '"') inString = false;
+      continue;
+    }
+    if (c === '"') { inString = true; out += c; }
+    else if (c === "/" && input[i + 1] === "/") { while (i < input.length && input[i] !== "\n") i++; out += "\n"; }
+    else if (c === "/" && input[i + 1] === "*") { i += 2; while (i + 1 < input.length && !(input[i] === "*" && input[i + 1] === "/")) i++; i++; }
+    else if (c === ",") { let j = i + 1; while (j < input.length && /\s/.test(input[j])) j++; if (input[j] !== "}" && input[j] !== "]") out += c; }
+    else out += c;
+  }
+  return out;
 }

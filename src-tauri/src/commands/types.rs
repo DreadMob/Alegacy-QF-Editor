@@ -23,6 +23,13 @@ pub struct BossEntry {
 }
 
 #[derive(Serialize)]
+pub struct ResolvedFolderInfo {
+    pub root: Option<String>,
+    pub pack: Option<String>,
+    pub problem: Option<String>,
+}
+
+#[derive(Serialize)]
 pub struct QuestEntry {
     pub path: String,
     pub category: String,

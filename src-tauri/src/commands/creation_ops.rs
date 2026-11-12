@@ -179,7 +179,7 @@ pub fn create_lang_file(
 pub fn import_json_into_mod(mod_path: String, source_file_path: String) -> Result<String, String> {
     let source_path = Path::new(&source_file_path);
     let source_content = fs::read_to_string(source_path).map_err(|e| format!("Failed to read source JSON: {}", e))?;
-    let data: Value = serde_json::from_str(&source_content).map_err(|e| format!("Invalid JSON: {}", e))?;
+    let data: Value = crate::loader::parse_json_text(&source_content).map_err(|e| format!("Invalid JSON: {}", e))?;
     let file_name = source_path
         .file_name()
         .and_then(|n| n.to_str())

@@ -21,6 +21,17 @@ pub fn load_quest_packs(quests_root: String) -> Vec<PackInfo> {
         .collect()
 }
 
+/// Turns whatever folder the user picked into the folder that holds the packs (see loader::resolve_pack_folder).
+#[tauri::command]
+pub fn resolve_pack_folder(selected: String) -> ResolvedFolderInfo {
+    let r = loader::resolve_pack_folder(Path::new(&selected));
+    ResolvedFolderInfo {
+        root: r.root.map(|p| p.to_string_lossy().to_string()),
+        pack: r.pack,
+        problem: r.problem.map(|s| s.to_string()),
+    }
+}
+
 #[tauri::command]
 pub fn load_items(mod_path: String) -> Vec<ItemEntry> { pub_load_items(&mod_path) }
 
@@ -90,24 +101,34 @@ pub fn pub_load_quests(mod_path: &str) -> Vec<QuestEntry> {
                 if entry.file_type().map_or(false, |t| t.is_dir()) {
                     let category = entry.file_name().to_string_lossy().to_string();
                     for file in loader::find_json_files(&entry.path()) {
-                        if let Ok(data) = loader::read_json(&file) {
-                            if data.get("id").is_some() {
-                                results.push(QuestEntry { path: file.to_string_lossy().to_string(), category: category.clone(), data });
-                            }
-                        }
+                        push_quests(&mut results, &file, &category);
                     }
                 } else if entry.path().extension().map_or(false, |e| e == "json") {
-                    if let Ok(data) = loader::read_json(&entry.path()) {
-                        if data.get("id").is_some() {
-                            let mod_name = asset_dir.file_name().unwrap_or_default().to_string_lossy().to_string();
-                            results.push(QuestEntry { path: entry.path().to_string_lossy().to_string(), category: mod_name, data });
-                        }
-                    }
+                    let mod_name = asset_dir.file_name().unwrap_or_default().to_string_lossy().to_string();
+                    push_quests(&mut results, &entry.path(), &mod_name);
                 }
             }
         }
     }
     results
+}
+
+/// A quest file holds one quest object or an array of them; array elements get the path `file.json#<index>`
+/// (see file_ops::split_array_path), so saving or deleting one keeps the others.
+fn push_quests(results: &mut Vec<QuestEntry>, file: &Path, category: &str) {
+    match loader::read_json(file) {
+        Ok(Value::Array(list)) => {
+            for (i, data) in list.into_iter().enumerate() {
+                if data.get("id").is_some() {
+                    results.push(QuestEntry { path: format!("{}#{}", file.to_string_lossy(), i), category: category.to_string(), data });
+                }
+            }
+        }
+        Ok(data) if data.get("id").is_some() => {
+            results.push(QuestEntry { path: file.to_string_lossy().to_string(), category: category.to_string(), data });
+        }
+        _ => {}
+    }
 }
 
 /// Pack-wide asset code index: scans itemtypes/, blocktypes/, entities/ under

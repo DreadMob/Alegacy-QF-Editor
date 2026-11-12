@@ -15,6 +15,7 @@ pub fn run() {
             load_items,
             load_bosses,
             load_quests,
+            resolve_pack_folder,
             load_npcs,
             list_asset_codes,
             load_dialogues,
@@ -46,6 +47,7 @@ pub fn run() {
             load_analytics,
             // File operations
             save_json_file,
+            backup_folder,
             read_text_file,
             write_text_file,
             create_json_file,
