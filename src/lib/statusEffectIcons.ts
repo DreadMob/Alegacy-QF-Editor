@@ -1,0 +1,33 @@
+// Vector icons the framework registers as "vsquest:<code>" ([IconKey] in Alegacy-Quest-Framework/src, 1567566f).
+// StatusEffectHud draws "vsquest:<abilityCode>" when it exists, before falling back to the hudIcon text.
+export const STATUS_ICON_KEYS: ReadonlySet<string> = new Set([
+  "abyssshard", "altar-shield", "bone-spikes", "bossabsorb", "bossandstormveil", "bossanticheese", "bossarena",
+  "bossashfloor", "bossbloodprice", "bosscursedtouch", "bosscursemark", "bosscursestack",
+  "bosscursestack:slow", "bosscursestack:stun", "bosscursestack:teleport", "bossdamageshield", "bossdash",
+  "bossdebuff:blind", "bossdebuff:disarm", "bossdebuff:silence", "bossdebuff:weakness", "bossdesertwindgust",
+  "bossenrage", "bossenragewarning", "bossexecute", "bossgrab", "bossgravity", "bossgroundslam",
+  "bossgrowthritual", "bosshazardzone", "bosshook", "bosshornofgatherer", "bossintermissiondispel",
+  "bossintoxaura", "bosskhetarverdict", "bosslifedrainnova", "bossmaatscales", "bossmimicattack",
+  "bossmindcontrol", "bossmirrorimage", "bossmodelswap", "bossmummification", "bossmummification:stun",
+  "bossniletorrent", "bossoxygendrainaura", "bossparasiteleech", "bossperiodicspawn", "bossphaseshift",
+  "bossplayerclone", "bosspotionsuppression", "bosspridehunt", "bossprojectile", "bosspushback",
+  "bossrandomlightning", "bossrebirth2", "bossrepulsestun", "bossrequiemchains", "bossretaliation",
+  "bosssandtelekinesis", "bosssandwhirlpool", "bosssandwhirlpool:slow", "bossscalesbeam", "bossshieldphase",
+  "bosssolarbeam", "bosssoulchain", "bosssoulsiphon", "bossstillnessmark", "bosssurroundedresponse",
+  "bosstelegraph", "bossteleport", "bosstrail", "bosstrapclone", "bossvoidzone", "bossvulnerabilitywindow",
+  "bosswoundedmark", "challenge", "challenge-failed", "clock", "curse-song", "dash", "desert-wall",
+  "duat-rune-cooldown", "duatscarabproc", "duatstaffsandstorm", "duatstaffswarm", "duatstaffwithering",
+  "dune-vigil", "embalming-fog", "fuel", "gear", "grab", "guardianward", "helddebuff", "hook", "kind-break",
+  "kind-encounter", "kind-gather", "kind-kill", "kind-shop", "lifedrainnova", "lock", "nekhar-phalanx",
+  "npc-arrow", "npc-check", "npc-coin", "npc-exclamation", "npc-lock", "npc-rank-star", "npc-star",
+  "profile-bag", "profile-banner", "profile-book", "profile-brick", "profile-check", "profile-core-level",
+  "profile-crossed-swords", "profile-crown", "profile-diamond", "profile-eclipse", "profile-eye",
+  "profile-fire-skull", "profile-flame", "profile-hand", "profile-hourglass", "profile-lock",
+  "profile-oath-seal", "profile-people", "profile-pickaxe", "profile-pin", "profile-rune", "profile-scale",
+  "profile-scroll", "profile-seal-medal", "profile-skull", "profile-star", "profile-sun", "profile-sword",
+  "profile-sword-down", "profile-tombstone", "profile-trophy", "randomteleport", "repulse", "rune-core-ankh",
+  "rune-core-crown", "rune-core-fendisc", "rune-core-sandstorm", "rune-core-sandswarm", "rune-core-voidrift",
+  "rune-core-wardenshield", "rune-currency", "rune-currency-simple", "sandanchor", "sandwave", "scales-beam",
+  "secondchance", "secondchanceregen", "shardswarm", "shield", "solar-prism", "solar-sweep", "star",
+  "teleport", "temporalblocker", "trackboss", "trackduatgate", "tracktrial", "voidbarrage", "voidzone"
+]);

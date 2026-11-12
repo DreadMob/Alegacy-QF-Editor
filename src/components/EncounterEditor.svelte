@@ -11,7 +11,8 @@
   import BoolToggle from "./BoolToggle.svelte";
   import LangKeyInput from "./LangKeyInput.svelte";
   import AutocompleteInput from "./AutocompleteInput.svelte";
-  import EncounterHudPreview from "./EncounterHudPreview.svelte";
+  import HudPreview from "./HudPreview.svelte";
+  import type { HudTheme } from "../lib/encounterHud";
   import HudEditor from "./HudEditor.svelte";
 
   const MODE_SYMBOLS = ["", "gate", "scarab", "skull", "crown", "sword", "shield", "flame", "ice", "shadow", "lightning", "venom"];
@@ -23,6 +24,9 @@
   let questIds = $state<string[]>([]);
   let assetCodes = $state<string[]>([]);
   let localizationData = $state<Record<string, Record<string, string>>>({});
+  // config/gui/hud-themes.json and config/mobdisplaynames.json of this pack, for the HUD preview
+  let packHudThemes = $state<Record<string, HudTheme>>({});
+  let mobDisplayNames = $state<Record<string, string>>({});
 
   function getEncounterDisplayName(enc: { data: EncounterData }) {
     const id = enc.data.encounterId || "";
@@ -36,12 +40,17 @@
   async function loadAuxData() {
     if (!modPath) return;
     try {
-      const [bosses, quests, langFiles, allCodes] = await Promise.all([
+      const [bosses, quests, langFiles, allCodes, guiConfigs, mobNames] = await Promise.all([
         api.loadBosses(modPath).catch(() => []),
         api.loadQuests(modPath).catch(() => []),
         api.loadLocalization(modPath).catch(() => []),
         api.listAssetCodes(modPath).catch(() => []),
+        api.loadGuiConfigs(modPath).catch(() => []),
+        api.loadMobDisplayNames(modPath).catch(() => null),
       ]);
+      const themesFile = guiConfigs.find((c) => /[\\/]hud-themes\.json$/i.test(c.path));
+      packHudThemes = themesFile?.data && typeof themesFile.data === "object" ? themesFile.data : {};
+      mobDisplayNames = mobNames?.data && typeof mobNames.data === "object" ? mobNames.data : {};
       assetCodes = [...new Set(allCodes)].sort();
       // Boss entity codes are still useful as a curated top-of-list hint
       const bossEntities = [...new Set(bosses.map((b: any) => b.data?.entityCode).filter((c: any): c is string => typeof c === "string" && c.length > 0))];
@@ -400,19 +409,15 @@
                   </select>
                 </div>
               </div>
-              <!-- Encounter HUD Preview -->
+              <!-- Encounter HUD Preview: the same panel the game draws from this encounter's "hud" block -->
               <div class="bg-zinc-950 border border-zinc-800 rounded-lg p-2">
                 <div class="text-[10px] text-zinc-500 uppercase font-semibold mb-1">{t("encounter.hudPreview", lang)}</div>
-                <EncounterHudPreview
-                  encounterName={current.data.encounterId || ""}
-                  resolvedName={resolveLocKey(current.data.nameKey || "")}
-                  mode={current.data.mode ? "ambient" : "raid"}
-                  bossKey={current.data.mode?.bosses?.[0]?.bossKey || ""}
-                  currentWave={1}
-                  totalWaves={Object.keys(current.data.difficulties || {}).length || 1}
-                  timeLimitMinutes={current.data.cooldownMinutes ?? 10}
-                  elapsedTimeMinutes={2.5}
-                  difficultySymbol={current.data.modeSymbol || ""}
+                <HudPreview
+                  hud={current.data.hud as any}
+                  encounter={current.data as any}
+                  packThemes={packHudThemes}
+                  mobNames={mobDisplayNames}
+                  {localizationData}
                   {lang}
                 />
               </div>
@@ -428,7 +433,7 @@
             {#if current.data.mode}
               <span class="text-[9px] text-emerald-400 ml-auto">enabled</span>
             {:else}
-              <span class="text-[9px] text-zinc-600 ml-auto">disabled</span>
+              <span class="text-[9px] text-zinc-600 ml-auto">{t("encounter.hudFallback", lang)}</span>
             {/if}
           </button>
           {#if expandedSections.has("ambient")}
@@ -634,6 +639,9 @@
               {:else}
                 <HudEditor
                   hud={current.data.hud}
+                  encounter={current.data as any}
+                  packThemes={packHudThemes}
+                  mobNames={mobDisplayNames}
                   encounterId={current.data.encounterId || ""}
                   locPrefix={current.data.localizationPrefix || ""}
                   {localizationData}

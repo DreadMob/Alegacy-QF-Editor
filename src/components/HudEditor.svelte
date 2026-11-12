@@ -3,6 +3,7 @@
   import HudPreview from "./HudPreview.svelte";
   import { t, type  Lang  } from "../lib/i18n";
   import { resolveDisplayName } from "../lib/displayNames";
+  import { ENCOUNTER_ICONS, SHOW_IF_CONDITIONS, ELEMENT_FIELD_USE, type HudTheme, type EncounterLike } from "../lib/encounterHud";
 
   interface HudElement {
     type: string;
@@ -32,6 +33,10 @@
 
   interface Props {
     hud: any;
+    /** the whole encounter definition, for the preview's tier/boss/wave texts */
+    encounter?: EncounterLike;
+    packThemes?: Record<string, HudTheme>;
+    mobNames?: Record<string, string>;
     encounterId: string;
     locPrefix: string;
     localizationData: Record<string, Record<string, string>>;
@@ -39,7 +44,7 @@
     onChanged: () => void;
   }
 
-  let { hud, encounterId, locPrefix, localizationData, lang, onChanged }: Props = $props();
+  let { hud, encounter, packThemes = {}, mobNames = {}, encounterId, locPrefix, localizationData, lang, onChanged }: Props = $props();
 
   const ELEMENT_TYPES = $derived([
     { value: "title", label: t("hud.title", lang) },
@@ -55,12 +60,15 @@
     { value: "difficulty-badge", label: t("hud.difficultyBadge", lang) },
     { value: "mob-counter", label: t("hud.mobCounter", lang) },
     { value: "kill-counter", label: t("hud.killCounter", lang) },
+    { value: "boss-phase", label: t("hud.bossPhase", lang) },
     { value: "custom-text", label: t("hud.customText", lang) },
   ]);
 
   const POSITIONS = ["top-left", "top-center", "top-right", "bottom-center"];
-  const SHOW_IF_OPTIONS = ["bossWave", "hasChallenges", "hasModifier", "hasBoss"];
-  const ICON_OPTIONS = ["", "ankh", "eye", "skull", "scarab", "tombstone", "crossbone", "void", "flame", "sword", "shield"];
+  const SHOW_IF_OPTIONS = SHOW_IF_CONDITIONS;
+  // Vector icons the framework registers as "encounter:<name>"; any other name draws no icon.
+  const ICON_OPTIONS = ["", ...Object.keys(ENCOUNTER_ICONS)];
+  const uses = (field: string, type: string) => ELEMENT_FIELD_USE[field]?.includes(type) ?? false;
 
   let selectedIdx = $state(-1);
   let dragIdx = $state(-1);
@@ -71,9 +79,9 @@
 
   function addElement(type: string) {
     if (!hud.elements) hud.elements = [];
-    const el: HudElement = { type, enabled: true, position: "top-left", fontScale: 1.0 };
+    const el: HudElement = { type, enabled: true };
     if (type === "challenge-list") { el.showStatus = true; el.showProgress = true; el.showAbilityCode = true; }
-    if (type === "title") { el.fontScale = 1.2; el.textKey = "{difficulty}"; }
+    if (type === "title") el.textKey = "{difficulty}";
     hud.elements.push(el);
     selectedIdx = hud.elements.length - 1;
     markChanged();
@@ -155,6 +163,9 @@
     </div>
     <HudPreview
       {hud}
+      {encounter}
+      {packThemes}
+      {mobNames}
       {encounterId}
       {locPrefix}
       {localizationData}
@@ -252,8 +263,8 @@
             <input type="checkbox" checked={selectedEl.enabled ?? true} onchange={(e) => { selectedEl.enabled = (e.target as HTMLInputElement).checked; markChanged(); }} />
             {t("hud.enabled", lang)}
           </label>
-          <div>
-            <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">{t("hud.position", lang)}</span>
+          <div class="opacity-50" title={t("hud.ignoredByGame", lang)}>
+            <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">{t("hud.position", lang)} · {t("hud.ignoredByGame", lang)}</span>
             <select value={selectedEl.position || "top-left"} onchange={onPositionChange} class="w-full text-[10px] bg-zinc-950 border border-zinc-800 rounded px-1.5 py-1 text-zinc-200">
               {#each POSITIONS as p}<option value={p}>{p}</option>{/each}
             </select>
@@ -262,31 +273,31 @@
 
         <div class="grid grid-cols-3 gap-2">
           <div>
-            <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">fontScale</span>
+            <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">fontScale{#if !uses("fontScale", selectedEl.type)} · {t("hud.notReadForType", lang)}{/if}</span>
             <input type="number" value={selectedEl.fontScale ?? 1.0} step="0.1" min="0.5" max="3" onchange={(e) => { selectedEl.fontScale = parseFloat((e.target as HTMLInputElement).value) || 1.0; markChanged(); }} class="w-full text-[10px] bg-zinc-950 border border-zinc-800 rounded px-1.5 py-1 text-zinc-200" />
           </div>
-          <div>
-            <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">offsetY</span>
+          <div class="opacity-50" title={t("hud.ignoredByGame", lang)}>
+            <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">offsetY · {t("hud.ignoredByGame", lang)}</span>
             <input type="number" value={selectedEl.offsetY ?? 0} onchange={(e) => { selectedEl.offsetY = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-[10px] bg-zinc-950 border border-zinc-800 rounded px-1.5 py-1 text-zinc-200" />
           </div>
-          <div>
-            <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">offsetX</span>
+          <div class="opacity-50" title={t("hud.ignoredByGame", lang)}>
+            <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">offsetX · {t("hud.ignoredByGame", lang)}</span>
             <input type="number" value={selectedEl.offsetX ?? 0} onchange={(e) => { selectedEl.offsetX = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-[10px] bg-zinc-950 border border-zinc-800 rounded px-1.5 py-1 text-zinc-200" />
           </div>
         </div>
 
         <div class="grid grid-cols-2 gap-2">
           <div>
-            <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">textColor</span>
+            <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">textColor{#if !uses("textColor", selectedEl.type)} · {t("hud.notReadForType", lang)}{/if}</span>
             <div class="flex gap-1">
               <input type="color" value={selectedEl.textColor || selectedEl.color || "#FFFFFF"} onchange={(e) => { selectedEl.textColor = (e.target as HTMLInputElement).value; selectedEl.color = undefined; markChanged(); }} class="w-8 h-7 bg-zinc-950 border border-zinc-800 rounded cursor-pointer" />
               <input type="text" value={selectedEl.textColor || selectedEl.color || ""} placeholder="#F0C86A" onchange={(e) => { selectedEl.textColor = (e.target as HTMLInputElement).value || undefined; markChanged(); }} class="flex-1 text-[10px] font-mono bg-zinc-950 border border-zinc-800 rounded px-1.5 py-1 text-zinc-200" />
             </div>
           </div>
           <div>
-            <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">icon</span>
+            <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">icon{#if !uses("icon", selectedEl.type)} · {t("hud.notReadForType", lang)}{/if}</span>
             <select value={selectedEl.icon || ""} onchange={onIconChange} class="w-full text-[10px] bg-zinc-950 border border-zinc-800 rounded px-1.5 py-1 text-zinc-200">
-              {#each ICON_OPTIONS as ic}<option value={ic}>{ic || "вЂ”"}</option>{/each}
+              {#each ICON_OPTIONS as ic}<option value={ic}>{ic || "—"}</option>{/each}
             </select>
           </div>
         </div>
@@ -311,14 +322,14 @@
         </div>
 
         <!-- Type-specific properties -->
-        {#if selectedEl.type === "title" || selectedEl.type === "custom-text"}
+        {#if uses("textKey", selectedEl.type)}
           <div>
             <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">textKey</span>
             <input type="text" value={selectedEl.textKey || ""} placeholder={'albase:encounter-title or {difficulty}'} onchange={(e) => { selectedEl.textKey = (e.target as HTMLInputElement).value || undefined; markChanged(); }} class="w-full text-[10px] font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" />
           </div>
         {/if}
 
-        {#if selectedEl.type === "custom-text" || selectedEl.type === "wave-counter" || selectedEl.type === "timer" || selectedEl.type === "alive-players" || selectedEl.type === "mob-counter"}
+        {#if uses("format", selectedEl.type)}
           <div>
             <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">format</span>
             <input type="text" value={selectedEl.format || ""} placeholder={"{0}/{1}"} onchange={(e) => { selectedEl.format = (e.target as HTMLInputElement).value || undefined; markChanged(); }} class="w-full text-[10px] font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-zinc-200" />
