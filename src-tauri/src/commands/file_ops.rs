@@ -69,15 +69,41 @@ pub fn backup_folder(app: tauri::AppHandle) -> Result<String, String> {
     Ok(app.path().app_data_dir().map_err(|e| e.to_string())?.join("backups").to_string_lossy().to_string())
 }
 
+/// The text to write for `data`: untouched parts keep the original file's text (json_layout),
+/// changed parts get the file's indentation; a new file gets two spaces and a final newline.
+pub fn render(data: &Value, existing: Option<&str>) -> Result<String, String> {
+    let Some(text) = existing else {
+        return Ok(to_pretty(data, b"  ")? + "\n");
+    };
+    let (indent, final_newline) = layout_of(text);
+    if let Some(node) = crate::json_layout::parse(text) {
+        let (start, end) = node_bounds(&node);
+        let body = crate::json_layout::write(data, text, &node, &String::from_utf8_lossy(&indent));
+        return Ok(format!("{}{}{}", &text[..start], body, &text[end..]));
+    }
+    let mut content = to_pretty(data, &indent)?;
+    if final_newline { content.push('\n'); }
+    Ok(content)
+}
+
+fn node_bounds(node: &crate::json_layout::Node) -> (usize, usize) { node.bounds() }
+
+fn existing_text(path: &Path) -> Option<(String, bool)> {
+    let bytes = fs::read(path).ok()?;
+    let bom = bytes.starts_with(&[0xEF, 0xBB, 0xBF]);
+    let raw = if bom { &bytes[3..] } else { &bytes[..] };
+    let text = match std::str::from_utf8(raw) {
+        Ok(s) => s.to_string(),
+        Err(_) => WINDOWS_1251.decode(raw).0.to_string(),
+    };
+    Some((text, bom))
+}
+
 #[tauri::command]
 pub fn save_json_file(app: tauri::AppHandle, file_path: String, data: Value, create_backup: bool) -> Result<(), String> {
     let (path, index) = split_array_path(&file_path);
-    let existing = fs::read(&path).ok();
-    let had_bom = existing.as_ref().map_or(false, |b| b.starts_with(&[0xEF, 0xBB, 0xBF]));
-    let (indent, final_newline) = existing
-        .as_ref()
-        .map(|b| layout_of(&String::from_utf8_lossy(b)))
-        .unwrap_or_else(|| (b"  ".to_vec(), true));
+    let existing = existing_text(&path);
+    let had_bom = existing.as_ref().map_or(false, |(_, bom)| *bom);
 
     let data = match index {
         None => data,
@@ -94,8 +120,7 @@ pub fn save_json_file(app: tauri::AppHandle, file_path: String, data: Value, cre
         backup(&app, &path)?;
     }
 
-    let mut content = to_pretty(&data, &indent)?;
-    if final_newline { content.push('\n'); }
+    let content = render(&data, existing.as_ref().map(|(t, _)| t.as_str()))?;
     let output = if had_bom { format!("\u{FEFF}{}", content) } else { content };
     fs::write(&path, output.as_bytes()).map_err(|e| e.to_string())
 }
@@ -152,11 +177,10 @@ pub fn delete_json_file(app: tauri::AppHandle, file_path: String) -> Result<(), 
         if i >= arr.len() { return Err(format!("{} has no element {}", path.display(), i)); }
         arr.remove(i);
         if !arr.is_empty() {
-            let text = fs::read_to_string(&path).unwrap_or_default();
-            let (indent, final_newline) = layout_of(&text);
-            let mut content = to_pretty(&whole, &indent)?;
-            if final_newline { content.push('\n'); }
-            return fs::write(&path, content.as_bytes()).map_err(|e| e.to_string());
+            let (text, bom) = existing_text(&path).unwrap_or_default();
+            let content = render(&whole, Some(&text))?;
+            let output = if bom { format!("\u{FEFF}{}", content) } else { content };
+            return fs::write(&path, output.as_bytes()).map_err(|e| e.to_string());
         }
     }
     fs::remove_file(&path).map_err(|e| format!("Failed to delete: {}", e))
@@ -170,4 +194,47 @@ pub fn create_directory(dir_path: String) -> Result<(), String> {
 #[tauri::command]
 pub fn check_file_exists(file_path: String) -> bool {
     Path::new(&file_path).exists()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::loader;
+
+    /// Every JSON file of the framework's quest packs (when the checkout sits next to this repo)
+    /// must come back from parse + save layout with the same content and key order; most byte for byte.
+    #[test]
+    fn real_pack_files_survive_a_save() {
+        let quests = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Alegacy-Quest-Framework/quests");
+        if !quests.is_dir() { eprintln!("skipped: {} not found", quests.display()); return; }
+        let (mut total, mut identical) = (0, 0);
+        for file in loader::find_json_files(&quests) {
+            if file.to_string_lossy().contains("/archive/") { continue; }
+            let bytes = fs::read(&file).unwrap();
+            let text = String::from_utf8_lossy(&bytes).trim_start_matches('\u{FEFF}').to_string();
+            let Ok(value) = loader::parse_json_text(&text) else { continue };
+            let out = render(&value, Some(&text)).unwrap();
+            let back = loader::parse_json_text(&out).unwrap();
+            assert_eq!(serde_json::to_string(&back).unwrap(), serde_json::to_string(&value).unwrap(), "{}", file.display());
+            total += 1;
+            if out == text { identical += 1; }
+
+        }
+        eprintln!("{} files, {} byte-identical after a save", total, identical);
+        assert!(total > 0);
+        assert_eq!(identical, total, "an unchanged file must be written back byte for byte");
+    }
+
+    #[test]
+    fn array_paths_point_into_existing_files_only() {
+        let dir = std::env::temp_dir().join(format!("aqe-arr-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("quests.json");
+        fs::write(&file, "[{\"id\":\"a:1\"},{\"id\":\"a:2\"}]").unwrap();
+        let p = file.to_string_lossy().to_string();
+        assert_eq!(split_array_path(&format!("{}#1", p)), (file.clone(), Some(1)));
+        assert_eq!(split_array_path(&p), (file.clone(), None));
+        assert_eq!(split_array_path(&format!("{}#x", p)).1, None);
+        let _ = fs::remove_dir_all(dir);
+    }
 }
