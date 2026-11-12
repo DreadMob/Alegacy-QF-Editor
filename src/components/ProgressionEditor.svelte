@@ -7,6 +7,8 @@
   import BoolToggle from "./BoolToggle.svelte";
   import TitlePreview from "./TitlePreview.svelte";
   import ProgressionPreview from "./ProgressionPreview.svelte";
+  import AutocompleteInput from "./AutocompleteInput.svelte";
+  import { loadPackIds } from "../lib/packIds";
 
   interface Props { modPath: string; lang: Lang; }
   interface TitleData {
@@ -21,6 +23,8 @@
   let unsaved = $state(false);
   let saveStatus = $state("");
   let localizationData = $state<Record<string, Record<string, string>>>({});
+  let reputationIds = $state<string[]>([]);
+  $effect(() => { const p = modPath; loadPackIds(p).then((r) => { if (p === modPath) reputationIds = r.reputation; }); });
 
   let ranks = $state<{ path: string; data: any }[]>([]);
   let progressions = $state<{ path: string; data: any }[]>([]);
@@ -205,7 +209,7 @@
       {#if ranks.length > 0}
         <div class="max-w-3xl space-y-3">
           <div class="flex items-center justify-between"><h3 class="text-base font-semibold text-zinc-100">{t("progression.ranks", lang)}</h3><button onclick={addRank} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {t("common.add", lang)}</button></div>
-          <div><span class="text-[10px] text-zinc-500 uppercase block mb-1">Reputation Key</span><input type="text" value={ranks[0].data.reputationKey || ""} onchange={(e) => { ranks[0].data.reputationKey = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
+          <div><span class="text-[10px] text-zinc-500 uppercase block mb-1">Reputation Key</span><AutocompleteInput value={ranks[0].data.reputationKey || ""} suggestions={reputationIds} placeholder="npc / faction id" className="w-full text-xs font-mono" onchange={(v) => { ranks[0].data.reputationKey = v; markChanged(); }} /></div>
           {#each ranks[0].data.ranks || [] as rank, idx}
             <div class="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded-md px-3 py-2">
               <div class="flex-1"><LangKeySelect value={rank.nameKey || ""} {lang} {localizationData} onchange={(v) => { rank.nameKey = v; markChanged(); }} oncreatekey={(k) => { api.addLocalizationKey(modPath, k, "").then(() => load()); }} /></div>

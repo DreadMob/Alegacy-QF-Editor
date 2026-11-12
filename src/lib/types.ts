@@ -656,3 +656,23 @@ export type { AlegacyWorldEventConfigWorldeventsJson as WorldEventDefinition } f
 export type { AlegacyChaosArenaConfigChaosarenaJson as ChaosArenaPackConfig } from "./generated/chaosarenaSchema";
 export type { AlegacyTemporaryModifiersConfigModifiersJson as ModifiersFile, ModifierDefinition } from "./generated/modifiersSchema";
 export type { AlegacyPrivateShopConfigPrivateshopJson as PrivateShopFile, PrivateShopItem } from "./generated/privateshopSchema";
+
+/** Dialogue triggers that are not quest actions: vanilla ones and those the quest giver opens itself (framework ConversablePatch). */
+export const DIALOGUE_TRIGGERS = [
+  "revealname", "opentrade", "giveitemstack", "playanimation", "takefrominventory", "repairheldtool", "repairheldarmor",
+  "spawnentity", "attack", "openruneawakeningtab", "openpromocode",
+] as const;
+
+/** Achievement trigger events the editor offers (achievement triggerEvent, fireachievementevent). */
+export const ACHIEVEMENT_EVENTS = [
+  "quest", "bosskill", "bosskillgroup", "trialkill", "kill", "collect", "craft", "explore", "blockbreak", "blockplace",
+  "death", "travel", "login", "trade", "harvest", "tame", "reroll", "repair", "playtime", "pvpkill", "pvpdeath", "eat",
+  "drink", "sleep", "mount", "interact", "transmog", "leaderrank", "duel", "reputation", "rune",
+] as const;
+
+/** Which pack ids an achievement trigger code names, per trigger event. */
+export const ACHIEVEMENT_CODE_SOURCE: Record<string, "quests" | "entities" | "items" | "achievements" | "reputation" | "runes"> = {
+  quest: "quests", bosskill: "entities", bosskillgroup: "entities", trialkill: "entities", kill: "entities", tame: "entities",
+  mount: "entities", interact: "entities", collect: "items", craft: "items", blockbreak: "items", blockplace: "items",
+  harvest: "items", eat: "items", drink: "items", repair: "items", reputation: "reputation", rune: "runes",
+};

@@ -6,6 +6,7 @@
   import { onEditorSave } from "../lib/useSaveShortcut";
   import ItemPicker from "./ItemPicker.svelte";
   import LangKeySelect from "./LangKeySelect.svelte";
+  import ActionStringEditor from "./ActionStringEditor.svelte";
   import BoolToggle from "./BoolToggle.svelte";
 
   interface Props { modPath: string; lang: Lang; forceTab?: "questland" | "progression"; }
@@ -79,35 +80,6 @@
     markChanged(); questlandConfigs = [...questlandConfigs];
   }
 
-  // Action string parser: "discover '{message}'; playsound sounds/x 0.5" -> [{type, args}]
-  function parseActions(str: string): { type: string; args: string }[] {
-    if (!str.trim()) return [];
-    return str.split(";").map(s => s.trim()).filter(s => s).map(s => {
-      const spaceIdx = s.indexOf(" ");
-      if (spaceIdx < 0) return { type: s, args: "" };
-      const type = s.slice(0, spaceIdx);
-      const args = s.slice(spaceIdx + 1);
-      const knownTypes = ["discover", "playsound", "addplayerattribute", "removeplayerattribute", "setplayerattribute", "startquest", "completequest"];
-      return { type: knownTypes.includes(type) ? type : "custom", args: knownTypes.includes(type) ? args : s };
-    });
-  }
-
-  function serializeActions(actions: { type: string; args: string }[]): string {
-    return actions.map(a => a.type === "custom" ? a.args : `${a.type} ${a.args}`).join("; ");
-  }
-
-  function getActionPlaceholder(type: string): string {
-    switch (type) {
-      case "discover": return "'{message}' or langkey";
-      case "playsound": return "sounds/effect/name 0.5";
-      case "addplayerattribute": return "domain:attribute-key";
-      case "removeplayerattribute": return "domain:attribute-key";
-      case "setplayerattribute": return "domain:key value";
-      case "startquest": return "domain:quest-id";
-      case "completequest": return "domain:quest-id";
-      default: return "raw action string";
-    }
-  }
 
   // QuestLand creation
   async function createNewQuestland() {
@@ -215,33 +187,11 @@
               </div>
 
               <div><span class="text-[10px] text-zinc-500 uppercase block mb-1">Enter Actions</span>
-                <div class="space-y-1.5 mb-2">
-                  {#each parseActions(ql.data.enterAction || "") as action, aIdx}
-                    <div class="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded px-2.5 py-1.5">
-                      <select value={action.type} onchange={(e) => { const acts = parseActions(ql.data.enterAction || ""); acts[aIdx].type = (e.target as HTMLSelectElement).value; ql.data.enterAction = serializeActions(acts); markChanged(); questlandConfigs = [...questlandConfigs]; }} class="text-xs bg-zinc-800 border border-zinc-700 rounded px-1.5 py-0.5 text-zinc-300 w-36">
-                        <option value="discover">discover</option><option value="playsound">playsound</option><option value="addplayerattribute">addplayerattribute</option><option value="removeplayerattribute">removeplayerattribute</option><option value="setplayerattribute">setplayerattribute</option><option value="startquest">startquest</option><option value="completequest">completequest</option><option value="custom">custom</option>
-                      </select>
-                      <input type="text" value={action.args} onchange={(e) => { const acts = parseActions(ql.data.enterAction || ""); acts[aIdx].args = (e.target as HTMLInputElement).value; ql.data.enterAction = serializeActions(acts); markChanged(); questlandConfigs = [...questlandConfigs]; }} class="flex-1 text-xs font-mono" placeholder={getActionPlaceholder(action.type)} />
-                      <button onclick={() => { const acts = parseActions(ql.data.enterAction || ""); acts.splice(aIdx, 1); ql.data.enterAction = serializeActions(acts); markChanged(); questlandConfigs = [...questlandConfigs]; }} class="text-zinc-600 hover:text-red-400"><X size={12} /></button>
-                    </div>
-                  {/each}
-                </div>
-                <button onclick={() => { ql.data.enterAction = (ql.data.enterAction || "") + (ql.data.enterAction ? "; " : "") + "discover '{message}'"; markChanged(); questlandConfigs = [...questlandConfigs]; }} class="text-[10px] text-emerald-400 border border-dashed border-emerald-500/30 rounded px-2 py-1 hover:bg-emerald-500/10">+ add action</button>
+                <ActionStringEditor value={ql.data.enterAction || ""} {lang} {modPath} onchange={(v) => { ql.data.enterAction = v; markChanged(); questlandConfigs = [...questlandConfigs]; }} />
               </div>
 
               <div><span class="text-[10px] text-zinc-500 uppercase block mb-1">Exit Actions</span>
-                <div class="space-y-1.5 mb-2">
-                  {#each parseActions(ql.data.exitAction || "") as action, aIdx}
-                    <div class="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded px-2.5 py-1.5">
-                      <select value={action.type} onchange={(e) => { const acts = parseActions(ql.data.exitAction || ""); acts[aIdx].type = (e.target as HTMLSelectElement).value; ql.data.exitAction = serializeActions(acts); markChanged(); questlandConfigs = [...questlandConfigs]; }} class="text-xs bg-zinc-800 border border-zinc-700 rounded px-1.5 py-0.5 text-zinc-300 w-36">
-                        <option value="discover">discover</option><option value="playsound">playsound</option><option value="addplayerattribute">addplayerattribute</option><option value="removeplayerattribute">removeplayerattribute</option><option value="setplayerattribute">setplayerattribute</option><option value="startquest">startquest</option><option value="completequest">completequest</option><option value="custom">custom</option>
-                      </select>
-                      <input type="text" value={action.args} onchange={(e) => { const acts = parseActions(ql.data.exitAction || ""); acts[aIdx].args = (e.target as HTMLInputElement).value; ql.data.exitAction = serializeActions(acts); markChanged(); questlandConfigs = [...questlandConfigs]; }} class="flex-1 text-xs font-mono" placeholder={getActionPlaceholder(action.type)} />
-                      <button onclick={() => { const acts = parseActions(ql.data.exitAction || ""); acts.splice(aIdx, 1); ql.data.exitAction = serializeActions(acts); markChanged(); questlandConfigs = [...questlandConfigs]; }} class="text-zinc-600 hover:text-red-400"><X size={12} /></button>
-                    </div>
-                  {/each}
-                </div>
-                <button onclick={() => { ql.data.exitAction = (ql.data.exitAction || "") + (ql.data.exitAction ? "; " : "") + "discover '{message}'"; markChanged(); questlandConfigs = [...questlandConfigs]; }} class="text-[10px] text-emerald-400 border border-dashed border-emerald-500/30 rounded px-2 py-1 hover:bg-emerald-500/10">+ add action</button>
+                <ActionStringEditor value={ql.data.exitAction || ""} {lang} {modPath} onchange={(v) => { ql.data.exitAction = v; markChanged(); questlandConfigs = [...questlandConfigs]; }} />
               </div>
 
               <div><span class="text-[10px] text-zinc-500 uppercase block mb-1">Default Exit Message</span><input type="text" value={ql.data.defaultExitMessage || ""} onchange={(e) => { ql.data.defaultExitMessage = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs" placeholder="lang:key or text" /></div>

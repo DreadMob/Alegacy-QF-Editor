@@ -7,6 +7,7 @@
   import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
   import LangKeyInput from "./LangKeyInput.svelte";
 
+  import ActionStringEditor from "./ActionStringEditor.svelte";
   interface Props { modPath: string; lang: Lang; }
   let { modPath, lang }: Props = $props();
 
@@ -165,7 +166,7 @@
                     </div>
                     {#if rank.rewardAction !== undefined || idx > 0}
                       <div class="mt-2">
-                        <input type="text" value={rank.rewardAction || ""} onchange={(e) => updateRank(idx, "rewardAction", (e.target as HTMLInputElement).value)} class="w-full text-[11px] font-mono text-emerald-400/70" placeholder="reward action..." />
+                        <ActionStringEditor value={rank.rewardAction || ""} {lang} {modPath} placeholder="reward action..." onchange={(v) => updateRank(idx, "rewardAction", v)} />
                       </div>
                     {/if}
                   </div>

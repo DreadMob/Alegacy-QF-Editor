@@ -19,6 +19,8 @@
   import QuestGraph from "./QuestGraph.svelte";
   import QuestList from "./QuestList.svelte";
   import QuestMetaFields from "./QuestMetaFields.svelte";
+  import LangKeySelect from "./LangKeySelect.svelte";
+  import { loadPackIds, type PackIds } from "../lib/packIds";
 
   interface Props { modPath: string; lang: Lang; initialFilter?: string; }
   let { modPath, lang, initialFilter = "" }: Props = $props();
@@ -78,6 +80,8 @@
   let newQuestTemplate = $state<QuestTemplateType>("blank");
   let createError = $state("");
   let localizationData = $state<Record<string, Record<string, string>>>({});
+  let packIds = $state<Pick<PackIds, "reputation">>({ reputation: [] });
+  $effect(() => { const p = modPath; loadPackIds(p).then((r) => { if (p === modPath) packIds = r; }); });
   let entityCodes = $state<string[]>([]);
   let itemCodes = $state<string[]>([]);
   let viewMode = $state<"list" | "graph">(localStorage.getItem("alegacy-quest-view") as any || "list");
@@ -173,6 +177,15 @@
   let allQuestIds = $derived.by(() => quests.map(q => q.data.id));
   let filteredQuests = $derived.by(() => { if (!filter) return quests; const f = filter.toLowerCase(); return quests.filter(q => q.data.id.toLowerCase().includes(f) || q.category.toLowerCase().includes(f)); });
   let currentQuest = $derived.by(() => selectedQuest >= 0 && selectedQuest < quests.length ? quests[selectedQuest] : null);
+  // objectiveIds of the open quest (its stages too), offered by objectiveId args of actions and objectives
+  let questObjectiveIds = $derived.by(() => {
+    const q: any = currentQuest?.data;
+    if (!q) return [] as string[];
+    const scopes = [q, ...(Array.isArray(q.stages) ? q.stages : [])];
+    const ids = scopes.flatMap((sc: any) => ["actionObjectives", "killObjectives", "gatherObjectives", "blockBreakObjectives", "blockPlaceObjectives", "interactObjectives"]
+      .flatMap((k) => (Array.isArray(sc?.[k]) ? sc[k] : []).map((o: any) => o?.objectiveId)));
+    return [...new Set(ids.filter((x: unknown): x is string => typeof x === "string" && x.length > 0))];
+  });
   let hasStages = $derived.by(() => currentQuest?.data.stages && currentQuest.data.stages.length > 0);
   let currentStage = $derived.by(() => hasStages && currentQuest?.data.stages?.[selectedStage] ? currentQuest.data.stages[selectedStage] : null);
 
@@ -685,7 +698,7 @@
                         <select onchange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) { addActionObj(v, currentStage); (e.target as HTMLSelectElement).value = ""; } }} class="text-[10px] bg-zinc-800 border border-zinc-700 text-zinc-400 rounded px-1.5 py-0.5"><option value="">+add</option>{#each QUEST_OBJECTIVE_CODES as c}<option value={c}>{QUEST_OBJECTIVES[c]?.[lang] || QUEST_OBJECTIVES[c]?.["en"] || c}</option>{/each}</select>
                       </div>
                       {#each currentStage.actionObjectives || [] as obj, idx}
-                        <QuestObjectiveCard obj={obj} {lang} onchange={markChanged} onremove={() => { currentStage.actionObjectives?.splice(idx, 1); markChanged(); }} />
+                        <QuestObjectiveCard obj={obj} {lang} {modPath} objectiveIds={questObjectiveIds} onchange={markChanged} onremove={() => { currentStage.actionObjectives?.splice(idx, 1); markChanged(); }} />
                       {/each}
                     </div>
 
@@ -719,7 +732,7 @@
                         <select onchange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) { addStageAction(v); (e.target as HTMLSelectElement).value = ""; } }} class="text-[10px] bg-zinc-800 border border-zinc-700 text-zinc-400 rounded px-1.5 py-0.5"><option value="">+add</option>{#each QUEST_ACTION_PICKER_CODES as c}<option value={c}>{QUEST_ACTIONS[c]?.[lang] || QUEST_ACTIONS[c]?.["en"] || c}</option>{/each}</select>
                       </div>
                       {#each currentStage.onStageCompleteActions || [] as action, idx}
-                        <QuestActionCard action={action} color="#a78bfa" {lang} {modPath} {entityCodes} onchange={markChanged} onremove={() => { currentStage.onStageCompleteActions?.splice(idx, 1); markChanged(); }} />
+                        <QuestActionCard action={action} color="#a78bfa" {lang} {modPath} {entityCodes} objectiveIds={questObjectiveIds} onchange={markChanged} onremove={() => { currentStage.onStageCompleteActions?.splice(idx, 1); markChanged(); }} />
                       {/each}
                     </div>
                   </div>
@@ -744,7 +757,7 @@
               <div class="rounded-lg overflow-hidden border border-zinc-800">
                 {@render sectionHeader("actionObj", Target, t("quests.actionObj", lang), currentQuest.data.actionObjectives?.length ?? 0, undefined, (type) => addActionObj(type))}
                 {#if expandedSections.has("actionObj") && currentQuest.data.actionObjectives?.length}
-                  <div class="p-3 space-y-2 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.actionObjectives as obj, idx}<QuestObjectiveCard obj={obj} {lang} onchange={markChanged} onremove={() => { currentQuest.data.actionObjectives?.splice(idx, 1); markChanged(); }} />{/each}</div>
+                  <div class="p-3 space-y-2 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.actionObjectives as obj, idx}<QuestObjectiveCard obj={obj} {lang} {modPath} objectiveIds={questObjectiveIds} onchange={markChanged} onremove={() => { currentQuest.data.actionObjectives?.splice(idx, 1); markChanged(); }} />{/each}</div>
                 {/if}
               </div>
 
@@ -817,7 +830,7 @@
             <div class="rounded-lg overflow-hidden border border-zinc-800">
               {@render actionSectionHeader("actionRewards", Gift, t("quests.actionRewards", lang), currentQuest.data.actionRewards?.length ?? 0, (type) => addAction(type, "actionRewards"), "#34d399")}
               {#if expandedSections.has("actionRewards") && currentQuest.data.actionRewards?.length}
-                <div class="p-3 space-y-2 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.actionRewards as action, idx}<QuestActionCard action={action} color="#34d399" {lang} {modPath} {entityCodes} onchange={markChanged} onremove={() => { currentQuest.data.actionRewards?.splice(idx, 1); markChanged(); }} />{/each}</div>
+                <div class="p-3 space-y-2 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.actionRewards as action, idx}<QuestActionCard action={action} color="#34d399" {lang} {modPath} {entityCodes} objectiveIds={questObjectiveIds} onchange={markChanged} onremove={() => { currentQuest.data.actionRewards?.splice(idx, 1); markChanged(); }} />{/each}</div>
               {/if}
             </div>
 
@@ -825,7 +838,7 @@
             <div class="rounded-lg overflow-hidden border border-zinc-800">
               {@render actionSectionHeader("onAccepted", Play, t("quests.onAccepted", lang), currentQuest.data.onAcceptedActions?.length ?? 0, (type) => addAction(type, "onAcceptedActions"), "#f59e0b")}
               {#if expandedSections.has("onAccepted") && currentQuest.data.onAcceptedActions?.length}
-                <div class="p-3 space-y-2 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.onAcceptedActions as action, idx}<QuestActionCard action={action} color="#f59e0b" {lang} {modPath} {entityCodes} onchange={markChanged} onremove={() => { currentQuest.data.onAcceptedActions?.splice(idx, 1); markChanged(); }} />{/each}</div>
+                <div class="p-3 space-y-2 border-x border-b border-zinc-800 rounded-b-lg">{#each currentQuest.data.onAcceptedActions as action, idx}<QuestActionCard action={action} color="#f59e0b" {lang} {modPath} {entityCodes} objectiveIds={questObjectiveIds} onchange={markChanged} onremove={() => { currentQuest.data.onAcceptedActions?.splice(idx, 1); markChanged(); }} />{/each}</div>
               {/if}
             </div>
 
@@ -836,10 +849,14 @@
                 <div class="p-3 space-y-1.5 border-x border-b border-zinc-800 rounded-b-lg">
                   {#each currentQuest.data.reputationRequirements as req, idx}
                     <div class="flex items-center gap-2 bg-zinc-950 border border-zinc-800 rounded-md p-2">
-                      <input type="text" value={req.scope ?? ""} placeholder="scope (npc/faction)" onchange={(e) => { req.scope = (e.target as HTMLInputElement).value; markChanged(); }} class="w-36 text-xs font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded" />
-                      <input type="text" value={req.id ?? ""} placeholder="id" onchange={(e) => { req.id = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded" />
+                      <select value={req.scope ?? ""} onchange={(e) => { req.scope = (e.target as HTMLSelectElement).value; markChanged(); }} class="w-28 text-xs font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-300">
+                        <option value="">scope…</option>
+                        {#each ["npc", "faction"] as sc}<option value={sc}>{sc}</option>{/each}
+                        {#if req.scope && !["npc", "faction"].includes(req.scope)}<option value={req.scope}>{req.scope} (custom)</option>{/if}
+                      </select>
+                      <div class="flex-1"><AutocompleteInput value={req.id ?? ""} suggestions={packIds.reputation} placeholder="id" className="text-xs font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded" onchange={(v) => { req.id = v; markChanged(); }} /></div>
                       <input type="number" value={req.minValue} onchange={(e) => { const n = parseInt((e.target as HTMLInputElement).value); if (!isNaN(n)) req.minValue = n; markChanged(); }} class="w-16 text-xs text-center" title="minValue" />
-                      <input type="text" value={req.rankLangKey ?? ""} placeholder="rankLangKey" onchange={(e) => { req.rankLangKey = (e.target as HTMLInputElement).value; markChanged(); }} class="w-40 text-xs font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded" />
+                      <div class="w-48"><LangKeySelect value={req.rankLangKey ?? ""} {lang} {localizationData} placeholder="rankLangKey" className="!py-0.5" onchange={(v) => { req.rankLangKey = v; markChanged(); }} /></div>
                       <button onclick={() => { currentQuest.data.reputationRequirements?.splice(idx, 1); markChanged(); }} class="p-1 text-zinc-500 hover:text-red-400 rounded"><X size={11} /></button>
                     </div>
                   {/each}

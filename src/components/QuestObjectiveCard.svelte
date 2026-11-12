@@ -3,15 +3,20 @@
   import { X } from "@lucide/svelte";
   import type { Lang } from "../lib/i18n";
   import { QUEST_OBJECTIVES } from "../lib/types";
-  import { objectiveIcon as getObjIcon, objectiveArgName as objArgName } from "../lib/questEditorHelpers";
+  import { objectiveIcon as getObjIcon } from "../lib/questEditorHelpers";
+  import ActionArgsForm from "./ActionArgsForm.svelte";
+  import ActionStringEditor from "./ActionStringEditor.svelte";
 
   interface Props {
     obj: { id: string; objectiveId?: string; args: string[]; onCompleteActions?: string };
     lang: Lang;
+    modPath: string;
+    /** Objective ids of the quest, offered for objectiveId args. */
+    objectiveIds?: string[];
     onchange: () => void;
     onremove: () => void;
   }
-  let { obj, lang, onchange, onremove }: Props = $props();
+  let { obj, lang, modPath, objectiveIds = [], onchange, onremove }: Props = $props();
 </script>
 
   <div class="bg-zinc-950 border border-zinc-800 rounded-md p-2.5">
@@ -24,13 +29,8 @@
     {#if obj.objectiveId !== undefined}
       <div class="mb-1.5"><input type="text" value={obj.objectiveId || ""} onchange={(e) => { obj.objectiveId = (e.target as HTMLInputElement).value; onchange(); }} class="text-[11px] font-mono w-full px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded" placeholder="objectiveId" /></div>
     {/if}
-    <div class="flex flex-wrap gap-1 items-center">
-      {#each obj.args as arg, argIdx}
-        <input type="text" value={arg} placeholder={objArgName(obj.id, argIdx)} title={objArgName(obj.id, argIdx)} onchange={(e) => { obj.args[argIdx] = (e.target as HTMLInputElement).value; onchange(); }} class="text-[11px] font-mono w-28 px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded" />
-      {/each}
-      <button onclick={() => { obj.args.push(""); onchange(); }} class="text-[10px] text-zinc-600 hover:text-zinc-300 border border-dashed border-zinc-700 rounded px-1.5 py-0.5">+</button>
-    </div>
+    <ActionArgsForm id={obj.id} args={obj.args} objective {modPath} {lang} {objectiveIds} onchange={(next) => { obj.args = next; onchange(); }} />
     {#if obj.onCompleteActions !== undefined}
-      <div class="mt-1.5"><input type="text" value={obj.onCompleteActions || ""} onchange={(e) => { obj.onCompleteActions = (e.target as HTMLInputElement).value; onchange(); }} class="text-[10px] font-mono w-full px-1.5 py-0.5 bg-zinc-900 border border-emerald-800/30 rounded text-emerald-400/70" placeholder="onCompleteActions..." /></div>
+      <div class="mt-1.5 border-l border-emerald-800/30 pl-2"><ActionStringEditor value={obj.onCompleteActions || ""} {lang} {modPath} {objectiveIds} placeholder="onCompleteActions..." onchange={(v) => { obj.onCompleteActions = v; onchange(); }} /></div>
     {/if}
   </div>

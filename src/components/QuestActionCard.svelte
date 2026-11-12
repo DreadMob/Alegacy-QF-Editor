@@ -4,8 +4,9 @@
   import { t, type Lang } from "../lib/i18n";
   import { QUEST_ACTIONS, DEPRECATED_ACTION_ALIASES, RANDOM_TARGET_ACTIONS } from "../lib/types";
   import { ACTION_MIN_ARGS } from "../lib/generated/frameworkCatalog";
-  import { actionSignature, actionArgPlaceholder } from "../lib/questEditorHelpers";
+  import { actionSignature } from "../lib/questEditorHelpers";
   import RandomTargetsForm from "./RandomTargetsForm.svelte";
+  import ActionArgsForm from "./ActionArgsForm.svelte";
 
   interface Props {
     action: { id: string; args?: string[] };
@@ -13,10 +14,12 @@
     lang: Lang;
     modPath: string;
     entityCodes: string[];
+    /** Objective ids of the quest, offered for objectiveId args. */
+    objectiveIds?: string[];
     onchange: () => void;
     onremove: () => void;
   }
-  let { action, color, lang, modPath, entityCodes, onchange, onremove }: Props = $props();
+  let { action, color, lang, modPath, entityCodes, objectiveIds = [], onchange, onremove }: Props = $props();
   const signature = $derived(actionSignature(action.id));
 </script>
 
@@ -36,14 +39,10 @@
       <RandomTargetsForm {action} {lang} {modPath} {entityCodes} onchange={onchange} />
     {:else}
       {#if action.id === "takerandomitems"}<div class="text-[10px] text-zinc-600 mb-1">{t("action.takeRandomItemsHint", lang)}</div>{/if}
-      <div class="flex flex-wrap gap-1 items-center">
-        {#each (action.args ?? []) as arg, argIdx}
-          <input type="text" value={arg} placeholder={actionArgPlaceholder(action.id, argIdx)} title={actionArgPlaceholder(action.id, argIdx)} onchange={(e) => { if (!action.args) action.args = []; action.args[argIdx] = (e.target as HTMLInputElement).value; onchange(); }} class="text-[11px] font-mono w-28 px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded" />
-        {/each}
-        <button onclick={() => { if (!action.args) action.args = []; action.args.push(""); onchange(); }} title={actionArgPlaceholder(action.id, action.args?.length ?? 0)} class="text-[10px] text-zinc-600 hover:text-zinc-300 border border-dashed border-zinc-700 rounded px-1.5 py-0.5">+{actionArgPlaceholder(action.id, action.args?.length ?? 0) ? " " + actionArgPlaceholder(action.id, action.args?.length ?? 0) : ""}</button>
-      </div>
-      {#if signature}
-        <div class="mt-1 text-[10px] text-zinc-600 font-mono">{signature.length ? signature.join(", ") : t("action.noArgs", lang)}</div>
+      {#if signature && signature.length === 0 && !(action.args?.length)}
+        <div class="text-[10px] text-zinc-600 font-mono">{t("action.noArgs", lang)}</div>
+      {:else}
+        <ActionArgsForm id={action.id} args={action.args} {modPath} {lang} {objectiveIds} onchange={(next) => { action.args = next; onchange(); }} />
       {/if}
     {/if}
     {#if (ACTION_MIN_ARGS[action.id] ?? 0) > (action.args?.length ?? 0)}

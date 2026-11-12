@@ -6,7 +6,7 @@
   import { resolveDisplayName } from "../lib/displayNames";
   import { onEditorSave } from "../lib/useSaveShortcut";
   import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
-  import { ENTITY_CLASSES, ENTITY_CLASS_CODES, ENTITY_SHAPES, ENTITY_SHAPE_CODES, ENTITY_TEXTURES, ENTITY_TEXTURE_CODES } from "../lib/types";
+  import { ENTITY_CLASSES, ENTITY_CLASS_CODES, ENTITY_SHAPES, ENTITY_SHAPE_CODES, ENTITY_TEXTURES, ENTITY_TEXTURE_CODES, DIALOGUE_TRIGGERS } from "../lib/types";
   import LangKeyInput from "./LangKeyInput.svelte";
   import ConfirmDialog from "./ConfirmDialog.svelte";
   import DialogueFlowchart from "./DialogueFlowchart.svelte";
@@ -14,6 +14,7 @@
   import AutocompleteInput from "./AutocompleteInput.svelte";
   import NpcDialoguePreview from "./NpcDialoguePreview.svelte";
   import NpcReputationPanel from "./NpcReputationPanel.svelte";
+  import ActionStringEditor from "./ActionStringEditor.svelte";
   import { loadShapes, groupShapesByCategory, type ShapeEntry, type ShapeGroup } from "../lib/shapeStore";
 
   interface Props { modPath: string; lang: Lang; initialFilter?: string; }
@@ -824,23 +825,7 @@
                         </div>
                       </div>
                       <div><span class="text-[10px] text-zinc-500 uppercase">Trigger (action on this node)</span>
-                        <select value={currentComp.trigger || ""} onchange={(e) => updateDialogueComp("trigger", (e.target as HTMLSelectElement).value)} class="w-full text-xs mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300">
-                          <option value="">— none —</option>
-                          <option value="openquests">openquests — Open quest selection</option>
-                          <option value="closedialogue">closedialogue — Close dialogue</option>
-                          <option value="openui">openui — Open custom UI</option>
-                          <option value="playsound">playsound — Play sound</option>
-                          <option value="startquest">startquest — Start quest</option>
-                          <option value="completequest">completequest — Complete quest</option>
-                          <option value="discover">discover — Show discovery message</option>
-                          <option value="addjournal">addjournal — Add journal entry</option>
-                          <option value="teleport">teleport — Teleport player</option>
-                          <option value="giveitem">giveitem — Give item to player</option>
-                          <option value="setplayerattribute">setplayerattribute — Set attribute</option>
-                          <option value="addplayerattribute">addplayerattribute — Add attribute</option>
-                          <option value="opentrade">opentrade — Open trade window</option>
-                          <option value="openreroll">openreroll — Open reroll UI</option>
-                        </select>
+                        <div class="mt-0.5"><ActionStringEditor value={currentComp.trigger || ""} {lang} {modPath} extraIds={DIALOGUE_TRIGGERS} color="#a1a1aa" onchange={(v) => updateDialogueComp("trigger", v)} /></div>
                       </div>
                       <div class="space-y-1.5">
                         <div class="flex items-center justify-between"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Text ({currentComp.text.length})</span><button onclick={() => { currentComp.text.push({ value: "langkey:new" }); markChanged(currentDialogue.path); }} class="text-[10px] text-zinc-600 hover:text-emerald-400">+add</button></div>
@@ -866,21 +851,8 @@
                                   {#if comp.code !== currentComp.code}<option value={comp.code}>{comp.code}</option>{/if}
                                 {/each}
                               </select>
-                              <select value={entry.trigger || ""} onchange={(e) => { if ((e.target as HTMLSelectElement).value) entry.trigger = (e.target as HTMLSelectElement).value; else delete entry.trigger; markChanged(currentDialogue.path); }} class="flex-1 text-[10px] bg-zinc-800 border border-zinc-700 rounded px-1.5 py-0.5 text-zinc-400">
-                                <option value="">trigger: none</option>
-                                <option value="openquests">openquests</option>
-                                <option value="closedialogue">closedialogue</option>
-                                <option value="openui">openui</option>
-                                <option value="playsound">playsound</option>
-                                <option value="startquest">startquest</option>
-                                <option value="completequest">completequest</option>
-                                <option value="discover">discover</option>
-                                <option value="addjournal">addjournal</option>
-                                <option value="giveitem">giveitem</option>
-                                <option value="opentrade">opentrade</option>
-                                <option value="openreroll">openreroll</option>
-                              </select>
                             </div>
+                            <ActionStringEditor value={entry.trigger || ""} {lang} {modPath} extraIds={DIALOGUE_TRIGGERS} color="#a1a1aa" onchange={(v) => { if (v) entry.trigger = v; else delete entry.trigger; markChanged(currentDialogue.path); }} />
                           </div>
                         {/each}
                       </div>
@@ -931,7 +903,7 @@
               {#if !reputationConfig}
                 <div class="text-sm text-zinc-500 italic">{t("npc.reputationJsonNotFound", lang)}</div>
               {:else if currentNpcReputation}
-                <NpcReputationPanel rep={currentNpcReputation} npcCode={current.data.code} displayName={resolveDisplayName("npc", current.data.code, localizationData, lang) || current.data.code} {lang} {localizationData} onChange={markReputationChanged} onAddRank={addRank} onRemoveRank={removeRank} onUpdateRank={updateRank} onCreateLangKey={handleCreateLangKey} />
+                <NpcReputationPanel rep={currentNpcReputation} npcCode={current.data.code} {modPath} displayName={resolveDisplayName("npc", current.data.code, localizationData, lang) || current.data.code} {lang} {localizationData} onChange={markReputationChanged} onAddRank={addRank} onRemoveRank={removeRank} onUpdateRank={updateRank} onCreateLangKey={handleCreateLangKey} />
               {:else}
                 <div class="flex flex-col items-center gap-4 py-12">
                   <Star size={32} class="text-zinc-700" />

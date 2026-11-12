@@ -9,6 +9,9 @@
   import SealIconPreview from "./SealIconPreview.svelte";
   import RewardEditor from "./RewardEditor.svelte";
   import AchievementCardPreview from "./AchievementCardPreview.svelte";
+  import AutocompleteInput from "./AutocompleteInput.svelte";
+  import { loadPackIds, type PackIds } from "../lib/packIds";
+  import { ACHIEVEMENT_CODE_SOURCE } from "../lib/types";
 
   const SEAL_ICON_CODES = ["sword", "crown", "flame", "shield", "oath", "scroll", "diamond"];
   let showSealIconPicker = $state<Set<number>>(new Set());
@@ -179,6 +182,14 @@
   function toggleCol(idx: number) {
     if (expandedCol.has(idx)) expandedCol.delete(idx); else expandedCol.add(idx);
     expandedCol = new Set(expandedCol);
+  }
+
+  // trigger codes from the pack that fit the event (quest ids for "quest", entity codes for kills, ...)
+  let packIds = $state<PackIds | null>(null);
+  $effect(() => { const p = modPath; loadPackIds(p).then((r) => { if (p === modPath) packIds = r; }); });
+  function triggerCodes(event: string): string[] {
+    const src = ACHIEVEMENT_CODE_SOURCE[event];
+    return ["*", ...(src && packIds ? packIds[src] : [])];
   }
 
   const triggerEvents = $derived([
@@ -549,11 +560,12 @@
                           <span class="text-[10px] text-zinc-500 uppercase">Trigger Event</span>
                           <select value={ach.triggerEvent || "quest"} onchange={(e) => { ach.triggerEvent = (e.target as HTMLSelectElement).value; markChanged(); }} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300">
                             {#each triggerEvents as ev}<option value={ev.value}>{ev.label}</option>{/each}
+                            {#if ach.triggerEvent && !triggerEvents.some((ev) => ev.value === ach.triggerEvent)}<option value={ach.triggerEvent}>{ach.triggerEvent} (custom)</option>{/if}
                           </select>
                         </div>
                         <div class="flex flex-col gap-0.5">
                           <span class="text-[10px] text-zinc-500 uppercase">Trigger Code</span>
-                          <input type="text" value={ach.triggerCode || ""} onchange={(e) => { ach.triggerCode = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" placeholder="* for any" />
+                          <AutocompleteInput value={ach.triggerCode || ""} suggestions={triggerCodes(ach.triggerEvent || "quest")} className="w-full text-xs font-mono" placeholder="* for any" onchange={(v) => { ach.triggerCode = v; markChanged(); }} />
                         </div>
                         <div class="flex flex-col gap-0.5">
                           <span class="text-[10px] text-zinc-500 uppercase">Trigger Extra</span>
@@ -693,8 +705,9 @@
                           <div class="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded px-3 py-2">
                             <select value={cond.triggerEvent || "quest"} onchange={(e) => { cond.triggerEvent = (e.target as HTMLSelectElement).value; markChanged(); }} class="text-xs bg-zinc-950 border border-zinc-800 rounded px-1 py-0.5 text-zinc-300">
                               {#each triggerEvents as ev}<option value={ev.value}>{ev.value}</option>{/each}
+                              {#if cond.triggerEvent && !triggerEvents.some((ev) => ev.value === cond.triggerEvent)}<option value={cond.triggerEvent}>{cond.triggerEvent} (custom)</option>{/if}
                             </select>
-                            <input type="text" value={cond.triggerCode || ""} onchange={(e) => { cond.triggerCode = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-xs font-mono" placeholder="trigger code" />
+                            <div class="flex-1"><AutocompleteInput value={cond.triggerCode || ""} suggestions={triggerCodes(cond.triggerEvent || "quest")} className="text-xs font-mono" placeholder="trigger code" onchange={(v) => { cond.triggerCode = v; markChanged(); }} /></div>
                             <input type="text" value={cond.triggerExtra || ""} onchange={(e) => { cond.triggerExtra = (e.target as HTMLInputElement).value; markChanged(); }} class="w-16 text-xs font-mono" placeholder="extra" />
                             <input type="number" value={cond.threshold || 1} onchange={(e) => { cond.threshold = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-16 text-xs text-center" placeholder="threshold" />
                             <button onclick={() => removeCondition(idx, condIdx)} class="text-zinc-600 hover:text-red-400"><X size={11} /></button>

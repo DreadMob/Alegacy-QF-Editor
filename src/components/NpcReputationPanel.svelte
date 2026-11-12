@@ -4,10 +4,12 @@
   import { t, type Lang } from "../lib/i18n";
   import LangKeyInput from "./LangKeyInput.svelte";
 
+  import ActionStringEditor from "./ActionStringEditor.svelte";
   interface Props {
     /** reputation.json entry of the NPC; mutated in place */
     rep: { titleLangKey: string; ranks: { min: number; rankLangKey: string; rewardAction?: string }[]; [key: string]: any };
     npcCode: string;
+    modPath: string;
     displayName: string;
     lang: Lang;
     localizationData: Record<string, Record<string, string>>;
@@ -18,7 +20,7 @@
     onCreateLangKey: (key: string) => void;
   }
 
-  let { rep, npcCode, displayName, lang, localizationData, onChange, onAddRank, onRemoveRank, onUpdateRank, onCreateLangKey }: Props = $props();
+  let { rep, npcCode, modPath, displayName, lang, localizationData, onChange, onAddRank, onRemoveRank, onUpdateRank, onCreateLangKey }: Props = $props();
 </script>
 
 <div class="max-w-3xl space-y-5">
@@ -89,7 +91,7 @@
           </div>
           {#if rank.rewardAction !== undefined || idx > 0}
             <div class="mt-2">
-              <input type="text" value={rank.rewardAction || ""} onchange={(e) => onUpdateRank(idx, "rewardAction", (e.target as HTMLInputElement).value)} class="w-full text-[11px] font-mono text-emerald-400/70" placeholder="reward action..." />
+              <ActionStringEditor value={rank.rewardAction || ""} {lang} {modPath} placeholder="reward action..." onchange={(v) => onUpdateRank(idx, "rewardAction", v)} />
             </div>
           {/if}
         </div>

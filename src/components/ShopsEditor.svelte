@@ -9,6 +9,7 @@
   import ItemPicker from "./ItemPicker.svelte";
   import BoolToggle from "./BoolToggle.svelte";
   import AutocompleteInput from "./AutocompleteInput.svelte";
+  import { loadPackIds } from "../lib/packIds";
 
   interface Props { modPath: string; lang: Lang; forceTab?: "shops" | "private" | "reroll" | "promo" | "quiz"; }
   let { modPath, lang, forceTab }: Props = $props();
@@ -18,6 +19,8 @@
   let localizationData = $state<Record<string, Record<string, string>>>({});
   let questIds = $state<string[]>([]);
   let reputationKeys = $state<string[]>([]);
+  let quizIds = $state<string[]>([]);
+  $effect(() => { const p = modPath; loadPackIds(p).then((r) => { if (p === modPath) quizIds = r.quizzes; }); });
   let loading = $state(false);
   let error = $state("");
   let unsaved = $state(false);
@@ -300,6 +303,7 @@
                           <option value="shards">shards</option>
                           <option value="essence">essence</option>
                           <option value="custom">custom</option>
+                          {#if shop.currency && !["gold", "reputation", "tokens", "shards", "essence", "custom"].includes(shop.currency)}<option value={shop.currency}>{shop.currency}</option>{/if}
                         </select>
                       </div>
                       <div class="flex flex-col gap-0.5">
@@ -533,7 +537,7 @@
                   </div>
                   <div class="flex flex-col gap-0.5">
                     <span class="text-[10px] text-zinc-500 uppercase font-semibold">Survey Quiz ID</span>
-                    <input type="text" value={pf.data.surveyQuizId || ""} onchange={(e) => { pf.data.surveyQuizId = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" />
+                    <AutocompleteInput value={pf.data.surveyQuizId || ""} suggestions={quizIds} placeholder="quiz-id" className="w-full text-xs font-mono" onchange={(v) => { pf.data.surveyQuizId = v; markChanged(); }} />
                   </div>
                   <div class="flex flex-col gap-0.5">
                     <span class="text-[10px] text-zinc-500 uppercase font-semibold">Survey Threshold</span>
