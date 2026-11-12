@@ -39,7 +39,7 @@
     <details class="group">
       <summary class="text-[9px] text-zinc-600 cursor-pointer hover:text-zinc-400 select-none">{t("objective.advanced", lang)}</summary>
       <div class="mt-1 space-y-1.5 border-l border-zinc-800 pl-2">
-        <input type="text" value={(obj.positions ?? []).join(", ")} placeholder={t("objective.positionsHint", lang)} onchange={(e) => { const v = (e.target as HTMLInputElement).value; obj.positions = v ? v.split(",").map(s => s.trim()).filter(s => s) : undefined; onchange(); }} class="w-full text-[10px] font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-400" />
+        <input type="text" value={(obj.positions ?? []).join("; ")} placeholder={t("objective.positionsHint", lang)} onchange={(e) => { const v = (e.target as HTMLInputElement).value; obj.positions = v ? v.split(/[;|\n]/).map(s => s.replace(/\s+/g, "")).filter(s => s) : undefined; onchange(); }} class="w-full text-[10px] font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-400" />
         <div class="flex items-center gap-2">
           <input type="text" value={obj.completeSound ?? ""} placeholder={t("objective.completeSoundHint", lang)} onchange={(e) => { obj.completeSound = (e.target as HTMLInputElement).value || undefined; onchange(); }} class="flex-1 text-[10px] font-mono px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-400" />
           <input type="number" step="0.1" value={obj.completePitch ?? ""} placeholder="pitch" onchange={(e) => { const v = (e.target as HTMLInputElement).value; obj.completePitch = v === "" ? undefined : parseFloat(v); onchange(); }} class="w-14 text-[10px] px-1.5 py-0.5 bg-zinc-900 border border-zinc-800 rounded text-zinc-400" />

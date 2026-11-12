@@ -69,10 +69,6 @@ fn find_best_lang_file(locale_dir: &Path, key: &str) -> std::path::PathBuf {
         let npc_dir = locale_dir.join("npc");
         if npc_dir.is_dir() { if let Some(first) = loader::find_json_files(&npc_dir).into_iter().next() { return first; } }
     }
-    if key.contains("bosshunt") {
-        let bh_dir = locale_dir.join("bosshunt");
-        if bh_dir.is_dir() { if let Some(first) = loader::find_json_files(&bh_dir).into_iter().next() { return first; } }
-    }
     let quests_dir = locale_dir.join("quests");
     if quests_dir.is_dir() {
         for file in loader::find_json_files(&quests_dir) {

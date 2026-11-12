@@ -1,5 +1,7 @@
 <script lang="ts">
-  // Form for the framework's runes-config.json (RunesConfig.cs, ModConfig alegacyvsquest/runes-config.json).
+  // Form for the framework's SHIPPED DEFAULT runes-config.json (RunesConfig.cs). The server reads
+  // ModConfig/alegacyvsquest/runes-config.json; the default creates it on first start and afterwards only
+  // fills fields missing there (QuestSystem.Config LoadOrCreateModConfig / MergeMissingFields).
   // Fields mirror docs/schemas/runesconfig.schema.json; unknown keys are kept on save.
   import { RefreshCw, Save, AlertCircle, Hexagon, FolderOpen, Plus, X } from "@lucide/svelte";
   import { api, saveJsonFile, parseJsonText } from "../lib/fileService";
@@ -145,6 +147,7 @@
     </div>
   </div>
   {#if saveStatus}<div class="px-6 py-1.5 text-xs text-emerald-400 bg-emerald-500/5 border-b border-emerald-500/20">{saveStatus}</div>{/if}
+  {#if frameworkPath}<div class="mx-6 mt-3 flex items-start gap-2 bg-sky-500/5 border border-sky-500/20 rounded-md p-3 text-xs text-sky-300/90"><AlertCircle size={14} class="shrink-0 mt-0.5" /><span>{t("runesconfig.defaultHint", lang)}</span></div>{/if}
   {#if error}<div class="mx-6 mt-3 flex items-start gap-2 bg-red-500/10 border border-red-500/30 rounded-md p-3 text-sm text-red-400"><AlertCircle size={16} class="shrink-0 mt-0.5" /><span>{error}</span></div>{/if}
 
   {#if !frameworkPath}

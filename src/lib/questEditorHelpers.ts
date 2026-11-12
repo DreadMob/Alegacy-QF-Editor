@@ -32,6 +32,21 @@ export function objectiveArgName(id: string, idx: number): string {
   return argName(signatureEntry(ACTION_OBJECTIVE_SIGNATURES[id?.toLowerCase()], idx));
 }
 
+/** Starting args of a new action objective, laid out by its framework signature: questId and
+ * objectiveId filled in, required args empty, optional ones left out. Unknown ids get [questId]. */
+export function objectiveSeedArgs(id: string, questId: string): string[] {
+  const sig = ACTION_OBJECTIVE_SIGNATURES[id?.toLowerCase()];
+  if (!sig?.length) return [questId];
+  const args: string[] = [];
+  for (const entry of sig) {
+    if (entry.startsWith("...") || /[?~]$/.test(entry)) break;
+    const name = argName(entry);
+    const def = entry.match(/=(.*)$/);
+    args.push(name === "questId" ? questId : name === "objectiveId" ? id : def ? def[1] : "");
+  }
+  return args.length ? args : [""];
+}
+
 /** Framework signature of a quest action (QuestActionArgs), or undefined for an unknown id. */
 export function actionSignature(id: string): string[] | undefined {
   return ACTION_ARG_SIGNATURES[id?.toLowerCase()];

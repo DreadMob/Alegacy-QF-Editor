@@ -71,8 +71,6 @@ export const api = {
   loadProgression: (modPath: string) =>
     invoke<{ path: string; data: any }[]>("load_progression", { modPath }),
 
-  loadRanks: (modPath: string) =>
-    invoke<{ path: string; data: any }[]>("load_ranks", { modPath }),
 
   loadModifiers: (modPath: string) =>
     invoke<{ path: string; data: any }[]>("load_modifiers", { modPath }),
@@ -119,10 +117,7 @@ export const api = {
     invoke<void>("save_json_file", { filePath, data, createBackup }),
 
   loadFrameworkConfigs: (frameworkPath: string) =>
-    invoke<{ path: string; relative_path: string; data: any }[]>("load_framework_configs", { frameworkPath }),
-
-  loadModuleSwitches: (modPath: string) =>
-    invoke<{ path: string; data: any } | null>("load_module_switches", { modPath }),
+    invoke<{ path: string; relative_path: string; data: any; shipped_default: boolean }[]>("load_framework_configs", { frameworkPath }),
 
   loadCoreConfig: (frameworkPath: string) =>
     invoke<{ path: string; data: any } | null>("load_core_config", { frameworkPath }),

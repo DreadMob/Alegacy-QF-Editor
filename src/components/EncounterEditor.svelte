@@ -15,7 +15,8 @@
   import HudEditor from "./HudEditor.svelte";
 
   const MODE_SYMBOLS = ["", "gate", "scarab", "skull", "crown", "sword", "shield", "flame", "ice", "shadow", "lightning", "venom"];
-  const ACHIEVEMENT_EVENT_TYPES = ["", "BossKill", "TrialKill", "EncounterComplete", "ChallengeComplete", "WaveCleared"];
+  // Event a boss kill fires for achievements (default bosskill); encounter completion always fires "encounter".
+  const ACHIEVEMENT_EVENT_TYPES = ["", "bosskill", "trialkill", "bosskillgroup", "bossaura"];
   const DIFFICULTY_SYMBOLS = ["", "I", "II", "III", "IV", "V", "★", "☆", "☠", "⚔", "🛡", "🔥", "❄", "💀"];
 
   let entityCodes = $state<string[]>([]);
@@ -77,6 +78,18 @@
       recordChange(current.path, "encounter", current.data?.encounterId ?? "", current.data);
       encounters = [...encounters];
     }
+  }
+
+  // The arena respawn anchor is read from mode.arenaAnchor; flat mode.arenaEnabled/keepInventory were never read.
+  function setArenaAnchor(field: "enabled" | "keepInventory", v: boolean) {
+    const mode = current?.data?.mode;
+    if (!mode) return;
+    const anchor = (mode.arenaAnchor ??= {});
+    if (anchor.enabled === undefined && mode.arenaEnabled !== undefined) anchor.enabled = mode.arenaEnabled;
+    if (anchor.keepInventory === undefined && mode.keepInventory !== undefined) anchor.keepInventory = mode.keepInventory;
+    delete mode.arenaEnabled; delete mode.keepInventory;
+    anchor[field] = v;
+    markChanged();
   }
 
   function resolveLocKey(key: string): string {
@@ -189,7 +202,16 @@
   }));
   $effect(() => { if (modPath) { loadEncounters(); loadAuxData(); } });
 
-  function hookFirst(v: string[] | string | undefined): string { return Array.isArray(v) ? (v[0] || "") : (v || ""); }
+  const HOOK_FIELDS = ["onStart", "onWaveStart", "onComplete", "onFail"] as const;
+  function hookLines(v: string[] | string | undefined): string { return Array.isArray(v) ? v.join("\n") : (v || ""); }
+  function setHook(hook: (typeof HOOK_FIELDS)[number], text: string) {
+    if (!current) return;
+    const lines = text.split("\n").map((l) => l.trim()).filter((l) => l);
+    const hooks = (current.data.questHooks ??= {});
+    if (lines.length) hooks[hook] = lines; else delete hooks[hook];
+    if (Object.keys(hooks).length === 0) delete current.data.questHooks;
+    markChanged();
+  }
 
   function updateField(key: string, value: any) {
     if (!current) return;
@@ -460,8 +482,8 @@
 
                 <!-- Arena -->
                 <div class="flex gap-4 pt-2 border-t border-zinc-800">
-                  <BoolToggle value={current.data.mode.arenaEnabled ?? false} onchange={(v) => { current.data.mode.arenaEnabled = v; markChanged(); }} label="Arena enabled" description={t("encounter.arena", lang)} />
-                  <BoolToggle value={current.data.mode.keepInventory ?? true} onchange={(v) => { current.data.mode.keepInventory = v; markChanged(); }} label="Keep inventory" description={t("encounter.keepInventory", lang)} />
+                  <BoolToggle value={current.data.mode.arenaAnchor?.enabled ?? current.data.mode.arenaEnabled ?? false} onchange={(v) => { setArenaAnchor("enabled", v); }} label="Arena enabled" description={t("encounter.arena", lang)} />
+                  <BoolToggle value={current.data.mode.arenaAnchor?.keepInventory ?? current.data.mode.keepInventory ?? false} onchange={(v) => { setArenaAnchor("keepInventory", v); }} label="Keep inventory" description={t("encounter.keepInventory", lang)} />
                 </div>
 
                 <!-- Bosses -->
@@ -631,15 +653,15 @@
           </button>
           {#if expandedSections.has("hooks")}
             <div class="px-4 pb-4 space-y-3">
+              <!-- Each hook is a list of action strings; a bare quest id is force-COMPLETED (old form), even in onFail. -->
+              <div class="text-[10px] text-zinc-500">{t("encounter.hooksHint", lang)}</div>
               <div class="grid grid-cols-2 gap-3">
-                <div>
-                  <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">On complete quest</span>
-                  <AutocompleteInput value={hookFirst(current.data.questHooks?.onComplete)} suggestions={questIds} placeholder="quest-id" className="w-full text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" onchange={(v) => { if (!current.data.questHooks) current.data.questHooks = {}; current.data.questHooks.onComplete = v ? [v] : undefined; markChanged(); }} />
-                </div>
-                <div>
-                  <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">On fail quest</span>
-                  <AutocompleteInput value={hookFirst(current.data.questHooks?.onFail)} suggestions={questIds} placeholder="quest-id" className="w-full text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200" onchange={(v) => { if (!current.data.questHooks) current.data.questHooks = {}; current.data.questHooks.onFail = v ? [v] : undefined; markChanged(); }} />
-                </div>
+                {#each HOOK_FIELDS as hook}
+                  <div>
+                    <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">{hook}</span>
+                    <textarea rows="3" value={hookLines(current.data.questHooks?.[hook])} onchange={(e) => setHook(hook, (e.target as HTMLTextAreaElement).value)} placeholder="completequest albase:some-quest" class="w-full text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200"></textarea>
+                  </div>
+                {/each}
               </div>
               <!-- Failure conditions -->
               <div class="pt-2 border-t border-zinc-800 flex gap-4">

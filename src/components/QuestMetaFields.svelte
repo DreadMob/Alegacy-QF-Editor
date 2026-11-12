@@ -23,7 +23,7 @@
 
 <!-- Meta -->
 <div class="grid grid-cols-4 gap-3">
-  <div><span class="text-[10px] text-zinc-500 uppercase">Cooldown</span><input type="number" value={quest.cooldown ?? -1} onchange={(e) => onUpdate("cooldown", (e.target as HTMLInputElement).value)} class="w-full text-xs mt-0.5" /></div>
+  <div><span class="text-[10px] text-zinc-500 uppercase">Cooldown</span><input type="number" value={quest.cooldown ?? 0} onchange={(e) => onUpdate("cooldown", (e.target as HTMLInputElement).value)} class="w-full text-xs mt-0.5" /></div>
   <div><span class="text-[10px] text-zinc-500 uppercase">Max Charges</span><input type="number" min="1" value={quest.maxCharges ?? 1} onchange={(e) => onUpdate("maxCharges", (e.target as HTMLInputElement).value)} class="w-full text-xs mt-0.5" /></div>
   <div><span class="text-[10px] text-zinc-500 uppercase">Charge Cooldown</span><input type="number" value={quest.chargeCooldown ?? 0} onchange={(e) => onUpdate("chargeCooldown", (e.target as HTMLInputElement).value)} class="w-full text-xs mt-0.5" /></div>
   <div><span class="text-[10px] text-zinc-500 uppercase">Per Player</span><select value={quest.perPlayer ? "true" : "false"} onchange={(e) => onUpdate("perPlayer", (e.target as HTMLSelectElement).value)} class="w-full text-xs mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="true">true</option><option value="false">false</option></select></div>

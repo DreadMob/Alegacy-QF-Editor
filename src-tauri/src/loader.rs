@@ -77,11 +77,28 @@ pub fn relax_json(input: &str) -> String {
 /// Find all JSON files recursively in a directory
 pub fn find_json_files(dir: &Path) -> Vec<PathBuf> {
     WalkDir::new(dir)
+        .sort_by_file_name()
         .into_iter()
         .flatten()
         .filter(|e| e.file_type().is_file() && e.path().extension().map_or(false, |ext| ext == "json"))
         .map(|e| e.into_path())
         .collect()
+}
+
+/// Every JSON file the framework's `GetMany("config/<prefix>")` finds in one `config` folder:
+/// files and folders whose name starts with `prefix` (`questland.json`, `questland-2.json`,
+/// `questland/a.json`), sorted by path.
+pub fn find_config_prefixed(config: &Path, prefix: &str) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    let Ok(entries) = fs::read_dir(config) else { return paths };
+    for entry in entries.flatten() {
+        if !entry.file_name().to_string_lossy().starts_with(prefix) { continue; }
+        let path = entry.path();
+        if path.is_dir() { paths.extend(find_json_files(&path)); }
+        else if path.extension().map_or(false, |ext| ext == "json") { paths.push(path); }
+    }
+    paths.sort();
+    paths
 }
 
 /// Get all asset mod directories (e.g. assets/albase, assets/alstory)

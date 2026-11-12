@@ -47,7 +47,6 @@ interface QuestLike {
   randomItemRewards?: { items?: { itemCode?: string }[] };
   actionRewards?: ActionLike[];
   onAcceptedActions?: ActionLike[];
-  onFailedActions?: ActionLike[];
   killObjectives?: ObjectiveLike[];
   gatherObjectives?: ObjectiveLike[];
   blockBreakObjectives?: ObjectiveLike[];
@@ -96,6 +95,9 @@ export function validateAll(pack: PackSnapshot): ValidationIssue[] {
   const questIds = new Set(quests.map(q => q.data.id).filter(Boolean) as string[]);
   const bossCodes = new Set(
     bosses.flatMap(b => [b.data.code, b.data.entityCode].filter(Boolean) as string[])
+  );
+  const encounterBossKeys = new Set(
+    (pack.encounters ?? []).flatMap((e: any) => (e.data?.mode?.bosses ?? []).map((b: any) => b?.bossKey)).filter(Boolean) as string[]
   );
   const itemIds = new Set(items.map(i => i.item.id).filter(Boolean) as string[]);
   const itemCodes = new Set(items.map(i => i.item.itemCode).filter(Boolean) as string[]);
@@ -159,7 +161,8 @@ export function validateAll(pack: PackSnapshot): ValidationIssue[] {
     }
 
     // ambient boss gate
-    if (qd.ambientActiveBoss && bossCodes.size > 0 && !bossCodes.has(qd.ambientActiveBoss))
+    // ambientActiveBoss is an encounter boss key (mode.bosses[].bossKey, e.g. albase:bosshunt:bonecolossus), not an entity code.
+    if (qd.ambientActiveBoss && encounterBossKeys.size > 0 && !encounterBossKeys.has(qd.ambientActiveBoss))
       issues.push({ severity: "warning", entityType: "quest", entityId: id, field: "ambientActiveBoss", message: `Unknown boss key: "${qd.ambientActiveBoss}"`, missingKey: qd.ambientActiveBoss });
 
     // item rewards (skip vanilla game: codes — they resolve against the base game)
@@ -177,7 +180,7 @@ export function validateAll(pack: PackSnapshot): ValidationIssue[] {
     }
 
     // action ids at root level
-    for (const field of ["actionRewards", "onAcceptedActions", "onFailedActions"] as const) {
+    for (const field of ["actionRewards", "onAcceptedActions"] as const) {
       checkActionList(qd[field], id, field, issues);
     }
 
@@ -214,6 +217,8 @@ export function validateAll(pack: PackSnapshot): ValidationIssue[] {
     const qg = npc.questGiver ?? npc.quest_giver ?? npc.data?.quest_giver;
     if (!qg) continue;
     const code = npc.code ?? npc.data?.code ?? "?";
+    if (Array.isArray(qg.rotationpool) && qg.rotationpool.length === 0)
+      issues.push({ severity: "warning", entityType: "npc", entityId: code, field: "quest_giver.rotationpool", message: "Empty rotationpool: the NPC offers none of its quests (remove the key to use \"quests\")" });
     for (const listName of ["quests", "alwaysquests", "priorityquests", "rotationpool"]) {
       const list = qg[listName];
       if (!Array.isArray(list)) continue;
@@ -227,7 +232,7 @@ export function validateAll(pack: PackSnapshot): ValidationIssue[] {
   // ── Encounters: boss + quest refs ────────────────────────────────────────
   for (const enc of pack.encounters ?? []) {
     const id = enc.data?.encounterId ?? enc.path ?? "?";
-    for (const [i, boss] of (enc.data?.mode?.bosses ?? enc.data?.ambient?.bosses ?? enc.data?.bosses ?? []).entries()) {
+    for (const [i, boss] of (enc.data?.mode?.bosses ?? enc.data?.bosses ?? []).entries()) {
       const ref = boss?.bossKey ?? boss?.entityCode;
       if (ref && bossCodes.size > 0 && !bossCodes.has(ref) && !bossCodes.has(ref.split(":").pop()!))
         issues.push({ severity: "warning", entityType: "encounter", entityId: id, field: `bosses[${i}]`, message: `Unknown boss: "${ref}"`, missingKey: ref });

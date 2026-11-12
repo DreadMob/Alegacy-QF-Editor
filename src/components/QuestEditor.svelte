@@ -6,7 +6,7 @@
   import { onEditorSave } from "../lib/useSaveShortcut";
   import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
   import { QUEST_OBJECTIVES, QUEST_OBJECTIVE_CODES, QUEST_ACTIONS, QUEST_ACTION_CODES, QUEST_ACTION_PICKER_CODES, QUEST_TRACKER_TYPES, ACTION_DEFAULT_ARGS } from "../lib/types";
-  import { objectiveIcon as getObjIcon } from "../lib/questEditorHelpers";
+  import { objectiveIcon as getObjIcon, objectiveSeedArgs } from "../lib/questEditorHelpers";
   import QuestActionCard from "./QuestActionCard.svelte";
   import QuestObjectiveCard from "./QuestObjectiveCard.svelte";
   import QuestCodeObjectiveCard from "./QuestCodeObjectiveCard.svelte";
@@ -140,7 +140,6 @@
 
     q.actionRewards?.forEach((a: SchemaAction) => checkAction(a, "actionRewards"));
     q.onAcceptedActions?.forEach((a: SchemaAction) => checkAction(a, "onAcceptedActions"));
-    q.onFailedActions?.forEach((a: SchemaAction) => checkAction(a, "onFailedActions"));
     checkPredecessor(q.predecessor, "predecessor");
     (q.predecessors ?? []).forEach((p: string) => checkPredecessor(p, "predecessors"));
     (q.itemRewards ?? []).forEach((r: { itemCode?: string }) => checkItemRef(r.itemCode, "itemRewards"));
@@ -237,7 +236,7 @@
 
   function updateMeta(field: string, value: string) {
     if (!currentQuest) return;
-    if (field === "cooldown") { const n = parseInt(value); currentQuest.data.cooldown = isNaN(n) ? -1 : n; }
+    if (field === "cooldown") { const n = parseInt(value); currentQuest.data.cooldown = isNaN(n) ? 0 : n; }
     else if (field === "maxCharges") { const n = parseInt(value); currentQuest.data.maxCharges = isNaN(n) || n < 1 ? 1 : n; }
     else if (field === "chargeCooldown") { const n = parseInt(value); currentQuest.data.chargeCooldown = isNaN(n) ? 0 : n; }
     else if (field === "perPlayer") currentQuest.data.perPlayer = value === "true";
@@ -284,9 +283,9 @@
   }
   function addActionObj(type: string, target?: Stage) {
     const arr = target ? (target.actionObjectives ??= []) : (currentQuest!.data.actionObjectives ??= []);
-    arr.push({ id: type, args: [currentQuest!.data.id] }); markChanged();
+    arr.push({ id: type, args: objectiveSeedArgs(type, currentQuest!.data.id) }); markChanged();
   }
-  function addAction(type: string, section: "actionRewards" | "onAcceptedActions" | "onFailedActions") {
+  function addAction(type: string, section: "actionRewards" | "onAcceptedActions") {
     if (!currentQuest) return;
     const arr = (currentQuest.data[section] ??= []) as any[];
     arr.push({ id: type, args: [...(ACTION_DEFAULT_ARGS[type] ?? [])] }); markChanged();

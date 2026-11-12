@@ -12,7 +12,7 @@
   let { lang }: Props = $props();
 
   let frameworkPath = $state<string>(localStorage.getItem("alegacy-framework-path") || "");
-  let configs = $state<{ path: string; relative_path: string; data: any }[]>([]);
+  let configs = $state<{ path: string; relative_path: string; data: any; shipped_default?: boolean }[]>([]);
   let loading = $state(false);
   let error = $state("");
   let selected = $state<number>(-1);
@@ -20,20 +20,11 @@
   let saveStatus = $state("");
   let searchText = $state("");
 
+  // module-switches.json: only these two switches are read by the framework (WorldEventSystem,
+  // ChaosArenaSystem); the others in ModuleSwitchesConfig.cs are declared but never checked.
   const MODULE_SWITCHES_SCHEMA: { key: string; label: string; ru: string }[] = [
-    { key: "BossCombatEnabled", label: "Boss Combat", ru: "Боевая система боссов" },
-    { key: "ActionItemsEnabled", label: "Action Items", ru: "Предметы-действия" },
     { key: "WorldEventsEnabled", label: "World Events", ru: "События мира" },
     { key: "ChaosArenaEnabled", label: "Chaos Arena", ru: "Арена Хаоса" },
-    { key: "PlayerProfileEnabled", label: "Player Profile", ru: "Профиль игрока" },
-    { key: "SeasonPassEnabled", label: "Season Pass", ru: "Сезонный пропуск" },
-    { key: "RunesEnabled", label: "Runes", ru: "Руны" },
-    { key: "ShopEnabled", label: "Shop", ru: "Магазин" },
-    { key: "PromoCodesEnabled", label: "Promo Codes", ru: "Промокоды" },
-    { key: "TransmogEnabled", label: "Transmog", ru: "Трансмогрификация" },
-    { key: "PrivateShopEnabled", label: "Private Shop", ru: "Частный магазин" },
-    { key: "ReputationEnabled", label: "Reputation", ru: "Репутация" },
-    { key: "TemporaryModifiersEnabled", label: "Temporary Modifiers", ru: "Временные модификаторы" },
   ];
 
   function isModuleSwitches(): boolean {
@@ -92,6 +83,8 @@
     { key: "Shard1UnlockHours", label: "Shard 1 Unlock (h)", ru: "Слот 1 (ч)", step: "0.5" },
     { key: "Shard2UnlockHours", label: "Shard 2 Unlock (h)", ru: "Слот 2 (ч)", step: "0.5" },
     { key: "Shard3UnlockHours", label: "Shard 3 Unlock (h)", ru: "Слот 3 (ч)", step: "0.5" },
+    { key: "Shard4UnlockHours", label: "Shard 4 Unlock (h)", ru: "Слот 4 (ч)", step: "0.5" },
+    { key: "Shard5UnlockHours", label: "Shard 5 Unlock (h)", ru: "Слот 5 (ч)", step: "0.5" },
   ];
 
   const RUNES_BOOL_FIELDS: { key: string; label: string; ru: string }[] = [
@@ -102,29 +95,31 @@
   const RUNES_SOUND_FIELDS: { key: string; label: string; ru: string }[] = [
     { key: "AbilityNamePrefix", label: "Ability Name Prefix", ru: "Префикс названий" },
     { key: "FailSound", label: "Fail Sound", ru: "Звук неудачи" },
-    { key: "DashSound", label: "Dash Sound", ru: "Звук Dash" },
-    { key: "GhostFlightSound", label: "Ghost Flight Sound", ru: "Звук Ghost Flight" },
-    { key: "GrabSound", label: "Grab Sound", ru: "Звук Grab" },
-    { key: "GrabTickSound", label: "Grab Tick Sound", ru: "Звук тика Grab" },
-    { key: "HookSound", label: "Hook Sound", ru: "Звук Hook" },
-    { key: "VoidBarrageSound", label: "Void Barrage Sound", ru: "Звук Void Barrage" },
-    { key: "CastSoundHook", label: "Cast Sound (Hook)", ru: "Звук каста (Hook)" },
-    { key: "CastSoundVoid", label: "Cast Sound (Void)", ru: "Звук каста (Void)" },
-    { key: "CastSoundTrack", label: "Cast Sound (Track)", ru: "Звук каста (Track)" },
-    { key: "CastSoundTrackTrial", label: "Cast Sound (Track Trial)", ru: "Звук каста (Track Trial)" },
-    { key: "VoidZoneSound", label: "Void Zone Sound", ru: "Звук Void Zone" },
-    { key: "VoidZoneTickSound", label: "Void Zone Tick Sound", ru: "Звук тика Void Zone" },
-    { key: "RandomTeleportSound", label: "Random Teleport Sound", ru: "Звук телепорта" },
-    { key: "VoidBarrageExplosionSound", label: "Void Barrage Explosion", ru: "Взрыв Void Barrage" },
-    { key: "CastSoundSand", label: "Cast Sound (Sand)", ru: "Звук каста (Sand)" },
-    { key: "SandWaveSound", label: "Sand Wave Sound", ru: "Звук Sand Wave" },
-    { key: "SandWaveHitSound", label: "Sand Wave Hit Sound", ru: "Звук удара Sand Wave" },
-    { key: "ShardSwarmLaunchSound", label: "Shard Swarm Launch", ru: "Запуск Shard Swarm" },
-    { key: "ShardSwarmHitSound", label: "Shard Swarm Hit", ru: "Удар Shard Swarm" },
-    { key: "SandAnchorCastSound", label: "Sand Anchor Cast", ru: "Каст Sand Anchor" },
-    { key: "SandAnchorReturnSound", label: "Sand Anchor Return", ru: "Возврат Sand Anchor" },
-    { key: "SandAnchorExplosionSound", label: "Sand Anchor Explosion", ru: "Взрыв Sand Anchor" },
   ];
+
+  // Keys present in shipped files that nothing reads: hidden from the generic form, kept in the file.
+  const DEAD_KEYS: Record<string, Record<string, string[]>> = {
+    "alegacy-vsquest-config.json": {
+      Experiments: ["SeasonPass"],
+      SeasonPass: ["SeasonDefinitionsAsset", "DailyChallengeCount", "WeeklyChallengeCount", "DailyChallengeXp", "WeeklyChallengeXp"],
+    },
+  };
+  function deadSubKeys(key: string): string[] {
+    return current ? (DEAD_KEYS[current.relative_path]?.[key] ?? []) : [];
+  }
+  function visibleValue(key: string, value: any): any {
+    const dead = deadSubKeys(key);
+    if (!dead.length || !value || typeof value !== "object" || Array.isArray(value)) return value;
+    return Object.fromEntries(Object.entries(value).filter(([k]) => !dead.includes(k)));
+  }
+  function updateObjectField(key: string, parsed: any) {
+    const dead = deadSubKeys(key);
+    const old = current?.data[key];
+    if (dead.length && old && typeof old === "object" && parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      for (const k of dead) if (k in old && !(k in parsed)) parsed[k] = old[k];
+    }
+    updateField(key, parsed);
+  }
 
   function isRunesConfig(): boolean {
     return !!current && current.relative_path.endsWith("runes-config.json");
@@ -225,6 +220,7 @@
       {/if}
     </div>
   </div>
+  {#if frameworkPath}<div class="px-6 py-1.5 text-[11px] text-zinc-500 bg-zinc-950 border-b border-zinc-800">{t("frameworkconfig.modConfigHint", lang)}</div>{/if}
   {#if saveStatus}<div class="px-6 py-1.5 text-xs text-emerald-400 bg-emerald-500/5 border-b border-emerald-500/20">{saveStatus}</div>{/if}
   {#if error}<div class="mx-6 mt-3 flex items-start gap-2 bg-red-500/10 border border-red-500/30 rounded-md p-3 text-sm text-red-400"><AlertCircle size={16} class="shrink-0 mt-0.5" /><span>{error}</span></div>{/if}
 
@@ -264,11 +260,15 @@
               <h3 class="text-sm font-semibold text-zinc-100 font-mono">{current.relative_path}</h3>
             </div>
             <div class="text-[10px] text-zinc-600 font-mono border-b border-zinc-800 pb-2">{current.path}</div>
+            {#if current.shipped_default}
+              <div class="flex items-start gap-2 bg-amber-500/5 border border-amber-500/30 rounded-md p-2.5 text-[11px] text-amber-300/90"><AlertCircle size={13} class="shrink-0 mt-0.5" /><span>{t("frameworkconfig.shippedDefaultHint", lang, [current.relative_path])}</span></div>
+            {/if}
 
             <div class="space-y-2">
               {#if isModuleSwitches()}
                 <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-4">
-                  <div class="text-xs text-zinc-400 mb-3 font-semibold">{t("frameworkconfig.moduleSwitches", lang)}</div>
+                  <div class="text-xs text-zinc-400 mb-2 font-semibold">{t("frameworkconfig.moduleSwitches", lang)}</div>
+                  <div class="mb-3 flex items-start gap-2 bg-red-500/10 border border-red-500/30 rounded-md p-2.5 text-[11px] text-red-300"><AlertCircle size={13} class="shrink-0 mt-0.5" /><span>{t("frameworkconfig.moduleSwitchesNotRead", lang)}</span></div>
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {#each MODULE_SWITCHES_SCHEMA as sw}
                       <div class="flex items-center gap-3 bg-zinc-950 border border-zinc-800 rounded-md px-3 py-2">
@@ -338,25 +338,6 @@
                       {/each}
                     </div>
                   </div>
-                  <div class="bg-zinc-900 border border-zinc-800 rounded-lg p-4">
-                    <div class="flex items-center justify-between mb-2">
-                      <span class="text-xs text-zinc-400 font-semibold">{t("frameworkconfig.bossCurrencyTargets", lang)}</span>
-                      <button onclick={() => { if (!current.data.BossCurrencyTargets) current.data.BossCurrencyTargets = {}; current.data.BossCurrencyTargets["boss-id"] = "rune-id"; markChanged(); configs = [...configs]; }} class="text-[10px] text-emerald-400 hover:text-emerald-300">+ add</button>
-                    </div>
-                    <div class="space-y-1">
-                      {#each Object.entries(current.data.BossCurrencyTargets || {}) as [bossId, runeId], bctIdx}
-                        <div class="flex items-center gap-2 bg-zinc-950 border border-zinc-800 rounded px-2.5 py-1.5">
-                          <input type="text" value={bossId} onchange={(e) => { const newKey = (e.target as HTMLInputElement).value; const val = current.data.BossCurrencyTargets[bossId]; delete current.data.BossCurrencyTargets[bossId]; current.data.BossCurrencyTargets[newKey] = val; markChanged(); configs = [...configs]; }} class="flex-1 text-[10px] font-mono bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-zinc-300" placeholder="boss id / source" />
-                          <span class="text-zinc-600 text-[10px]">→</span>
-                          <input type="text" value={runeId} onchange={(e) => { current.data.BossCurrencyTargets[bossId] = (e.target as HTMLInputElement).value; markChanged(); }} class="flex-1 text-[10px] font-mono bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-zinc-300" placeholder="rune id" />
-                          <button onclick={() => { delete current.data.BossCurrencyTargets[bossId]; markChanged(); configs = [...configs]; }} class="text-zinc-600 hover:text-red-400"><RefreshCw size={10} /></button>
-                        </div>
-                      {/each}
-                      {#if !current.data.BossCurrencyTargets || Object.keys(current.data.BossCurrencyTargets).length === 0}
-                        <div class="text-[10px] text-zinc-600 italic py-1 text-center">{t("frameworkconfig.noneCurrencyGoesToEquipped", lang)}</div>
-                      {/if}
-                    </div>
-                  </div>
                 </div>
               {:else}
                 {#each Object.entries(current.data) as [key, value]}
@@ -376,7 +357,7 @@
                       {:else if Array.isArray(value)}
                         <textarea value={JSON.stringify(value, null, 2)} onchange={(e) => { try { updateField(key, JSON.parse((e.target as HTMLTextAreaElement).value)); } catch {} }} class="w-full text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-300 focus:outline-none focus:border-zinc-700" rows="4"></textarea>
                       {:else if value && typeof value === "object"}
-                        <textarea value={JSON.stringify(value, null, 2)} onchange={(e) => { try { updateField(key, JSON.parse((e.target as HTMLTextAreaElement).value)); } catch {} }} class="w-full text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-300 focus:outline-none focus:border-zinc-700" rows="6"></textarea>
+                        <textarea value={JSON.stringify(visibleValue(key, value), null, 2)} onchange={(e) => { try { updateObjectField(key, JSON.parse((e.target as HTMLTextAreaElement).value)); } catch {} }} class="w-full text-xs font-mono bg-zinc-950 border border-zinc-800 rounded px-2 py-1.5 text-zinc-300 focus:outline-none focus:border-zinc-700" rows="6"></textarea>
                       {/if}
                     </div>
                     <button onclick={() => removeField(key)} class="p-1 text-zinc-600 hover:text-red-400 rounded shrink-0"><RefreshCw size={12} /></button>

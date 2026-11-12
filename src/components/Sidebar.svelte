@@ -61,11 +61,13 @@
       { view: "config-sets", tour: "nav-config-sets", icon: Layers, labelKey: "sidebar.configSets" },
       { view: "patchnotes", tour: "nav-patchnotes", icon: GitBranch, labelKey: "patchnotes.patchNotes" },
     ] },
-    // Systems under development; editable but de-prioritized (collapsed by default).
-    { key: "sidebar.experiments", experimental: true, items: [
-      { view: "modifiers", tour: "nav-modifiers", icon: Zap, labelKey: "progression.modifiers", accent: "yellow" },
+    { key: "sidebar.systems", items: [
       { view: "runes", tour: "nav-runes", icon: Hexagon, labelKey: "sidebar.runes", accent: "purple" },
       { view: "runes-config", tour: "nav-runes-config", icon: SlidersHorizontal, labelKey: "sidebar.runesConfig", accent: "purple" },
+      { view: "modifiers", tour: "nav-modifiers", icon: Zap, labelKey: "progression.modifiers", accent: "yellow" },
+    ] },
+    // Still [EXPERIMENTAL] in the framework (off by default there); collapsed by default.
+    { key: "sidebar.experiments", experimental: true, items: [
       { view: "chaos-arena", tour: "nav-chaos-arena", icon: Swords, labelKey: "sidebar.chaosArena" },
       { view: "seasonpass", tour: "nav-seasonpass", icon: Trophy, labelKey: "seasonpass.seasonPass" },
       { view: "world-events", tour: "nav-world-events", icon: Globe, labelKey: "sidebar.worldEvents" },

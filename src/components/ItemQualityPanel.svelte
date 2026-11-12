@@ -40,7 +40,7 @@
 
   function addQualityTier() {
     if (!qualityConfig) return;
-    qualityConfig.qualities.push({ id: "new-tier", name: "NEW", color: "#FFFFFF", chance: 0.1, minBonusPercent: 0, maxBonusPercent: 10, bonusMode: "all", perAttribute: true, exclusive: false, applicableItems: [] });
+    qualityConfig.qualities.push({ id: "new-tier", name: "NEW", color: "#FFFFFF", chance: 0.1, minBonusPercent: 5, maxBonusPercent: 25, bonusMode: "all", perAttribute: false, exclusive: true, applicableItems: [] });
     selectedQuality = qualityConfig.qualities.length - 1; markQualityChanged();
   }
 

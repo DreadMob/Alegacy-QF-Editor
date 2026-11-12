@@ -161,7 +161,6 @@
   interface ReputationConfig { npcs: Record<string, NpcReputation>; }
   let reputationConfig = $state<ReputationConfig | null>(null);
   let reputationPath = $state("");
-  let rankFiles = $state<{ path: string; data: any }[]>([]);
   let questIds = $state<string[]>([]);
   let npcCodes = $state<string[]>([]);
   let questFilter = $state("");
@@ -188,12 +187,11 @@
     if (!modPath) return;
     loading = true; error = "";
     try {
-      const [npcResult, dlgResult, langResult, repResult, rankResult, questResult] = await Promise.all([
+      const [npcResult, dlgResult, langResult, repResult, questResult] = await Promise.all([
         api.loadNpcs(modPath),
         api.loadDialogues(modPath),
         api.loadLocalization(modPath),
         api.loadReputation(modPath).catch(() => null),
-        api.loadRanks(modPath).catch(() => []),
         api.loadQuests(modPath).catch(() => []),
       ]);
       npcs = npcResult.map(n => ({ path: n.path, data: n.data, questGiver: n.quest_giver }));
@@ -213,12 +211,9 @@
         reputationPath = path;
         reputationConfig = data;
       }
-      // Load rank files
-      rankFiles = rankResult.map((r: any) => ({ path: r.path, data: r.data }));
       // Seed history baselines once everything is assigned
       for (const n of npcs) seedSnapshot(n.path, n.data);
       for (const d of dialogues) seedSnapshot(d.path, d.data);
-      for (const r of rankFiles) seedSnapshot(r.path, r.data);
       if (reputationPath && reputationConfig) seedSnapshot(reputationPath, reputationConfig);
       if (npcs.length > 0 && selected < 0) selected = 0;
       if (npcs.length === 0) error = t("npc.noNpcsFound", lang);
@@ -271,8 +266,7 @@
   function dataForPath(p: string): unknown {
     if (p === reputationPath) return reputationConfig;
     return npcs.find(n => n.path === p)?.data
-        ?? dialogues.find(d => d.path === p)?.data
-        ?? rankFiles.find(r => r.path === p)?.data;
+        ?? dialogues.find(d => d.path === p)?.data;
   }
 
   function markChanged(path?: string) {
@@ -284,6 +278,13 @@
     }
     npcs = [...npcs];
   }
+
+  // Dialogue triggers: vanilla ones, the quest giver's openers, or any quest action string (ConversablePatch.cs).
+  const DIALOGUE_TRIGGERS = [
+    "openquests", "openrerolldialog", "openserverinfo", "openruneawakening", "openpromocode", "openprivateshop",
+    "opentrade", "revealname", "giveitemstack", "playanimation", "takefrominventory", "repairheldtool", "repairheldarmor", "spawnentity", "attack", "closedialogue",
+    "acceptquest <questId>", "completequest <questId>", "openshop <shopId>", "opentransmog", "playsound <sound>", "discover <langKey>", "addjournalentry <loreCode> <chapterKey>", "addplayerattribute <key> <value>", "giveitem <item> <amount>", "teleportto <x> <y> <z>",
+  ];
 
   function updateQuestList(field: string, value: string) {
     if (!current?.questGiver) return;
@@ -300,6 +301,8 @@
     } else {
       current.questGiver.rotationpool.push(questId);
     }
+    // An empty pool is not "no pool": the framework then offers nothing from `quests`.
+    if (current.questGiver.rotationpool.length === 0) delete current.questGiver.rotationpool;
     markChanged();
   }
 
@@ -402,8 +405,6 @@
           markSaved(reputationPath, reputationConfig);
           continue;
         }
-        const rankFile = rankFiles.find(rf => rf.path === path);
-        if (rankFile) { await saveJsonFile(rankFile.path, rankFile.data); markSaved(rankFile.path, rankFile.data); continue; }
         const npc = npcs.find(n => n.path === path);
         if (npc) { syncQuestGiverToData(npc); await saveJsonFile(npc.path, npc.data); markSaved(npc.path, npc.data); continue; }
         const dlg = dialogues.find(d => d.path === path);
@@ -453,21 +454,6 @@
     markReputationChanged();
   }
 
-  // Rank files helpers
-  let repSubTab = $state<"npc" | "ranks">("npc");
-  function addRankFile() {
-    if (rankFiles.length === 0) rankFiles.push({ path: "", data: { reputationKey: "", ranks: [] } });
-    rankFiles[0].data.ranks.push({ nameKey: "", requiredReputation: 0 });
-    markRankChanged(); rankFiles = [...rankFiles];
-  }
-  function removeRankFile(idx: number) { if (rankFiles.length === 0) return; rankFiles[0].data.ranks.splice(idx, 1); markRankChanged(); rankFiles = [...rankFiles]; }
-  function markRankChanged() {
-    if (rankFiles.length > 0 && rankFiles[0].path) {
-      unsavedChanges.add(rankFiles[0].path);
-      unsavedChanges = new Set(unsavedChanges);
-    }
-    rankFiles = [...rankFiles];
-  }
 
   async function createNpc() {
     createNpcError = "";
@@ -519,8 +505,6 @@
     if (ni >= 0) { npcs[ni] = { ...npcs[ni], data: data as any }; touched = true; }
     const di = dialogues.findIndex(d => d.path === entry.filePath);
     if (di >= 0) { dialogues[di] = { ...dialogues[di], data: data as any }; dialogues = [...dialogues]; touched = true; }
-    const ri = rankFiles.findIndex(r => r.path === entry.filePath);
-    if (ri >= 0) { rankFiles[ri] = { ...rankFiles[ri], data }; rankFiles = [...rankFiles]; touched = true; }
     if (entry.filePath === reputationPath) { reputationConfig = data as any; touched = true; }
     if (touched) {
       unsavedChanges.add(entry.filePath); unsavedChanges = new Set(unsavedChanges);
@@ -600,7 +584,7 @@
               <Users size={20} class="text-emerald-400" />
               <h3 class="text-lg font-semibold text-zinc-100">{resolveDisplayName("npc", current.data.code, localizationData, lang) || current.data.code}</h3>
               <span class="text-[10px] font-mono text-zinc-500">{current.data.code}</span>
-              {#if current.questGiver?.trialactiveonly}<span class="text-[10px] bg-purple-500/10 text-purple-400 px-2 py-0.5 rounded border border-purple-500/20">Trial</span>{/if}
+              {#if current.questGiver?.trialactiveonly}<span class="text-[10px] bg-purple-500/10 text-purple-400 px-2 py-0.5 rounded border border-purple-500/20">Encounter</span>{/if}
             </div>
 
             <!-- Tabs -->
@@ -624,7 +608,7 @@
                   <div class="flex flex-col gap-0.5">
                     <span class="text-[10px] text-zinc-500 uppercase font-semibold">Max Available</span>
                     <span class="text-[9px] text-zinc-600 mb-0.5">{t("npc.maxSimultaneousQuests", lang)}</span>
-                    <input type="number" value={current.questGiver.maxavailablequests ?? 1} onchange={(e) => updateQgField("maxavailablequests", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" />
+                    <input type="number" value={current.questGiver.maxavailablequests ?? 0} onchange={(e) => updateQgField("maxavailablequests", (e.target as HTMLInputElement).value)} class="w-full text-sm mt-0.5" />
                   </div>
                   <div class="flex flex-col gap-0.5">
                     <span class="text-[10px] text-zinc-500 uppercase font-semibold">Chain Cooldown (days)</span>
@@ -672,12 +656,12 @@
                   </div>
                 </div>
                 <div class="flex flex-col gap-0.5">
-                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">Fixed Quests</span>
+                  <span class="text-[10px] text-zinc-500 uppercase font-semibold">Quests</span>
                   <span class="text-[9px] text-zinc-600 mb-0.5">{t("npc.fixedQuestsCommaSeparated", lang)}</span>
                   <AutocompleteInput value={(current.questGiver.quests || []).join(", ")} suggestions={questIds} placeholder="quest-id" className="w-full text-xs font-mono mt-0.5" onchange={(v) => updateQuestList("quests", v)} />
                 </div>
                 <div class="flex gap-6 pt-2">
-                  <BoolToggle value={current.questGiver.trialactiveonly ?? false} onchange={(v) => updateQgField("trialactiveonly", v ? "true" : "false")} label="Trial Only" description={t("npc.activeOnlyDuringTrial", lang)} />
+                  <BoolToggle value={current.questGiver.trialactiveonly ?? false} onchange={(v) => updateQgField("trialactiveonly", v ? "true" : "false")} label="Encounter only" description={t("npc.activeOnlyDuringTrial", lang)} />
                 </div>
               </div>
             {:else if tab === "config" && !current.questGiver}
@@ -824,23 +808,8 @@
                         </div>
                       </div>
                       <div><span class="text-[10px] text-zinc-500 uppercase">Trigger (action on this node)</span>
-                        <select value={currentComp.trigger || ""} onchange={(e) => updateDialogueComp("trigger", (e.target as HTMLSelectElement).value)} class="w-full text-xs mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300">
-                          <option value="">— none —</option>
-                          <option value="openquests">openquests — Open quest selection</option>
-                          <option value="closedialogue">closedialogue — Close dialogue</option>
-                          <option value="openui">openui — Open custom UI</option>
-                          <option value="playsound">playsound — Play sound</option>
-                          <option value="startquest">startquest — Start quest</option>
-                          <option value="completequest">completequest — Complete quest</option>
-                          <option value="discover">discover — Show discovery message</option>
-                          <option value="addjournal">addjournal — Add journal entry</option>
-                          <option value="teleport">teleport — Teleport player</option>
-                          <option value="giveitem">giveitem — Give item to player</option>
-                          <option value="setplayerattribute">setplayerattribute — Set attribute</option>
-                          <option value="addplayerattribute">addplayerattribute — Add attribute</option>
-                          <option value="opentrade">opentrade — Open trade window</option>
-                          <option value="openreroll">openreroll — Open reroll UI</option>
-                        </select>
+                        <AutocompleteInput value={currentComp.trigger || ""} suggestions={DIALOGUE_TRIGGERS} placeholder="— none —" className="w-full text-xs font-mono mt-0.5" onchange={(v) => updateDialogueComp("trigger", v.trim())} />
+                        <span class="text-[9px] text-zinc-600">{t("npc.dialogueTriggerHint", lang)}</span>
                       </div>
                       <div class="space-y-1.5">
                         <div class="flex items-center justify-between"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Text ({currentComp.text.length})</span><button onclick={() => { currentComp.text.push({ value: "langkey:new" }); markChanged(currentDialogue.path); }} class="text-[10px] text-zinc-600 hover:text-emerald-400">+add</button></div>
@@ -866,20 +835,9 @@
                                   {#if comp.code !== currentComp.code}<option value={comp.code}>{comp.code}</option>{/if}
                                 {/each}
                               </select>
-                              <select value={entry.trigger || ""} onchange={(e) => { if ((e.target as HTMLSelectElement).value) entry.trigger = (e.target as HTMLSelectElement).value; else delete entry.trigger; markChanged(currentDialogue.path); }} class="flex-1 text-[10px] bg-zinc-800 border border-zinc-700 rounded px-1.5 py-0.5 text-zinc-400">
-                                <option value="">trigger: none</option>
-                                <option value="openquests">openquests</option>
-                                <option value="closedialogue">closedialogue</option>
-                                <option value="openui">openui</option>
-                                <option value="playsound">playsound</option>
-                                <option value="startquest">startquest</option>
-                                <option value="completequest">completequest</option>
-                                <option value="discover">discover</option>
-                                <option value="addjournal">addjournal</option>
-                                <option value="giveitem">giveitem</option>
-                                <option value="opentrade">opentrade</option>
-                                <option value="openreroll">openreroll</option>
-                              </select>
+                              {#if entry.trigger}
+                                <button onclick={() => { if (!currentComp.trigger) currentComp.trigger = entry.trigger; delete entry.trigger; markChanged(currentDialogue.path); }} title={t("npc.textTriggerIgnored", lang)} class="text-[10px] text-yellow-500 hover:text-yellow-300 font-mono">⚠ {entry.trigger} → {t("npc.moveToNode", lang)}</button>
+                              {/if}
                             </div>
                           </div>
                         {/each}
@@ -897,37 +855,6 @@
             {/if}
 
             {#if tab === "reputation"}
-              <div class="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-md p-0.5 w-fit mb-4">
-                <button onclick={() => repSubTab = "npc"} class="px-3 py-1.5 rounded text-xs font-medium transition-colors {repSubTab === 'npc' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{t("npc.npcReputation", lang)}</button>
-                <button onclick={() => repSubTab = "ranks"} class="px-3 py-1.5 rounded text-xs font-medium transition-colors {repSubTab === 'ranks' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{t("npc.rankDefinitions", lang)}</button>
-              </div>
-
-              {#if repSubTab === "ranks"}
-                {#if rankFiles.length > 0}
-                  <div class="max-w-3xl space-y-4">
-                    <div class="flex items-center justify-between">
-                      <h3 class="text-base font-semibold text-zinc-100">{t("npc.reputationRanks", lang)}</h3>
-                      <button onclick={addRankFile} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {t("common.add", lang)}</button>
-                    </div>
-                    <div>
-                      <span class="text-[10px] text-zinc-500 uppercase block mb-1">Reputation Key</span>
-                      <input type="text" value={rankFiles[0].data.reputationKey || ""} onchange={(e) => { rankFiles[0].data.reputationKey = (e.target as HTMLInputElement).value; markRankChanged(); }} class="w-full text-xs font-mono" />
-                    </div>
-                    {#each rankFiles[0].data.ranks || [] as rank, idx}
-                      <div class="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded-md px-3 py-2">
-                        <div class="flex-1"><LangKeyInput value={rank.nameKey || ""} {lang} {localizationData} placeholder="rank-name-key" onchange={(v) => { rank.nameKey = v; markRankChanged(); }} oncreatekey={handleCreateLangKey} /></div>
-                        <input type="number" value={rank.requiredReputation || 0} onchange={(e) => { rank.requiredReputation = parseInt((e.target as HTMLInputElement).value) || 0; markRankChanged(); }} class="w-24 text-xs" placeholder="required rep" />
-                        <button onclick={() => removeRankFile(idx)} class="text-zinc-600 hover:text-red-400"><X size={12} /></button>
-                      </div>
-                    {/each}
-                    {#if (rankFiles[0].data.ranks || []).length === 0}
-                      <div class="text-sm text-zinc-600 italic py-2 text-center">{t("npc.noRanksClickAdd", lang)}</div>
-                    {/if}
-                  </div>
-                {:else}
-                  <div class="text-sm text-zinc-500 italic">{t("npc.noRankFilesFound", lang)}</div>
-                {/if}
-              {:else}
               {#if !reputationConfig}
                 <div class="text-sm text-zinc-500 italic">{t("npc.reputationJsonNotFound", lang)}</div>
               {:else if currentNpcReputation}
@@ -941,7 +868,6 @@
                     {t("npc.createReputation", lang)}
                   </button>
                 </div>
-              {/if}
               {/if}
             {/if}
 

@@ -149,7 +149,7 @@
     const f = currentFile();
     if (!f) return;
     if (f.data.shops[sIdx].cases) delete f.data.shops[sIdx].cases;
-    else f.data.shops[sIdx].cases = { pity: { radiantOpens: 0, abyssalOpens: 0 }, qualityWeights: { "1": [60, 30, 8, 2] } };
+    else f.data.shops[sIdx].cases = { pity: { radiantOpens: 15, abyssalOpens: 50 }, qualityWeights: { "1": [60, 30, 8, 2] } };
     markChanged(); shopFiles = [...shopFiles]; privateFiles = [...privateFiles];
   }
 
@@ -433,8 +433,8 @@
                             <div class="bg-zinc-900 border border-zinc-800 rounded-md p-2">
                               <span class="text-zinc-500 text-[10px] uppercase">Pity</span>
                               <div class="flex gap-2 mt-1">
-                                <span>Radiant: <input type="number" value={shop.cases.pity.radiantOpens || 0} onchange={(e) => { shop.cases.pity.radiantOpens = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-12 text-xs bg-zinc-950 border border-zinc-800 rounded px-1" /></span>
-                                <span>Abyssal: <input type="number" value={shop.cases.pity.abyssalOpens || 0} onchange={(e) => { shop.cases.pity.abyssalOpens = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-12 text-xs bg-zinc-950 border border-zinc-800 rounded px-1" /></span>
+                                <span>Radiant: <input type="number" value={shop.cases.pity.radiantOpens ?? 15} onchange={(e) => { const n = parseInt((e.target as HTMLInputElement).value); shop.cases.pity.radiantOpens = isNaN(n) ? 15 : n; markChanged(); }} class="w-12 text-xs bg-zinc-950 border border-zinc-800 rounded px-1" /></span>
+                                <span>Abyssal: <input type="number" value={shop.cases.pity.abyssalOpens ?? 50} onchange={(e) => { const n = parseInt((e.target as HTMLInputElement).value); shop.cases.pity.abyssalOpens = isNaN(n) ? 50 : n; markChanged(); }} class="w-12 text-xs bg-zinc-950 border border-zinc-800 rounded px-1" /></span>
                               </div>
                               <div class="mt-1">
                                 <span class="text-zinc-500 text-[9px] uppercase">Pity Def Prefix</span>
@@ -570,7 +570,7 @@
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[9px] text-zinc-500 uppercase font-semibold">Cost Per Unit</span>
-                        <input type="number" value={pf.data.customAllowance.costPerUnit || 1} onchange={(e) => { pf.data.customAllowance.costPerUnit = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs" />
+                        <input type="number" value={pf.data.customAllowance.costPerUnit ?? 0} onchange={(e) => { pf.data.customAllowance.costPerUnit = Math.max(0, parseInt((e.target as HTMLInputElement).value) || 0); markChanged(); }} class="w-full text-xs" />
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[9px] text-zinc-500 uppercase font-semibold">Default Qty</span>
@@ -578,7 +578,7 @@
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[9px] text-zinc-500 uppercase font-semibold">Max Qty</span>
-                        <input type="number" value={pf.data.customAllowance.maxQuantity || 100} onchange={(e) => { pf.data.customAllowance.maxQuantity = parseInt((e.target as HTMLInputElement).value) || 100; markChanged(); }} class="w-full text-xs" />
+                        <input type="number" value={pf.data.customAllowance.maxQuantity ?? 0} onchange={(e) => { pf.data.customAllowance.maxQuantity = Math.max(0, parseInt((e.target as HTMLInputElement).value) || 0); markChanged(); }} class="w-full text-xs" />
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[9px] text-zinc-500 uppercase font-semibold">Min Qty</span>
@@ -617,7 +617,7 @@
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[9px] text-zinc-500 uppercase font-semibold">Cost Per Unit</span>
-                        <input type="number" value={pf.data.customMaxAreas.costPerUnit || 1} onchange={(e) => { pf.data.customMaxAreas.costPerUnit = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs" />
+                        <input type="number" value={pf.data.customMaxAreas.costPerUnit ?? 0} onchange={(e) => { pf.data.customMaxAreas.costPerUnit = Math.max(0, parseInt((e.target as HTMLInputElement).value) || 0); markChanged(); }} class="w-full text-xs" />
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[9px] text-zinc-500 uppercase font-semibold">Default Qty</span>
@@ -625,7 +625,7 @@
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[9px] text-zinc-500 uppercase font-semibold">Max Qty</span>
-                        <input type="number" value={pf.data.customMaxAreas.maxQuantity || 50} onchange={(e) => { pf.data.customMaxAreas.maxQuantity = parseInt((e.target as HTMLInputElement).value) || 50; markChanged(); }} class="w-full text-xs" />
+                        <input type="number" value={pf.data.customMaxAreas.maxQuantity ?? 0} onchange={(e) => { pf.data.customMaxAreas.maxQuantity = Math.max(0, parseInt((e.target as HTMLInputElement).value) || 0); markChanged(); }} class="w-full text-xs" />
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[9px] text-zinc-500 uppercase font-semibold">Min Qty</span>

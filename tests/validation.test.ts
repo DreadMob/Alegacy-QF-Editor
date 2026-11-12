@@ -48,7 +48,8 @@ test("every quest template passes the framework rules", () => {
 
 // The framework's own packs, when its checkout sits next to this repo: no false alarms.
 test("framework quest packs raise no field, arg or random-target warnings", (t) => {
-  const quests = join(process.env.AQE_ROOT ?? ".", "..", "Alegacy-Quest-Framework", "quests");
+  const fw = process.env.AQF_FRAMEWORK_DIR ?? join(process.env.AQE_ROOT ?? ".", "..", "Alegacy-Quest-Framework");
+  const quests = join(fw, "quests");
   if (!existsSync(quests)) return t.skip("framework checkout not found");
   const files: string[] = [];
   const walk = (d: string) => {

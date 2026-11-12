@@ -43,7 +43,7 @@
 
   function addTier() {
     if (!config) return;
-    config.qualities.push({ id: "new-tier", name: "NEW", color: "#FFFFFF", chance: 0.1, minBonusPercent: 0, maxBonusPercent: 10, bonusMode: "all", perAttribute: true, exclusive: false, applicableItems: [] });
+    config.qualities.push({ id: "new-tier", name: "NEW", color: "#FFFFFF", chance: 0.1, minBonusPercent: 5, maxBonusPercent: 25, bonusMode: "all", perAttribute: false, exclusive: true, applicableItems: [] });
     selected = config.qualities.length - 1; markChanged();
   }
 

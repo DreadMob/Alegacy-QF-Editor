@@ -91,6 +91,23 @@
     touch();
   }
 
+  // The altar opens `knowledgeBooks` (several books merge into one window); `knowledgeBook` is the one-book form.
+  function altarBooks(): string[] {
+    const many = attrs.knowledgeBooks;
+    if (Array.isArray(many) && many.length) return many;
+    return attrs.knowledgeBook ? [attrs.knowledgeBook] : [];
+  }
+
+  function setAltarBooks(text: string) {
+    if (!current) return;
+    const ids = text.split(",").map((s) => s.trim()).filter((s) => s);
+    current.data.attributes = { ...(current.data.attributes ?? {}) };
+    const a = current.data.attributes;
+    if (ids.length === 1 && !Array.isArray(a.knowledgeBooks)) { a.knowledgeBook = ids[0]; }
+    else { delete a.knowledgeBook; if (ids.length) a.knowledgeBooks = ids; else delete a.knowledgeBooks; }
+    touch();
+  }
+
   function numInput(e: Event): number | undefined {
     const raw = (e.target as HTMLInputElement).value;
     if (raw.trim() === "") return undefined;
@@ -205,9 +222,10 @@
           {#if cls === "BlockKnowledgeAltar"}
             <div class="bg-zinc-900/50 border border-zinc-800 rounded-lg p-4 space-y-2">
               <h3 class="text-xs font-semibold text-zinc-400 uppercase tracking-wider">{t("altars.knowledge", lang)}</h3>
-              <span class="text-[10px] text-zinc-500 uppercase font-semibold">knowledgeBook</span>
-              <AutocompleteInput value={attrs.knowledgeBook ?? ""} suggestions={bookIds} onchange={(v: string) => setAttr("knowledgeBook", v)} />
-              {#if attrs.knowledgeBook && !bookIds.includes(attrs.knowledgeBook)}
+              <span class="text-[10px] text-zinc-500 uppercase font-semibold">knowledgeBooks</span>
+              <span class="text-[9px] text-zinc-600">{t("altars.booksHint", lang)}</span>
+              <AutocompleteInput value={altarBooks().join(", ")} suggestions={bookIds} onchange={(v: string) => setAltarBooks(v)} />
+              {#if altarBooks().some((b) => !bookIds.includes(b))}
                 <div class="text-[11px] text-yellow-500">{t("altars.unknownBook", lang)}</div>
               {/if}
             </div>

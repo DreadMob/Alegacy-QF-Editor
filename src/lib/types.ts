@@ -424,19 +424,19 @@ export const QUEST_OBJECTIVES: Record<string, { ru: string; en: string }> = {
   killactiontarget: { ru: "Убить отмеченную цель", en: "Kill marked target" },
   sequence: { ru: "Последовательность целей", en: "Sequence of objectives" },
   temporalstorm: { ru: "Пережить временные бури", en: "Survive temporal storms" },
-  killwithweapon: { ru: "Убить оружием типа", en: "Kill with weapon type" },
-  harvestcrop: { ru: "Собрать урожай", en: "Harvest crops" },
-  mineblock: { ru: "Добывать блоки", en: "Mine blocks" },
-  placeblock: { ru: "Размещать блоки", en: "Place blocks" },
-  fishcatch: { ru: "Поймать рыбу", en: "Catch fish" },
-  timer: { ru: "Таймер", en: "Timer gate" },
-  craftitem: { ru: "Скрафтить предметы", en: "Craft items" },
-  smeltitem: { ru: "Выплавить предметы", en: "Smelt items" },
+  killwithweapon: { ru: "Убить оружием типа (эксп.)", en: "Kill with weapon type (experimental)" },
+  harvestcrop: { ru: "Собрать урожай (эксп.)", en: "Harvest crops (experimental)" },
+  mineblock: { ru: "Добывать блоки (эксп.)", en: "Mine blocks (experimental)" },
+  placeblock: { ru: "Размещать блоки (эксп.)", en: "Place blocks (experimental)" },
+  fishcatch: { ru: "Поймать рыбу (эксп.)", en: "Catch fish (experimental)" },
+  timer: { ru: "Лимит времени на сдачу (эксп.)", en: "Turn-in time limit (experimental)" },
+  craftitem: { ru: "Скрафтить предметы (эксп.)", en: "Craft items (experimental)" },
+  smeltitem: { ru: "Выплавить предметы (эксп.)", en: "Smelt items (experimental)" },
   // Encounter objectives
   killactiveencounter: { ru: "Убить босса активного энкаунтера", en: "Kill the active encounter boss" },
-  timedkill: { ru: "Убить цель за отведённое время", en: "Kill target within time limit" },
-  defendpoint: { ru: "Защитить точку", en: "Defend point" },
-  escort: { ru: "Сопроводить сущность", en: "Escort entity" },
+  timedkill: { ru: "Убить цель за отведённое время (эксп.)", en: "Kill target within time limit (experimental)" },
+  defendpoint: { ru: "Защитить точку (эксп.)", en: "Defend point (experimental)" },
+  escort: { ru: "Сопроводить сущность (эксп., нужен Experiments.EscortObjective)", en: "Escort entity (experimental, needs Experiments.EscortObjective)" },
 };
 
 // QUEST_OBJECTIVE_CODES merges the labeled catalog above with every id the
@@ -457,16 +457,16 @@ export const QUEST_ACTIONS: Record<string, { ru: string; en: string }> = {
   completequest: { ru: "Завершить квест", en: "Complete quest" },
   despawnquestgiver: { ru: "Деспавн квестгивера", en: "Despawn quest giver" },
   openquests: { ru: "Открыть GUI выбора квестов", en: "Open quest selection GUI" },
-  trackboss: { ru: "Отслеживать босса", en: "Track boss distance" },
+  trackboss: { ru: "Трекер босса (устар., → trackencounter)", en: "Track boss (old, → trackencounter)" },
   playsound: { ru: "Воспроизвести звук", en: "Play sound" },
   preloadbossmusic: { ru: "Предзагрузить музыку босса", en: "Preload boss music" },
   // Items
   takeitem: { ru: "Забрать предмет", en: "Take item from player" },
   randomquestitem: { ru: "Случайный квестовый предмет", en: "Give random quest item" },
   giveitem: { ru: "Выдать предмет", en: "Give item" },
-  questitem: { ru: "Выдать action-предмет", en: "Give action item" },
-  giveactionitem: { ru: "Выдать action-предмет (alias)", en: "Give action item (alias)" },
-  consumeactionitem: { ru: "Потребить action-предмет", en: "Consume action item" },
+  questitem: { ru: "Выдать action-предмет (устар., → giveactionitem)", en: "Give action item (old, → giveactionitem)" },
+  giveactionitem: { ru: "Выдать action-предмет", en: "Give action item" },
+  consumeactionitem: { ru: "Потребить action-предмет (ничего не делает)", en: "Consume action item (does nothing)" },
   // Journal
   addjournalentry: { ru: "Добавить запись в журнал", en: "Add journal entry" },
   addvanillajournalentry: { ru: "Ванильная запись в журнал", en: "Add vanilla journal entry" },
@@ -479,11 +479,11 @@ export const QUEST_ACTIONS: Record<string, { ru: string; en: string }> = {
   removeplayerattribute: { ru: "Убрать атрибут игрока", en: "Remove player attribute" },
   healplayer: { ru: "Вылечить игрока", en: "Heal player" },
   allowcharselonce: { ru: "Разрешить смену персонажа", en: "Allow char selection once" },
-  addtraits: { ru: "Добавить черты", en: "Add traits" },
+  addtraits: { ru: "Добавить черты (ничего не делает)", en: "Add traits (does nothing)" },
   removetraits: { ru: "Убрать черты", en: "Remove traits" },
   // Objective helpers
   resetwalkdistance: { ru: "Сбросить пройденное расстояние", en: "Reset walk distance" },
-  checkobjective: { ru: "Форсировать проверку целей", en: "Force check objectives" },
+  checkobjective: { ru: "Форсировать проверку целей (ничего не делает)", en: "Force check objectives (does nothing)" },
   markinteraction: { ru: "Отметить взаимодействие", en: "Mark interaction" },
   markentityinteraction: { ru: "Отметить взаимодействие с сущностью", en: "Mark entity interaction" },
   randomkill: { ru: "Выбрать случайных мобов для убийства", en: "Roll random kill targets" },
@@ -497,20 +497,20 @@ export const QUEST_ACTIONS: Record<string, { ru: string; en: string }> = {
   spawnentitiesatplayer: { ru: "Спавн сущностей у игрока", en: "Spawn entities at player" },
   spawnany: { ru: "Случайный спавн сущности", en: "Spawn random entity" },
   spawnsmoke: { ru: "Спавн эффекта дыма", en: "Spawn smoke effect" },
-  recruitentity: { ru: "Завербовать сущность", en: "Recruit entity" },
+  recruitentity: { ru: "Завербовать сущность (ничего не делает)", en: "Recruit entity (does nothing)" },
   // Entity control
-  cycleentityanimation: { ru: "Сменить анимацию сущности", en: "Cycle entity animation" },
+  cycleentityanimation: { ru: "Сменить анимацию сущности (ничего не делает)", en: "Cycle entity animation (does nothing)" },
   damageentity: { ru: "Урон сущности", en: "Damage entity" },
   // UI
   showquiz: { ru: "Показать викторину", en: "Show quiz" },
-  closedialogue: { ru: "Закрыть диалог", en: "Close dialogue" },
+  closedialogue: { ru: "Закрыть диалог (ничего не делает)", en: "Close dialogue (does nothing)" },
   revealname: { ru: "Раскрыть имя NPC", en: "Reveal NPC name" },
   notify: { ru: "Показать уведомление", en: "Show notification" },
   showquestfinaldialog: { ru: "Финальный диалог квеста", en: "Show quest final dialog" },
   discover: { ru: "Сообщение об открытии", en: "Show discovery message" },
   opentransmog: { ru: "Открыть GUI трансмогрификации", en: "Open transmog GUI" },
   // World
-  cooldownblock: { ru: "Кулдаун блока", en: "Cooldown block" },
+  cooldownblock: { ru: "Кулдаун блока (ничего не делает)", en: "Cooldown block (does nothing)" },
   setquestgiverattribute: { ru: "Установить атрибут квестгивера", en: "Set quest giver attribute" },
   // Progression / currency
   addaspectlevel: { ru: "Добавить уровень аспекта", en: "Add aspect level" },
@@ -541,7 +541,7 @@ export const QUEST_ACTIONS: Record<string, { ru: string; en: string }> = {
   // Teleport / tracking
   teleportto: { ru: "Телепорт к точке", en: "Teleport to point" },
   trackencounter: { ru: "Трекер энкаунтера", en: "Track encounter" },
-  resetbosstrackergeneric: { ru: "Сбросить трекер босса", en: "Reset boss tracker" },
+  resetbosstrackergeneric: { ru: "Сбросить трекер босса (устар., → resetencountertracker)", en: "Reset boss tracker (old, → resetencountertracker)" },
   resetencountertracker: { ru: "Сбросить трекер энкаунтера", en: "Reset encounter tracker" },
   // Achievements / encounters
   fireachievementevent: { ru: "Событие достижения", en: "Fire achievement event" },
@@ -559,7 +559,9 @@ export const QUEST_ACTION_CODES = [...new Set([...Object.keys(QUEST_ACTIONS), ..
 
 // Old ids that still work (trackboss, questitem, rollkillobjectives …): valid, but not offered for new actions.
 export { DEPRECATED_ACTION_ALIASES };
-export const QUEST_ACTION_PICKER_CODES = QUEST_ACTION_CODES.filter(id => !(id in DEPRECATED_ACTION_ALIASES));
+// Registered by the framework but empty stubs (QuestActionArgs.cs "does nothing"): kept for old packs, not offered.
+export const NOOP_ACTIONS = new Set(["closedialogue", "recruitentity", "cycleentityanimation", "cooldownblock", "addtraits", "consumeactionitem", "checkobjective"]);
+export const QUEST_ACTION_PICKER_CODES = QUEST_ACTION_CODES.filter(id => !(id in DEPRECATED_ACTION_ALIASES) && !NOOP_ACTIONS.has(id));
 
 // Args a freshly added action starts with (the rest start empty).
 export const ACTION_DEFAULT_ARGS: Record<string, string[]> = {

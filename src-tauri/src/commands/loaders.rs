@@ -270,12 +270,8 @@ pub fn load_misc_configs(mod_path: String) -> MiscConfigs {
         if rp.is_file() && result.reroll.is_none() { if let Ok(d) = loader::read_json(&rp) { result.reroll = Some((rp.to_string_lossy().to_string(), d)); } }
         let pp = config.join("promocodes.json");
         if pp.is_file() && result.promo.is_none() { if let Ok(d) = loader::read_json(&pp) { result.promo = Some((pp.to_string_lossy().to_string(), d)); } }
-        // Load all questland configs (questland.json, questland-*.json, or questland/ folder)
-        let ql = config.join("questland.json");
-        if ql.is_file() { if let Ok(d) = loader::read_json(&ql) { result.questlands.push((ql.to_string_lossy().to_string(), d)); } }
-        // Also check for questland/ directory with multiple configs
-        let ql_dir = config.join("questland");
-        if ql_dir.is_dir() { for f in loader::find_json_files(&ql_dir) { if let Ok(d) = loader::read_json(&f) { result.questlands.push((f.to_string_lossy().to_string(), d)); } } }
+        // Every config/questland* (file or folder), like the framework's GetMany("config/questland")
+        for f in loader::find_config_prefixed(&config, "questland") { if let Ok(d) = loader::read_json(&f) { result.questlands.push((f.to_string_lossy().to_string(), d)); } }
         let qz = config.join("quizzes");
         if qz.is_dir() { for f in loader::find_json_files(&qz) { if let Ok(d) = loader::read_json(&f) { if d.get("id").is_some() { result.quizzes.push((f.to_string_lossy().to_string(), d)); } } } }
     }

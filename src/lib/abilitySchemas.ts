@@ -26,8 +26,8 @@ export const FIELD_TOOLTIPS: Record<string, { ru: string; en: string }> = {
     en: "Ability activates when boss HP drops below this fraction (1 = 100%, 0.5 = 50%)",
   },
   minTier: {
-    ru: "Минимальный тир испытания, при котором эта стадия активна. 0 = без ограничений. Используется Hollow Trials для распределения по тирм.",
-    en: "Minimum trial tier required for this stage. 0 = no restriction. Used by Hollow Trials to gate stages by tier.",
+    ru: "Минимальный тир энкаунтера (bosses[].tierSet энкаунтера с тирами), с которого стадия активна. 0 = без ограничений.",
+    en: "Minimum encounter tier (bosses[].tierSet of a tiered summon encounter) for this stage. 0 = no restriction.",
   },
   minTargetRange: {
     ru: "Минимальная дистанция до цели для активации способности",

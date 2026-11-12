@@ -29,7 +29,7 @@
   }
 
   function addSeal() {
-    const f = files[0] || currentFile();
+    const f = currentFile() || files[0];
     if (!f) return;
     if (!f.data.collections) f.data.collections = [];
     f.data.collections.push({
@@ -215,6 +215,14 @@
     { value: "rune", label: "rune — " + (t("achievements.runeEquip", lang)) },
     { value: "runelevel", label: "runelevel — " + (t("achievements.runeLevel", lang)) },
     { value: "encounter", label: "encounter — " + (t("achievements.encounter", lang)) },
+    { value: "bossaura", label: "bossaura — " + (t("achievements.bossAura", lang)) },
+    { value: "bounty", label: "bounty — " + (t("achievements.bounty", lang)) },
+    { value: "bountypost", label: "bountypost — " + (t("achievements.bountyPost", lang)) },
+    { value: "bountyfulfilled", label: "bountyfulfilled — " + (t("achievements.bountyFulfilled", lang)) },
+    { value: "petunlock", label: "petunlock — " + (t("achievements.petUnlock", lang)) },
+    { value: "petfeed", label: "petfeed — " + (t("achievements.petFeed", lang)) },
+    { value: "petpet", label: "petpet — " + (t("achievements.petPet", lang)) },
+    { value: "petfriendship", label: "petfriendship — " + (t("achievements.petFriendship", lang)) },
   ]);
 
   const rarities = $derived([
@@ -223,6 +231,8 @@
     { value: 2, label: "2 — " + (t("achievements.rare", lang)) },
     { value: 3, label: "3 — " + (t("achievements.epic", lang)) },
     { value: 4, label: "4 — " + (t("achievements.legendary", lang)) },
+    { value: 5, label: "5 — " + (t("achievements.mythic", lang)) },
+    { value: 6, label: "6 — " + (t("achievements.archaic", lang)) },
   ]);
 
   function addAchievement() {
@@ -315,7 +325,7 @@
   }
 
   function addCollection() {
-    const f = files[0] || currentFile();
+    const f = currentFile() || files[0];
     if (!f) return;
     if (!f.data.collections) f.data.collections = [];
     f.data.collections.push({
@@ -324,7 +334,7 @@
       description: "",
       icon: "📜",
       isSeal: false,
-      bonusPoints: 0,
+      bonusPoints: 50,
       achievements: []
     });
     markChanged(); files = [...files];
@@ -373,7 +383,7 @@
   function addTitle() {
     const tf = currentTitleFile();
     if (!tf) return;
-    const domain = tf.path.split(/[\\/]/).find((p: string) => p === "albase" || p === "alstory") || "albase";
+    const domain = tf.path.replace(/\\/g, "/").match(/assets\/([^/]+)\/config\//)?.[1] || "albase";
     const id = `${domain}:title-new-${Date.now() % 10000}`;
     tf.data[id] = {
       titleKey: id,
@@ -849,7 +859,7 @@
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[10px] text-zinc-500 uppercase font-semibold">Bonus Points</span>
                         <span class="text-[9px] text-zinc-600 mb-0.5">{t("achievements.bonusPointsForCompletion", lang)}</span>
-                        <input type="number" value={col.data.bonusPoints || 0} onchange={(e) => { col.data.bonusPoints = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" />
+                        <input type="number" value={col.data.bonusPoints ?? 50} onchange={(e) => { col.data.bonusPoints = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" />
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[10px] text-zinc-500 uppercase font-semibold">Title Reward</span>

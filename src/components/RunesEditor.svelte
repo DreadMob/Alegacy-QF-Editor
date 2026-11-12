@@ -1,6 +1,7 @@
 <script lang="ts">
   import { RefreshCw, Save, Plus, X, AlertCircle, Trash2, Hexagon, ChevronDown, ChevronRight, Sparkles, Zap, Flame, Shield } from "@lucide/svelte";
-  import { saveJsonFile, api } from "../lib/fileService";
+  import { invoke } from "@tauri-apps/api/core";
+  import { saveJsonFile, api, parseJsonText } from "../lib/fileService";
   import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
   import { t, type Lang } from "../lib/i18n";
   import { resolveDisplayName } from "../lib/displayNames";
@@ -25,10 +26,19 @@
   let localizationData = $state<Record<string, Record<string, string>>>({});
   let coreRuneIds = $state<string[]>([]);
   let allRuneIds = $state<string[]>([]);
+  let abilityDefIds = $state<string[]>([]);
+  let encounterIds = $state<string[]>([]);
+  /** JSON text of each file as loaded/saved, so Save writes only files that changed. */
+  let savedText = $state<Record<string, string>>({});
+  let newFileName = $state("");
+  let jsonErrors = $state<Set<string>>(new Set());
 
-  const RARITIES = ["common", "rare", "legendary"];
+  // Value lists mirror the framework (RuneDef.cs and the code that reads each field).
+  // Open lists (any string works in game) are edited as free text with these suggestions.
+  const RARITIES = ["common", "rare", "epic", "legendary"]; // display only
   const RUNE_TYPES = ["core", "shard"];
-  const ATTUNEMENTS = ["neutral", "void", "fire", "ice", "storm"];
+  // GetAttunementColor + wiki: any other value gets a neutral colour
+  const ATTUNEMENTS = ["neutral", "void", "moon", "bone", "sand", "fire", "ember", "ice", "frost", "storm", "nature", "verdant"];
 
   const STAT_KEYS = [
     "attackpower", "walkspeed", "protection", "critchance", "critdamage",
@@ -38,17 +48,28 @@
   ];
 
   const PROC_TRIGGERS = ["onHit", "onDamaged", "onKill", "onHealthBelow"];
-  const PROC_EFFECTS = ["repulse", "shield", "lifeDrain", "dash", "woundedMark"];
+  // RuneProcPatches.MapRuneEffectType; other names go straight to the ability effect registry
+  const PROC_EFFECTS = ["repulse", "shield", "lifeDrain", "woundedMark", "dash", "voidZone", "voidBarrage", "teleport", "knockback", "shardSwarm", "sandWave"];
 
-  const ABILITY_TYPES = ["dash", "lifeDrainNova", "shield", "repulse", "teleport", "voidzone", "voidbarrage", "randomteleport", "hook", "grab"];
-  const AURA_TYPES = ["oxygenDrain", "repulsion", "intoxication", "despair", "damageShield"];
+  // RuneAbilityMapper.MapEffectType + pack handlers; ignored when defId is set
+  const ABILITY_TYPES = ["hook", "grab", "dash", "sandwave", "shardswarm", "sandanchor", "voidzone", "voidbarrage", "randomteleport", "lifedrainnova", "moonleap", "smallmoon", "fallingstar", "trackboss", "tracktrial", "trackencounter", "trackduatgate", "trackmoon"];
+  // RuneAbilitySystem.Auras (compared case-insensitively)
+  const AURA_TYPES = ["repulsion", "oxygenDrain", "despair", "voidGrasp", "decay"];
   const MODIFIER_TYPES = ["unlock", "lock", "enhance", "modify", "reduceCooldown", "addProc", "addAura"];
   const CAST_STYLES = ["sphere", "vortex", "ring", "pillar", "aura"];
-  const ICON_TYPES = ["voidrift", "crown", "flame", "frost", "storm", "shadow", "nature", "arcane"];
+  // IconKey("vsquest:rune-core-<iconType>") in Gui/Icons/RuneCores
+  const ICON_TYPES = ["voidrift", "crown", "wardenshield", "sandstorm", "sandswarm", "ankh", "fendisc"];
 
   let currentFile = $derived(runeFiles[selectedFile]);
   let currentRunes = $derived(currentFile?.data?.runes || []);
   let currentRune = $derived(currentRunes[selectedRune] || null);
+  /** Ability ids an aspect's modifiers can target: its compatible core's, else every core's. */
+  let coreAbilityIds = $derived.by(() => {
+    const all = runeFiles.flatMap((f) => (f.data?.runes || []) as any[]);
+    const core = currentRune?.compatibleCore ? all.find((r) => r?.id === currentRune.compatibleCore) : null;
+    const src = core ? [core] : all.filter((r) => r?.type === "core");
+    return [...new Set(src.flatMap((r) => (r.activeAbilities || []).map((a: any) => a?.id)).filter(Boolean))] as string[];
+  });
 
   function toggleRune(idx: number) {
     if (expandedRune.has(idx)) expandedRune.delete(idx);
@@ -75,11 +96,20 @@
     if (!modPath) return;
     loading = true; error = "";
     try {
-      const [runes, loc] = await Promise.all([
+      const [runes, loc, configs, encounters] = await Promise.all([
         api.loadRunes(modPath),
         api.loadLocalization(modPath).catch(() => []),
+        api.loadFrameworkConfigs(modPath).catch(() => []),
+        api.loadEncounters(modPath).catch(() => []),
       ]);
       runeFiles = runes.map((r: any) => ({ path: r.path, data: r.data }));
+      savedText = Object.fromEntries(runeFiles.map((f) => [f.path, JSON.stringify(f.data)]));
+      // defId → config/abilities/*.json `{ abilities: [{ id }] }` (AbilitySystem)
+      abilityDefIds = [...new Set(configs
+        .filter((c) => c.relative_path.startsWith("abilities/"))
+        .flatMap((c) => (Array.isArray(c.data?.abilities) ? c.data.abilities : []).map((a: any) => a?.id))
+        .filter((id: any): id is string => typeof id === "string" && id.length > 0))].sort();
+      encounterIds = [...new Set(encounters.map((e: any) => e.data?.encounterId).filter((id: any) => typeof id === "string" && id))].sort() as string[];
       coreRuneIds = runeFiles.flatMap((f: any) => (f.data?.runes || []).filter((r: any) => r.type === "core").map((r: any) => r.id)).filter((id: string) => id);
       allRuneIds = runeFiles.flatMap((f: any) => (f.data?.runes || []).map((r: any) => r.id)).filter((id: string) => id);
       if (runeFiles.length > 0 && selectedFile >= runeFiles.length) selectedFile = 0;
@@ -103,7 +133,13 @@
   async function save() {
     saveStatus = "...";
     try {
-      for (const f of runeFiles) await saveJsonFile(f.path, f.data, false);
+      // Each rune stays in its own file; untouched files are not rewritten (the writer keeps unknown keys/layout).
+      for (const f of runeFiles) {
+        const text = JSON.stringify(f.data);
+        if (savedText[f.path] === text) continue;
+        await saveJsonFile(f.path, f.data, false);
+        savedText[f.path] = text;
+      }
       markSaved(scopeKey(), snapshot());
       unsaved = false; saveStatus = t("common.saved", lang);
       setTimeout(() => saveStatus = "", 3000);
@@ -121,8 +157,7 @@
       rarity: "common",
       type: "shard",
       attunement: "neutral",
-      maxLevel: 10,
-      baseXpPerLevel: 100,
+      maxLevel: 5,
       effects: [],
       procs: [],
       activeAbilities: [],
@@ -177,7 +212,7 @@
   function addAbility() {
     if (!currentRune) return;
     if (!currentRune.activeAbilities) currentRune.activeAbilities = [];
-    currentRune.activeAbilities.push({ id: "new-ability", nameLangKey: "", descriptionLangKey: "", abilityType: "dash", cooldownSeconds: 30, cost: 0, params: {}, paramsPerLevel: {} });
+    currentRune.activeAbilities.push({ id: "new-ability", nameLangKey: "", descriptionLangKey: "", defId: "", cooldownSeconds: 30, cost: 0, params: {}, paramsPerLevel: {} });
     markChanged();
   }
   function removeAbility(idx: number) { if (!currentRune) return; currentRune.activeAbilities.splice(idx, 1); markChanged(); }
@@ -245,14 +280,45 @@
     markChanged();
   }
 
+  /** Optional object/array field edited as JSON text (effects, sounds, procDef, auraDef, bossCurrency). */
+  function jsonFieldText(value: any): string {
+    return value === undefined || value === null ? "" : JSON.stringify(value, null, 2);
+  }
+  function setJsonField(target: any, key: string, text: string, errKey: string) {
+    if (!target) return;
+    const next = new Set(jsonErrors);
+    if (text.trim() === "") { delete target[key]; next.delete(errKey); jsonErrors = next; markChanged(); return; }
+    try { target[key] = parseJsonText(text); next.delete(errKey); markChanged(); }
+    catch { next.add(errKey); }
+    jsonErrors = next;
+  }
+  /** Optional string field: an empty value removes the key instead of writing "". */
+  function setOptional(target: any, key: string, value: string) {
+    if (!target) return;
+    if (value.trim() === "") delete target[key]; else target[key] = value;
+    markChanged();
+  }
+
+  /** Where the file sits relative to its config folder, e.g. "runes/bone-crown.json" or "runes.json (legacy)". */
+  function fileLabel(path: string): string {
+    const norm = path.replace(/\\/g, "/");
+    const m = norm.match(/\/assets\/([^/]+)\/config\/(.+)$/);
+    const rel = m ? m[2] : norm.split("/").pop() || norm;
+    return rel === "runes.json" ? `runes.json (${t("runes.legacy", lang)})` : rel.replace(/^runes\//, "");
+  }
+
   async function createRunesFile() {
     if (!modPath) return;
     try {
       const defaultData = { runes: [] };
-      const newPath = await api.createRunesFile(modPath, defaultData);
+      const name = newFileName.trim() || "runes";
+      const newPath = await invoke<string>("create_runes_file", { modPath, data: defaultData, name });
       runeFiles = [...runeFiles, { path: newPath, data: defaultData }];
+      savedText = { ...savedText, [newPath]: JSON.stringify(defaultData) };
       selectedFile = runeFiles.length - 1;
-      unsaved = false;
+      selectedRune = 0;
+      newFileName = "";
+      error = "";
     } catch (e: any) { error = e?.message || e; }
   }
 
@@ -261,6 +327,9 @@
     fire: "text-orange-400",
     ice: "text-amber-400",
     storm: "text-yellow-400",
+    bone: "text-zinc-100",
+    sand: "text-orange-300",
+    moon: "text-sky-300",
     neutral: "text-zinc-400",
   };
 
@@ -276,14 +345,18 @@
 <div class="h-full flex flex-col">
   <div class="flex items-center gap-3 px-6 py-3 border-b border-zinc-800 bg-zinc-950">
     <h2 class="text-sm font-semibold text-zinc-100 flex items-center gap-2"><Hexagon size={16} class="text-purple-400" />{t("runes.runeEditor", lang)}</h2>
-    {#if runeFiles.length > 1}
-      <div class="flex gap-1 ml-3">
+    {#if runeFiles.length > 0}
+      <div class="flex flex-wrap gap-1 ml-3 min-w-0">
         {#each runeFiles as f, i}
-          <button onclick={() => selectedFile = i} class="px-2.5 py-1 rounded text-xs font-medium transition-colors {selectedFile === i ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{f.path.split(/[\\/]/).pop()}</button>
+          <button onclick={() => { if (selectedFile !== i) { selectedFile = i; selectedRune = 0; } }} title={f.path} class="px-2.5 py-1 rounded text-xs font-medium font-mono transition-colors {selectedFile === i ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}">{fileLabel(f.path)} <span class="text-[10px] text-zinc-500">({f.data?.runes?.length || 0})</span></button>
         {/each}
       </div>
     {/if}
     <div class="ml-auto flex items-center gap-2">
+      {#if runeFiles.length > 0}
+        <input type="text" bind:value={newFileName} placeholder={t("runes.newFileName", lang)} title={t("runes.newFileHint", lang)} onkeydown={(e) => { if (e.key === "Enter") createRunesFile(); }} class="w-36 text-xs font-mono bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5" />
+        <button onclick={createRunesFile} title={t("runes.newFileHint", lang)} class="flex items-center gap-1 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-emerald-400 px-2 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("runes.newFile", lang)}</button>
+      {/if}
       <button onclick={load} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
       {#if unsaved}<button onclick={save} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("common.save", lang)}</button>{/if}
     </div>
@@ -321,6 +394,7 @@
               <Hexagon size={20} class={attunementColors[currentRune.attunement] || "text-zinc-400"} />
               <h3 class="text-lg font-semibold text-zinc-100">{resolveDisplayName("rune", currentRune.id, localizationData, lang) || currentRune.id}</h3>
               <span class="text-[10px] font-mono text-zinc-500">{currentRune.id}</span>
+              <span class="text-[10px] font-mono text-zinc-600 bg-zinc-900 border border-zinc-800 rounded px-1.5 py-0.5" title={currentFile.path}>{fileLabel(currentFile.path)}</span>
               <button onclick={() => removeRune(selectedRune)} class="ml-auto p-1.5 text-zinc-500 hover:text-red-400 hover:bg-red-500/10 rounded"><Trash2 size={14} /></button>
             </div>
 
@@ -338,24 +412,26 @@
               </div>
               <div class="flex flex-col gap-0.5">
                 <span class="text-[10px] text-zinc-500 uppercase font-semibold">Rarity</span>
-                <select value={currentRune.rarity || "common"} onchange={(e) => updateRuneField("rarity", (e.target as HTMLSelectElement).value)} class="w-full text-sm">
-                  {#each RARITIES as r}<option value={r}>{r}</option>{/each}
-                </select>
+                <AutocompleteInput value={currentRune.rarity || ""} suggestions={RARITIES} placeholder="common" className="w-full text-sm font-mono" onchange={(v) => setOptional(currentRune, "rarity", v)} />
               </div>
               <div class="flex flex-col gap-0.5">
                 <span class="text-[10px] text-zinc-500 uppercase font-semibold">Attunement</span>
-                <select value={currentRune.attunement || "neutral"} onchange={(e) => updateRuneField("attunement", (e.target as HTMLSelectElement).value)} class="w-full text-sm">
-                  {#each ATTUNEMENTS as a}<option value={a}>{a}</option>{/each}
-                </select>
+                <AutocompleteInput value={currentRune.attunement || ""} suggestions={ATTUNEMENTS} placeholder="neutral" className="w-full text-sm font-mono" onchange={(v) => setOptional(currentRune, "attunement", v)} />
               </div>
               <div class="flex flex-col gap-0.5">
                 <span class="text-[10px] text-zinc-500 uppercase font-semibold">Max Level</span>
-                <input type="number" value={currentRune.maxLevel ?? 10} onchange={(e) => updateRuneField("maxLevel", parseInt((e.target as HTMLInputElement).value) || 10)} class="w-full text-sm" />
+                <input type="number" value={currentRune.maxLevel ?? 5} onchange={(e) => updateRuneField("maxLevel", parseInt((e.target as HTMLInputElement).value) || 5)} class="w-full text-sm" />
               </div>
-              <div class="flex flex-col gap-0.5">
-                <span class="text-[10px] text-zinc-500 uppercase font-semibold">Base XP/Level</span>
-                <input type="number" value={currentRune.baseXpPerLevel ?? 100} onchange={(e) => updateRuneField("baseXpPerLevel", parseInt((e.target as HTMLInputElement).value) || 100)} class="w-full text-sm" />
-              </div>
+              {#if currentRune.baseXpPerLevel !== undefined}
+                <!-- Not a RuneDef field: the game ignores it. Shown only so existing data is not hidden. -->
+                <div class="flex flex-col gap-0.5" title={t("runes.unusedField", lang)}>
+                  <span class="text-[10px] text-zinc-600 uppercase font-semibold line-through">Base XP/Level</span>
+                  <div class="flex gap-1">
+                    <input type="number" value={currentRune.baseXpPerLevel} onchange={(e) => updateRuneField("baseXpPerLevel", parseInt((e.target as HTMLInputElement).value) || 0)} class="w-full text-sm opacity-60" />
+                    <button onclick={() => { delete currentRune.baseXpPerLevel; markChanged(); }} class="p-1 text-zinc-500 hover:text-red-400" title={t("runes.unusedField", lang)}><X size={12} /></button>
+                  </div>
+                </div>
+              {/if}
             </div>
 
             <!-- Lang keys -->
@@ -396,10 +472,11 @@
               </div>
               <div class="flex flex-col gap-0.5">
                 <span class="text-[10px] text-zinc-500 uppercase font-semibold">Icon Type</span>
-                <select value={currentRune.iconType || ""} onchange={(e) => updateRuneField("iconType", (e.target as HTMLSelectElement).value)} class="w-full text-sm">
-                  <option value="">—</option>
-                  {#each ICON_TYPES as it}<option value={it}>{it}</option>{/each}
-                </select>
+                <AutocompleteInput value={currentRune.iconType || ""} suggestions={ICON_TYPES} placeholder="—" className="w-full text-sm font-mono" onchange={(v) => setOptional(currentRune, "iconType", v)} />
+              </div>
+              <div class="flex flex-col gap-0.5">
+                <span class="text-[10px] text-zinc-500 uppercase font-semibold">Icon Asset</span>
+                <input type="text" value={currentRune.iconAsset || ""} onchange={(e) => setOptional(currentRune, "iconAsset", (e.target as HTMLInputElement).value)} class="w-full text-sm font-mono" placeholder="modid:textures/gui/runes/x.png" title={t("runes.iconAssetHint", lang)} />
               </div>
               <div class="flex flex-col gap-0.5">
                 <span class="text-[10px] text-zinc-500 uppercase font-semibold">Fixed Aspect Slots</span>
@@ -412,7 +489,17 @@
               <div class="flex items-end pb-1">
                 <BoolToggle value={currentRune.noEquipCooldown || false} onchange={(v) => updateRuneField("noEquipCooldown", v)} label="No Equip Cooldown" description={t("runes.skipEquipCooldown", lang)} />
               </div>
+              <div class="flex items-end pb-1">
+                <BoolToggle value={currentRune.abilitiesFromAspects || false} onchange={(v) => { if (v) currentRune.abilitiesFromAspects = true; else delete currentRune.abilitiesFromAspects; markChanged(); }} label="Abilities From Aspects" description={t("runes.abilitiesFromAspects", lang)} />
+              </div>
             </div>
+
+            {#if currentRune.type === "core" || currentRune.bossCurrency}
+              <div class="flex flex-col gap-0.5">
+                <span class="text-[10px] text-zinc-500 uppercase font-semibold">Boss Currency <span class="normal-case font-normal text-zinc-600">— {t("runes.bossCurrencyHint", lang)}</span></span>
+                <textarea value={jsonFieldText(currentRune.bossCurrency)} onchange={(e) => setJsonField(currentRune, "bossCurrency", (e.target as HTMLTextAreaElement).value, "bossCurrency")} rows={Math.min(10, Math.max(2, jsonFieldText(currentRune.bossCurrency).split("\n").length))} placeholder={'{ "albase:trial:*": { "amount": 12, "tierAmounts": { "1": 12 }, "fallback": false } }'} class="w-full text-[10px] font-mono bg-zinc-800 border rounded px-1.5 py-0.5 {jsonErrors.has("bossCurrency") ? 'border-red-500/70' : 'border-zinc-700'}"></textarea>
+              </div>
+            {/if}
 
             <!-- Case section -->
             <div class="border border-zinc-800 rounded-lg overflow-hidden">
@@ -429,11 +516,11 @@
                     <div class="grid grid-cols-2 lg:grid-cols-3 gap-3">
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[9px] text-zinc-500 uppercase">Cost</span>
-                        <input type="number" value={currentRune.case.cost ?? 0} onchange={(e) => { currentRune.case.cost = parseInt((e.target as HTMLInputElement).value) || 0; markChanged(); }} class="w-full text-xs" />
+                        <input type="number" value={currentRune.case.cost ?? 1} onchange={(e) => { const v = parseInt((e.target as HTMLInputElement).value); currentRune.case.cost = Number.isFinite(v) ? v : 1; markChanged(); }} class="w-full text-xs" />
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[9px] text-zinc-500 uppercase">Open Duration (s)</span>
-                        <input type="number" step="0.1" value={currentRune.case.openDurationSeconds ?? 2} onchange={(e) => { currentRune.case.openDurationSeconds = parseFloat((e.target as HTMLInputElement).value) || 2; markChanged(); }} class="w-full text-xs" />
+                        <input type="number" step="0.1" value={currentRune.case.openDurationSeconds ?? 5} onchange={(e) => { const v = parseFloat((e.target as HTMLInputElement).value); currentRune.case.openDurationSeconds = Number.isFinite(v) ? v : 5; markChanged(); }} class="w-full text-xs" />
                       </div>
                       <div class="flex flex-col gap-0.5">
                         <span class="text-[9px] text-zinc-500 uppercase">Title Lang Key</span>
@@ -454,7 +541,7 @@
                     </div>
                     <button onclick={() => { delete currentRune.case; markChanged(); runeFiles = [...runeFiles]; }} class="text-[10px] text-red-400 hover:text-red-300">{t("runes.removeCase", lang)}</button>
                   {:else}
-                    <button onclick={() => { currentRune.case = { cost: 100, openDurationSeconds: 2, titleLangKey: "", rewardRuneIds: [] }; markChanged(); runeFiles = [...runeFiles]; }} class="text-xs text-emerald-400 hover:text-emerald-300">+ {t("runes.addCase", lang)}</button>
+                    <button onclick={() => { currentRune.case = { cost: 1, openDurationSeconds: 5, rewardRuneIds: [] }; markChanged(); runeFiles = [...runeFiles]; }} class="text-xs text-emerald-400 hover:text-emerald-300">+ {t("runes.addCase", lang)}</button>
                   {/if}
                 </div>
               {/if}
@@ -515,10 +602,9 @@
                       <div class="flex items-center gap-2">
                         <select value={proc.trigger || ""} onchange={(e) => updateProc(idx, "trigger", (e.target as HTMLSelectElement).value)} class="text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-amber-400">
                           {#each PROC_TRIGGERS as pt}<option value={pt}>{pt}</option>{/each}
+                          {#if proc.trigger && !PROC_TRIGGERS.includes(proc.trigger)}<option value={proc.trigger}>{proc.trigger}</option>{/if}
                         </select>
-                        <select value={proc.effectType || ""} onchange={(e) => updateProc(idx, "effectType", (e.target as HTMLSelectElement).value)} class="text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-orange-400">
-                          {#each PROC_EFFECTS as pe}<option value={pe}>{pe}</option>{/each}
-                        </select>
+                        <div class="w-44"><AutocompleteInput value={proc.effectType || ""} suggestions={PROC_EFFECTS} placeholder="effectType" className="text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-orange-400" onchange={(v) => updateProc(idx, "effectType", v)} /></div>
                         <button onclick={() => removeProc(idx)} class="ml-auto p-1 text-zinc-500 hover:text-red-400 rounded"><X size={12} /></button>
                       </div>
                       <div class="grid grid-cols-3 gap-2">
@@ -575,10 +661,17 @@
                     <div class="bg-zinc-900 border border-zinc-800 rounded p-3 space-y-2">
                       <div class="flex items-center gap-2">
                         <input type="text" value={ab.id || ""} onchange={(e) => updateAbility(idx, "id", (e.target as HTMLInputElement).value)} class="text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-amber-400 flex-1" placeholder="ability-id" list="ability-ids" />
-                        <select value={ab.abilityType || ""} onchange={(e) => updateAbility(idx, "abilityType", (e.target as HTMLSelectElement).value)} class="text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-orange-400">
-                          {#each ABILITY_TYPES as at}<option value={at}>{at}</option>{/each}
-                        </select>
                         <button onclick={() => removeAbility(idx)} class="p-1 text-zinc-500 hover:text-red-400 rounded"><X size={12} /></button>
+                      </div>
+                      <div class="grid grid-cols-2 gap-2">
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500" title={t("runes.defIdHint", lang)}>Def ID <span class="text-zinc-600">(config/abilities)</span></span>
+                          <AutocompleteInput value={ab.defId || ""} suggestions={abilityDefIds} placeholder="ability def id" className="w-full text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-emerald-400" onchange={(v) => setOptional(ab, "defId", v)} />
+                        </div>
+                        <div class="flex flex-col gap-0.5 {ab.defId ? 'opacity-50' : ''}">
+                          <span class="text-[9px] text-zinc-500" title={t("runes.abilityTypeHint", lang)}>Ability Type{#if ab.defId} <span class="text-zinc-600">({t("runes.ignoredWithDefId", lang)})</span>{/if}</span>
+                          <AutocompleteInput value={ab.abilityType || ""} suggestions={ABILITY_TYPES} placeholder="abilityType" className="w-full text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-orange-400" onchange={(v) => setOptional(ab, "abilityType", v)} />
+                        </div>
                       </div>
                       <div class="grid grid-cols-2 gap-2">
                         <div class="flex flex-col gap-0.5">
@@ -603,7 +696,7 @@
                       <div class="grid grid-cols-3 gap-2">
                         <div class="flex flex-col gap-0.5">
                           <span class="text-[9px] text-zinc-500">Unlock Level</span>
-                          <input type="number" value={ab.unlockLevel ?? 0} onchange={(e) => updateAbility(idx, "unlockLevel", parseInt((e.target as HTMLInputElement).value) || 0)} class="w-full text-xs" />
+                          <input type="number" value={ab.unlockLevel ?? 1} onchange={(e) => updateAbility(idx, "unlockLevel", parseInt((e.target as HTMLInputElement).value) || 1)} class="w-full text-xs" />
                         </div>
                         <div class="flex flex-col gap-0.5">
                           <span class="text-[9px] text-zinc-500">Cooldown/Level</span>
@@ -632,8 +725,36 @@
                           </select>
                         </div>
                       </div>
+                      <div class="grid grid-cols-2 gap-2">
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500">Cast Sound</span>
+                          <input type="text" value={ab.castSound || ""} onchange={(e) => setOptional(ab, "castSound", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono" placeholder="modid:sounds/..." />
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500">Icon Asset</span>
+                          <input type="text" value={ab.iconAsset || ""} onchange={(e) => setOptional(ab, "iconAsset", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono" placeholder="modid:textures/gui/runes/x.png" />
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500" title={t("runes.encounterHint", lang)}>Encounter ID</span>
+                          <AutocompleteInput value={ab.encounterId || ""} suggestions={encounterIds} placeholder="—" className="w-full text-xs font-mono" onchange={(v) => setOptional(ab, "encounterId", v)} />
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500" title={t("runes.encounterHint", lang)}>Encounter IDs <span class="text-zinc-600">(a, b, c)</span></span>
+                          <input type="text" value={(ab.encounterIds || []).join(", ")} onchange={(e) => { const list = (e.target as HTMLInputElement).value.split(",").map((x) => x.trim()).filter(Boolean); if (list.length) ab.encounterIds = list; else delete ab.encounterIds; markChanged(); }} class="w-full text-xs font-mono" placeholder="—" />
+                        </div>
+                      </div>
                       <div class="flex items-center gap-4">
                         <BoolToggle value={ab.locked || false} onchange={(v) => updateAbility(idx, "locked", v)} label="Locked" description={t("runes.lockedByDefault", lang)} />
+                      </div>
+                      <div class="grid grid-cols-2 gap-2 border-t border-zinc-800 pt-2">
+                        <div class="flex flex-col gap-0.5 {ab.defId ? 'opacity-50' : ''}">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold" title={t("runes.inlineEffectsHint", lang)}>Effects (JSON){#if ab.defId} <span class="normal-case font-normal text-zinc-600">({t("runes.ignoredWithDefId", lang)})</span>{/if}</span>
+                          <textarea value={jsonFieldText(ab.effects)} onchange={(e) => setJsonField(ab, "effects", (e.target as HTMLTextAreaElement).value, `ab-effects-${idx}`)} rows={Math.min(10, Math.max(2, jsonFieldText(ab.effects).split("\n").length))} placeholder={'[{ "type": "Dash", "args": { "dashMs": 400 } }]'} class="w-full text-[10px] font-mono bg-zinc-800 border rounded px-1.5 py-0.5 {jsonErrors.has(`ab-effects-${idx}`) ? 'border-red-500/70' : 'border-zinc-700'}"></textarea>
+                        </div>
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold" title={t("runes.soundsHint", lang)}>Sounds (JSON)</span>
+                          <textarea value={jsonFieldText(ab.sounds)} onchange={(e) => setJsonField(ab, "sounds", (e.target as HTMLTextAreaElement).value, `ab-sounds-${idx}`)} rows={Math.min(10, Math.max(2, jsonFieldText(ab.sounds).split("\n").length))} placeholder={'{ "sound": "modid:sounds/...", "hitSound": "..." }'} class="w-full text-[10px] font-mono bg-zinc-800 border rounded px-1.5 py-0.5 {jsonErrors.has(`ab-sounds-${idx}`) ? 'border-red-500/70' : 'border-zinc-700'}"></textarea>
+                        </div>
                       </div>
                       <!-- Params -->
                       <div class="border-t border-zinc-800 pt-2">
@@ -688,9 +809,7 @@
                   {#each currentRune.auras || [] as aura, idx}
                     <div class="bg-zinc-900 border border-zinc-800 rounded p-3 space-y-2">
                       <div class="flex items-center gap-2">
-                        <select value={aura.auraType || ""} onchange={(e) => updateAura(idx, "auraType", (e.target as HTMLSelectElement).value)} class="text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-amber-400 flex-1">
-                          {#each AURA_TYPES as at}<option value={at}>{at}</option>{/each}
-                        </select>
+                        <div class="flex-1"><AutocompleteInput value={aura.auraType || ""} suggestions={AURA_TYPES} placeholder="auraType" className="text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-amber-400" onchange={(v) => updateAura(idx, "auraType", v)} /></div>
                         <button onclick={() => removeAura(idx)} class="p-1 text-zinc-500 hover:text-red-400 rounded"><X size={12} /></button>
                       </div>
                       <div class="grid grid-cols-3 gap-2">
@@ -762,16 +881,29 @@
                       <div class="flex items-center gap-2">
                         <select value={mod.type || ""} onchange={(e) => updateModifier(idx, "type", (e.target as HTMLSelectElement).value)} class="text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1 text-amber-400 flex-1">
                           {#each MODIFIER_TYPES as mt}<option value={mt}>{mt}</option>{/each}
+                          {#if mod.type && !MODIFIER_TYPES.includes(mod.type)}<option value={mod.type}>{mod.type}</option>{/if}
                         </select>
                         <button onclick={() => removeModifier(idx)} class="p-1 text-zinc-500 hover:text-red-400 rounded"><X size={12} /></button>
                       </div>
-                      {#if ["unlock", "lock", "enhance", "modify", "reduceCooldown"].includes(mod.type)}
+                      {#if ["unlock", "lock", "enhance", "modify", "reducecooldown"].includes((mod.type || "").toLowerCase())}
                         <div class="flex flex-col gap-0.5">
                           <span class="text-[9px] text-zinc-500 uppercase font-semibold">Target Ability</span>
-                          <input type="text" value={mod.targetAbility || ""} onchange={(e) => updateModifier(idx, "targetAbility", (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1" placeholder="ability id" />
+                          <AutocompleteInput value={mod.targetAbility || ""} suggestions={coreAbilityIds} placeholder="ability id" className="w-full text-xs font-mono bg-zinc-800 border border-zinc-700 rounded px-2 py-1" onchange={(v) => updateModifier(idx, "targetAbility", v)} />
                         </div>
                       {/if}
-                      {#if ["enhance", "modify"].includes(mod.type)}
+                      {#if (mod.type || "").toLowerCase() === "addproc" || mod.procDef}
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Proc Def (JSON)</span>
+                          <textarea value={jsonFieldText(mod.procDef)} onchange={(e) => setJsonField(mod, "procDef", (e.target as HTMLTextAreaElement).value, `mod-proc-${idx}`)} rows={Math.min(10, Math.max(3, jsonFieldText(mod.procDef).split("\n").length))} placeholder={'{ "trigger": "onKill", "baseChance": 0.25, "cooldownSeconds": 5, "effectType": "voidZone", "params": {} }'} class="w-full text-[10px] font-mono bg-zinc-800 border rounded px-1.5 py-0.5 {jsonErrors.has(`mod-proc-${idx}`) ? 'border-red-500/70' : 'border-zinc-700'}"></textarea>
+                        </div>
+                      {/if}
+                      {#if (mod.type || "").toLowerCase() === "addaura" || mod.auraDef}
+                        <div class="flex flex-col gap-0.5">
+                          <span class="text-[9px] text-zinc-500 uppercase font-semibold">Aura Def (JSON)</span>
+                          <textarea value={jsonFieldText(mod.auraDef)} onchange={(e) => setJsonField(mod, "auraDef", (e.target as HTMLTextAreaElement).value, `mod-aura-${idx}`)} rows={Math.min(10, Math.max(3, jsonFieldText(mod.auraDef).split("\n").length))} placeholder={'{ "auraType": "repulsion", "radius": 5, "radiusPerLevel": 0.5, "tickIntervalMs": 1000, "params": {} }'} class="w-full text-[10px] font-mono bg-zinc-800 border rounded px-1.5 py-0.5 {jsonErrors.has(`mod-aura-${idx}`) ? 'border-red-500/70' : 'border-zinc-700'}"></textarea>
+                        </div>
+                      {/if}
+                      {#if ["enhance", "modify", "reducecooldown"].includes((mod.type || "").toLowerCase())}
                         <div class="border-t border-zinc-800 pt-2">
                           <div class="flex items-center gap-2 mb-1">
                             <span class="text-[9px] text-zinc-500 uppercase font-semibold">Param Mods</span>
@@ -820,10 +952,10 @@
       <Hexagon size={32} class="text-zinc-700" />
       <div class="text-center">
         <div class="text-zinc-400 font-medium mb-1">{t("runes.noRuneFilesFound", lang)}</div>
-        <div class="text-xs text-zinc-600">{t("runes.createConfigRunesJsonTo", lang)}</div>
+        <div class="text-xs text-zinc-600">{t("runes.createConfigRunesTo", lang)}</div>
       </div>
       <button onclick={createRunesFile} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-2 rounded-md text-xs font-medium transition-colors">
-        <Plus size={14} /> {t("runes.createRunesJson", lang)}
+        <Plus size={14} /> {t("runes.createRunesFile", lang)}
       </button>
     </div>
   {/if}

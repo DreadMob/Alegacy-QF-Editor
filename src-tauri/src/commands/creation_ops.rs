@@ -79,16 +79,35 @@ pub fn create_npc_files(
 }
 
 #[tauri::command]
-pub fn create_runes_file(mod_path: String, data: Value) -> Result<String, String> {
+pub fn create_runes_file(mod_path: String, data: Value, name: Option<String>) -> Result<String, String> {
+    // New rune files go to config/runes/<name>.json (the framework's primary format;
+    // config/runes.json is legacy and only read).
     let asset = choose_asset_dir(Path::new(&mod_path))?;
-    let path = asset.join("config").join("runes.json");
+    let raw = name.unwrap_or_default();
+    let stem: String = raw
+        .trim()
+        .trim_end_matches(".json")
+        .chars()
+        .map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c.to_ascii_lowercase() } else { '-' })
+        .collect();
+    let stem = stem.trim_matches('-');
+    let stem = if stem.is_empty() { "runes" } else { stem };
+    let path = asset.join("config").join("runes").join(format!("{}.json", stem));
     write_json_new(&path, &data)?;
     Ok(path.to_string_lossy().to_string())
 }
 
 #[tauri::command]
 pub fn create_seasonpass_file(mod_path: String, data: Value) -> Result<String, String> {
-    let asset = choose_asset_dir(Path::new(&mod_path))?;
+    // The framework reads only "<modid>:config/seasonpass.json": prefer the asset folder named like the mod id.
+    let root = Path::new(&mod_path);
+    let mod_id = loader::read_json(&root.join("modinfo.json")).ok().and_then(|info| {
+        info.as_object()?.iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case("modid"))
+            .and_then(|(_, v)| v.as_str().map(|s| s.to_lowercase()))
+    });
+    let by_id = mod_id.map(|id| root.join("assets").join(id)).filter(|d| d.is_dir());
+    let asset = match by_id { Some(d) => d, None => choose_asset_dir(root)? };
     let path = asset.join("config").join("seasonpass.json");
     write_json_new(&path, &data)?;
     Ok(path.to_string_lossy().to_string())
@@ -96,13 +115,16 @@ pub fn create_seasonpass_file(mod_path: String, data: Value) -> Result<String, S
 
 #[tauri::command]
 pub fn create_questland_file(mod_path: String, suggested_index: usize, data: Value) -> Result<String, String> {
+    // The framework loads every config/questland* file: take questland.json, else the first free
+    // questland-N.json from the suggested index on.
     let asset = choose_asset_dir(Path::new(&mod_path))?;
-    let file_name = if suggested_index > 0 {
-        format!("questland-{}.json", suggested_index)
-    } else {
-        "questland.json".to_string()
-    };
-    let path = asset.join("config").join(file_name);
+    let config = asset.join("config");
+    let mut path = config.join("questland.json");
+    let mut n = suggested_index.max(2);
+    while path.exists() {
+        path = config.join(format!("questland-{}.json", n));
+        n += 1;
+    }
     write_json_new(&path, &data)?;
     Ok(path.to_string_lossy().to_string())
 }

@@ -1,17 +1,20 @@
 <script lang="ts">
-  import { RefreshCw, Save, Plus, X, AlertCircle, Map, Trash2, FolderOpen, Search, TrendingUp } from "@lucide/svelte";
-  import { saveJsonFile, api, openFolderDialog } from "../lib/fileService";
+  import { RefreshCw, Save, Plus, X, AlertCircle, Map, Trash2, TrendingUp, Swords } from "@lucide/svelte";
+  import { invoke } from "@tauri-apps/api/core";
+  import { saveJsonFile, api } from "../lib/fileService";
   import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
   import { t, type Lang } from "../lib/i18n";
   import { onEditorSave } from "../lib/useSaveShortcut";
-  import ItemPicker from "./ItemPicker.svelte";
   import LangKeySelect from "./LangKeySelect.svelte";
   import BoolToggle from "./BoolToggle.svelte";
 
   interface Props { modPath: string; lang: Lang; forceTab?: "questland" | "progression"; }
   let { modPath, lang, forceTab }: Props = $props();
 
-  let tab = $state<"questland" | "progression">(forceTab ?? "questland");
+  type Tab = "questland" | "progression" | "challenges";
+  let tab = $state<Tab>(forceTab ?? "questland");
+  // The progression screen also holds the encounter challenges; the full screen shows every tab.
+  const tabs = $derived<Tab[]>(forceTab === "questland" ? [] : forceTab === "progression" ? ["progression", "challenges"] : ["questland", "progression", "challenges"]);
   let loading = $state(false);
   let error = $state("");
   let unsaved = $state(false);
@@ -19,20 +22,33 @@
   let questlandConfigs = $state<{ path: string; data: any }[]>([]);
   let selectedQuestland = $state<number>(0);
   let progressionFiles = $state<{ path: string; data: any }[]>([]);
+  let selectedProgression = $state(0);
+  let challengeFiles = $state<{ path: string; data: any }[]>([]);
+  let selectedChallenge = $state(0);
+  // Folders new files go to: <first asset dir>/config/progression and /config/challenges.
+  let progressionDir = $state<string | null>(null);
+  let challengesDir = $state<string | null>(null);
   let localizationData = $state<Record<string, Record<string, string>>>({});
 
   async function load() {
     if (!modPath) return; loading = true; error = "";
     try {
-      const { api } = await import("../lib/fileService");
       const result = await api.loadMiscConfigs(modPath);
       questlandConfigs = result.questlands.map(([path, data]: [string, any]) => ({ path, data }));
       // Load progression + localization
-      const [pros, loc] = await Promise.all([
+      const [pros, chs, loc, proSet, chSet] = await Promise.all([
         api.loadProgression(modPath).catch(() => []),
+        api.loadChallenges(modPath).catch(() => []),
         api.loadLocalization(modPath).catch(() => []),
+        invoke<{ new_file_dir: string | null }>("load_config_set", { modPath, name: "progression" }).catch(() => null),
+        invoke<{ new_file_dir: string | null }>("load_config_set", { modPath, name: "challenges" }).catch(() => null),
       ]);
       progressionFiles = pros.map((r: any) => ({ path: r.path, data: r.data }));
+      challengeFiles = chs.map((r: any) => ({ path: r.path, data: r.data }));
+      progressionDir = proSet?.new_file_dir ?? null;
+      challengesDir = chSet?.new_file_dir ?? null;
+      if (selectedProgression >= progressionFiles.length) selectedProgression = 0;
+      if (selectedChallenge >= challengeFiles.length) selectedChallenge = 0;
       const locMap: Record<string, Record<string, string>> = {};
       for (const l of loc) {
         if (!locMap[l.locale]) locMap[l.locale] = {};
@@ -49,15 +65,16 @@
   }
 
   const scopeKey = () => `${modPath}::miscconfigs`;
-  const snapshot = () => ({ questlandConfigs, progressionFiles });
+  const snapshot = () => ({ questlandConfigs, progressionFiles, challengeFiles });
   function markChanged() { unsaved = true; recordChange(scopeKey(), "config", "miscconfigs", snapshot()); }
-  function applySnapshot(d: any) { questlandConfigs = d.questlandConfigs; progressionFiles = d.progressionFiles; unsaved = true; }
+  function applySnapshot(d: any) { questlandConfigs = d.questlandConfigs; progressionFiles = d.progressionFiles; challengeFiles = d.challengeFiles ?? challengeFiles; unsaved = true; }
 
   async function save() {
     saveStatus = "...";
     try {
       for (const ql of questlandConfigs) await saveJsonFile(ql.path, ql.data, false);
-      for (const pf of progressionFiles) await saveJsonFile(pf.path, pf.data, false);
+      for (const pf of progressionFiles) if (pf.path) await saveJsonFile(pf.path, pf.data, false);
+      for (const cf of challengeFiles) if (cf.path) await saveJsonFile(cf.path, cf.data, false);
       markSaved(scopeKey(), snapshot());
       unsaved = false; saveStatus = t("common.saved", lang);
       setTimeout(() => saveStatus = "", 3000);
@@ -113,7 +130,8 @@
   async function createNewQuestland() {
     const newQl = { allowedQuestPrefixes: [], enterAction: "", exitAction: "", defaultExitMessage: "", enterMessages: {} };
     try {
-      const path = await api.createQuestlandFile(modPath, questlandConfigs.length > 0 ? questlandConfigs.length + 1 : 0, newQl);
+      // The backend takes questland.json or the first free questland-N.json (the framework loads every config/questland*).
+      const path = await api.createQuestlandFile(modPath, questlandConfigs.length + 1, newQl);
       questlandConfigs = [...questlandConfigs, { path, data: newQl }];
       selectedQuestland = questlandConfigs.length - 1;
     } catch (e: any) {
@@ -121,29 +139,124 @@
     }
   }
 
-  function deleteQuestland(idx: number) {
-    questlandConfigs.splice(idx, 1);
-    questlandConfigs = [...questlandConfigs];
-    if (selectedQuestland >= questlandConfigs.length) selectedQuestland = Math.max(0, questlandConfigs.length - 1);
-    markChanged();
+  // Deleting a region removes its file right away (with a backup), like the other editors' delete.
+  async function deleteQuestland(idx: number) {
+    const ql = questlandConfigs[idx];
+    if (!ql) return;
+    if (!confirm(t("miscconfigs.confirmDeleteFile", lang, [ql.path.split(/[\\/]/).pop() ?? ql.path]))) return;
+    try {
+      await api.deleteJsonFile(ql.path);
+      questlandConfigs.splice(idx, 1);
+      questlandConfigs = [...questlandConfigs];
+      if (selectedQuestland >= questlandConfigs.length) selectedQuestland = Math.max(0, questlandConfigs.length - 1);
+      seedSnapshot(scopeKey(), snapshot());
+    } catch (e: any) { error = e?.message || String(e); }
   }
 
-  // Progression
+  // Progression: the framework picks the type by the asset path (EncounterProgressionBridge):
+  // a path with "pity" holds PityDefinitions, one with "progressive" ProgressiveDefinitions, others are ignored.
+  type ProgKind = "pity" | "progressive" | "ignored";
+  function progKind(path: string): ProgKind {
+    const p = path.replace(/\\/g, "/").toLowerCase();
+    const i = p.lastIndexOf("/config/");
+    const rel = i >= 0 ? p.slice(i + 8) : p;
+    return rel.includes("pity") ? "pity" : rel.includes("progressive") ? "progressive" : "ignored";
+  }
+  const fileName = (p: string) => {
+    const n = p.replace(/\\/g, "/");
+    const i = n.lastIndexOf("/config/");
+    return i >= 0 ? n.slice(i + 8) : n.split("/").pop() ?? n;
+  };
+  const progFile = $derived(progressionFiles[selectedProgression]);
+  const progFileKind = $derived(progFile ? progKind(progFile.path) : "ignored");
+  const hasProgFile = (name: string) => !progressionDir || progressionFiles.some((f) => f.path.replace(/\\/g, "/") === `${progressionDir}/${name}`.replace(/\\/g, "/"));
+
+  async function createConfigFile(dir: string | null, name: string, data: any, list: "progression" | "challenges") {
+    if (!dir) return;
+    const path = `${dir}/${name}`;
+    try {
+      await api.createJsonFile(path, data);
+      if (list === "progression") { progressionFiles = [...progressionFiles, { path, data }]; selectedProgression = progressionFiles.length - 1; }
+      else { challengeFiles = [...challengeFiles, { path, data }]; selectedChallenge = challengeFiles.length - 1; }
+      seedSnapshot(scopeKey(), snapshot());
+    } catch (e: any) { error = e?.message || String(e); }
+  }
+
+  function progDefs(): any[] {
+    if (!progFile) return [];
+    if (!Array.isArray(progFile.data.definitions)) progFile.data.definitions = [];
+    return progFile.data.definitions;
+  }
+  function touchProg() { markChanged(); progressionFiles = [...progressionFiles]; }
   function addProgressionDef() {
-    if (progressionFiles.length === 0) progressionFiles.push({ path: "", data: { definitions: [] } });
-    progressionFiles[0].data.definitions.push({ definitionId: "domain:new", stepSize: 1, maxSteps: 10, formula: "linear", bonusesPerStep: {} });
-    markChanged(); progressionFiles = [...progressionFiles];
+    if (!progFile || progFileKind === "ignored") return;
+    // C# defaults: ProgressiveDefinition stepSize 5, maxSteps 10, formula linear; PityDefinition rules [].
+    progDefs().push(progFileKind === "pity"
+      ? { definitionId: "domain:new", rules: [] }
+      : { definitionId: "domain:new", stepSize: 5, maxSteps: 10, formula: "linear", bonusesPerStep: {} });
+    touchProg();
   }
-  function removeProgressionDef(idx: number) { if (progressionFiles.length === 0) return; progressionFiles[0].data.definitions.splice(idx, 1); markChanged(); progressionFiles = [...progressionFiles]; }
-  function addBonus(defIdx: number) {
-    const key = prompt("Bonus key?");
+  function removeProgressionDef(idx: number) { progDefs().splice(idx, 1); touchProg(); }
+  function addBonus(def: any) {
+    const key = prompt(t("miscconfigs.bonusKeyPrompt", lang));
     if (!key) return;
-    progressionFiles[0].data.definitions[defIdx].bonusesPerStep[key] = 1.0;
-    markChanged(); progressionFiles = [...progressionFiles];
+    if (!def.bonusesPerStep) def.bonusesPerStep = {};
+    def.bonusesPerStep[key] = 1.0;
+    touchProg();
   }
-  function removeBonus(defIdx: number, key: string) {
-    delete progressionFiles[0].data.definitions[defIdx].bonusesPerStep[key];
-    markChanged(); progressionFiles = [...progressionFiles];
+  function removeBonus(def: any, key: string) { delete def.bonusesPerStep[key]; touchProg(); }
+  function addPityRule(def: any) {
+    if (!Array.isArray(def.rules)) def.rules = [];
+    const last = def.rules[def.rules.length - 1];
+    def.rules.push({ qualityTierIndex: last ? (last.qualityTierIndex ?? 0) + 1 : 3, opensUntilGuarantee: 10 });
+    touchProg();
+  }
+
+  // Challenges: config/challenges* = { definitions: ChallengeDefinition[] } (EncounterChallengeAttributeStore).
+  const CHALLENGE_KEYS = ["deathless", "lowgear", "nofood", "nopotions", "speedkill", "solo", "perfectdodge", "noshield", "lowmaxhp", "underhp", "minimalhits", "enragebeat"];
+  // Per-key parameters of ChallengeDefinition with their C# defaults.
+  const CHALLENGE_PARAMS: { field: string; kind: "int" | "float" | "string" | "list" | "bool"; def: any; keys: string[] }[] = [
+    { field: "maxArmorTier", kind: "int", def: 0, keys: ["lowgear"] },
+    { field: "timeLimitMinutes", kind: "float", def: 0, keys: ["speedkill"] },
+    { field: "abilityCode", kind: "string", def: "", keys: ["perfectdodge"] },
+    { field: "potionPatterns", kind: "list", def: [], keys: ["nopotions"] },
+    { field: "potionAttributeSuffixes", kind: "list", def: [], keys: ["nopotions"] },
+    { field: "failOnPreexistingPotions", kind: "bool", def: true, keys: ["nopotions"] },
+    { field: "soloDamageSharePercent", kind: "float", def: 100, keys: ["solo"] },
+    { field: "maxHpThreshold", kind: "float", def: 0, keys: ["lowmaxhp"] },
+    { field: "hpThreshold", kind: "float", def: 0, keys: ["underhp"] },
+    { field: "maxHits", kind: "int", def: 0, keys: ["minimalhits"] },
+  ];
+  let showAllParams = $state(false);
+  const challengeFile = $derived(challengeFiles[selectedChallenge]);
+  function challengeDefs(): any[] {
+    if (!challengeFile) return [];
+    if (!Array.isArray(challengeFile.data.definitions)) challengeFile.data.definitions = [];
+    return challengeFile.data.definitions;
+  }
+  function touchChallenges() { markChanged(); challengeFiles = [...challengeFiles]; }
+  // Legacy aliases of the C# model: type = challengeKey, thresholdMinutes = timeLimitMinutes.
+  const chKey = (d: any) => d.challengeKey ?? d.type ?? "";
+  function setChField(d: any, field: string, value: any) {
+    if (field === "challengeKey") delete d.type;
+    if (field === "timeLimitMinutes") delete d.thresholdMinutes;
+    d[field] = value;
+    touchChallenges();
+  }
+  const chValue = (d: any, p: { field: string; def: any }) => p.field === "timeLimitMinutes" ? (d.timeLimitMinutes ?? d.thresholdMinutes ?? p.def) : (d[p.field] ?? p.def);
+  function addChallengeDef() {
+    if (!challengeFile) return;
+    challengeDefs().push({ challengeKey: "deathless", displayNameKey: "", descriptionKey: "", reputationMultiplier: 1.0, bonusShards: 0 });
+    touchChallenges();
+  }
+  function removeChallengeDef(idx: number) { challengeDefs().splice(idx, 1); touchChallenges(); }
+  // Only the key list is refreshed: a full reload would drop unsaved edits.
+  function createLangKey(k: string) {
+    api.addLocalizationKey(modPath, k, "").then(() => {
+      const next = { ...localizationData };
+      for (const loc of Object.keys(next).length ? Object.keys(next) : [lang]) next[loc] = { ...(next[loc] ?? {}), [k]: next[loc]?.[k] ?? "" };
+      localizationData = next;
+    }).catch((e: any) => { error = e?.message || String(e); });
   }
 
   $effect(() => { if (modPath) load(); });
@@ -157,11 +270,12 @@
 
 <div class="h-full flex flex-col">
   <div class="flex items-center gap-3 px-6 py-3 border-b border-zinc-800 bg-zinc-950">
-    <h2 class="text-sm font-semibold text-zinc-100">{tab === "questland" ? t("sidebar.regions", lang) : t("miscconfigs.progress", lang)}</h2>
-    {#if !forceTab}
+    <h2 class="text-sm font-semibold text-zinc-100">{tab === "questland" ? t("sidebar.regions", lang) : tab === "challenges" ? t("progression.challenges", lang) : t("miscconfigs.progress", lang)}</h2>
+    {#if tabs.length > 1}
       <div class="flex items-center gap-0.5 bg-zinc-900 border border-zinc-800 rounded-md p-0.5 ml-3">
-        <button onclick={() => tab = "questland"} class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'questland' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Map size={12} />QuestLand</button>
+        {#if tabs.includes("questland")}<button onclick={() => tab = "questland"} class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'questland' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Map size={12} />QuestLand</button>{/if}
         <button onclick={() => tab = "progression"} class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'progression' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><TrendingUp size={12} />{t("miscconfigs.progress", lang)}</button>
+        <button onclick={() => tab = "challenges"} class="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium transition-colors {tab === 'challenges' ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}"><Swords size={12} />{t("progression.challenges", lang)}</button>
       </div>
     {/if}
     <div class="ml-auto flex items-center gap-2">
@@ -271,42 +385,144 @@
 
     <!-- PROGRESSION -->
     {:else if tab === "progression"}
-      {#if progressionFiles.length > 0}
-        <div class="max-w-4xl space-y-3">
-          <div class="flex items-center justify-between">
-            <h3 class="text-base font-semibold text-zinc-100 flex items-center gap-2"><TrendingUp size={18} class="text-emerald-400" />{t("miscconfigs.progressionDefinitions", lang)}</h3>
-            <button onclick={addProgressionDef} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {t("common.add", lang)}</button>
+      <div class="max-w-4xl space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-base font-semibold text-zinc-100 flex items-center gap-2"><TrendingUp size={18} class="text-emerald-400" />{t("miscconfigs.progressionDefinitions", lang)}</h3>
+          <div class="flex items-center gap-1.5">
+            {#if progressionDir && !hasProgFile("progressive.json")}<button onclick={() => createConfigFile(progressionDir, "progressive.json", { definitions: [] }, "progression")} class="flex items-center gap-1 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-2.5 py-1 rounded text-xs font-mono"><Plus size={12} />progressive.json</button>{/if}
+            {#if progressionDir && !hasProgFile("pity.json")}<button onclick={() => createConfigFile(progressionDir, "pity.json", { definitions: [] }, "progression")} class="flex items-center gap-1 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-2.5 py-1 rounded text-xs font-mono"><Plus size={12} />pity.json</button>{/if}
           </div>
-          {#each progressionFiles[0].data.definitions || [] as def, idx}
+        </div>
+        <p class="text-[11px] text-zinc-500 leading-relaxed">{t("miscconfigs.progressionFileHint", lang)}</p>
+
+        {#if progressionFiles.length > 0}
+          <div class="flex gap-1 flex-wrap">
+            {#each progressionFiles as pf, idx}
+              <button onclick={() => selectedProgression = idx} title={pf.path} class="px-2.5 py-1 rounded-md text-xs font-mono transition-colors {selectedProgression === idx ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' : 'bg-zinc-900 text-zinc-400 border border-zinc-800 hover:text-zinc-200'}">
+                {fileName(pf.path)} <span class="text-[10px] opacity-70">· {t(`miscconfigs.progKind.${progKind(pf.path)}`, lang)}</span>
+              </button>
+            {/each}
+          </div>
+        {/if}
+
+        {#if progFile}
+          {#if progFileKind === "ignored"}
+            <div class="flex items-start gap-2 bg-amber-500/10 border border-amber-500/30 rounded-md p-3 text-xs text-amber-300"><AlertCircle size={14} class="shrink-0 mt-0.5" /><span>{t("miscconfigs.progressionIgnored", lang)}</span></div>
+          {:else}
+            <div class="flex justify-end">
+              <button onclick={addProgressionDef} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {t("common.add", lang)}</button>
+            </div>
+            {#each progDefs() as def, idx}
+              <div class="border border-zinc-800 rounded-lg p-4 space-y-3">
+                <div class="flex items-center justify-between">
+                  <span class="font-mono text-sm text-emerald-400 font-semibold">{def.definitionId}</span>
+                  <button onclick={() => removeProgressionDef(idx)} class="text-zinc-500 hover:text-red-400"><Trash2 size={13} /></button>
+                </div>
+                {#if progFileKind === "progressive"}
+                  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Definition ID</span><input type="text" value={def.definitionId ?? ""} onchange={(e) => { def.definitionId = (e.target as HTMLInputElement).value; touchProg(); }} class="w-full text-xs font-mono" /></div>
+                    <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5" title={t("miscconfigs.stepSizeHint", lang)}>Step Size</span><input type="number" min="1" value={def.stepSize ?? 5} onchange={(e) => { def.stepSize = Math.max(1, parseInt((e.target as HTMLInputElement).value) || 5); touchProg(); }} class="w-full text-xs" /></div>
+                    <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Max Steps</span><input type="number" min="1" value={def.maxSteps ?? 10} onchange={(e) => { def.maxSteps = Math.max(1, parseInt((e.target as HTMLInputElement).value) || 10); touchProg(); }} class="w-full text-xs" /></div>
+                    <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Formula</span><select value={def.formula || "linear"} onchange={(e) => { def.formula = (e.target as HTMLSelectElement).value; touchProg(); }} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="linear">linear</option><option value="exponential">exponential</option><option value="logarithmic">logarithmic</option></select></div>
+                  </div>
+                  <div>
+                    <div class="flex items-center justify-between mb-1"><span class="text-[10px] text-zinc-500 uppercase">Bonuses Per Step</span><button onclick={() => addBonus(def)} class="text-[10px] text-emerald-400 hover:text-emerald-300">+ add</button></div>
+                    <div class="flex flex-wrap gap-1.5">
+                      {#each Object.entries(def.bonusesPerStep || {}) as [key, val]}
+                        <div class="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded px-2 py-1">
+                          <span class="text-[10px] text-zinc-400">{key}:</span>
+                          <input type="number" step="0.1" value={val as number} onchange={(e) => { def.bonusesPerStep[key] = parseFloat((e.target as HTMLInputElement).value) || 0; touchProg(); }} class="w-12 text-xs text-center bg-transparent border-none p-0" />
+                          <button onclick={() => removeBonus(def, key)} class="text-zinc-600 hover:text-red-400"><X size={10} /></button>
+                        </div>
+                      {/each}
+                    </div>
+                  </div>
+                {:else}
+                  <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Definition ID</span><input type="text" value={def.definitionId ?? ""} onchange={(e) => { def.definitionId = (e.target as HTMLInputElement).value; touchProg(); }} class="w-full text-xs font-mono" /></div>
+                  <div>
+                    <div class="flex items-center justify-between mb-1"><span class="text-[10px] text-zinc-500 uppercase" title={t("miscconfigs.pityRulesHint", lang)}>Rules</span><button onclick={() => addPityRule(def)} class="text-[10px] text-emerald-400 hover:text-emerald-300">+ add</button></div>
+                    <div class="space-y-1.5">
+                      {#each def.rules || [] as rule, rIdx}
+                        <div class="flex items-center gap-2 bg-zinc-900 border border-zinc-800 rounded px-2.5 py-1.5">
+                          <span class="text-[10px] text-zinc-500" title={t("miscconfigs.pityTierHint", lang)}>Tier</span>
+                          <input type="number" min="0" value={rule.qualityTierIndex ?? 0} onchange={(e) => { rule.qualityTierIndex = parseInt((e.target as HTMLInputElement).value) || 0; touchProg(); }} class="w-14 text-xs" />
+                          <span class="text-[10px] text-zinc-500" title={t("miscconfigs.pityOpensHint", lang)}>Opens</span>
+                          <input type="number" min="0" value={rule.opensUntilGuarantee ?? 0} onchange={(e) => { rule.opensUntilGuarantee = parseInt((e.target as HTMLInputElement).value) || 0; touchProg(); }} class="w-16 text-xs" />
+                          <div class="flex-1 min-w-0"><LangKeySelect value={rule.displayNameKey || ""} {lang} {localizationData} placeholder="displayNameKey" onchange={(v) => { if (v) rule.displayNameKey = v; else delete rule.displayNameKey; touchProg(); }} oncreatekey={createLangKey} /></div>
+                          <button onclick={() => { def.rules.splice(rIdx, 1); touchProg(); }} class="text-zinc-600 hover:text-red-400"><X size={12} /></button>
+                        </div>
+                      {/each}
+                    </div>
+                  </div>
+                {/if}
+              </div>
+            {/each}
+          {/if}
+        {:else}
+          <div class="text-sm text-zinc-500 italic">{t("miscconfigs.noProgressionFilesFound", lang)}</div>
+        {/if}
+      </div>
+
+    <!-- CHALLENGES -->
+    {:else if tab === "challenges"}
+      <div class="max-w-4xl space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-base font-semibold text-zinc-100 flex items-center gap-2"><Swords size={18} class="text-emerald-400" />{t("progression.challenges", lang)}</h3>
+          <div class="flex items-center gap-1.5">
+            <label class="flex items-center gap-1.5 text-[11px] text-zinc-400"><BoolToggle value={showAllParams} onchange={(v) => showAllParams = v} />{t("miscconfigs.showAllParams", lang)}</label>
+            {#if challengesDir && challengeFiles.length === 0}<button onclick={() => createConfigFile(challengesDir, "challenges.json", { definitions: [] }, "challenges")} class="flex items-center gap-1 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-2.5 py-1 rounded text-xs font-mono"><Plus size={12} />challenges.json</button>{/if}
+            {#if challengeFile}<button onclick={addChallengeDef} class="flex items-center gap-1 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-2.5 py-1 rounded text-xs"><Plus size={12} /> {t("common.add", lang)}</button>{/if}
+          </div>
+        </div>
+        <p class="text-[11px] text-zinc-500 leading-relaxed">{t("miscconfigs.challengesHint", lang)}</p>
+
+        {#if challengeFiles.length > 1}
+          <div class="flex gap-1 flex-wrap">
+            {#each challengeFiles as cf, idx}
+              <button onclick={() => selectedChallenge = idx} title={cf.path} class="px-2.5 py-1 rounded-md text-xs font-mono transition-colors {selectedChallenge === idx ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' : 'bg-zinc-900 text-zinc-400 border border-zinc-800 hover:text-zinc-200'}">{fileName(cf.path)}</button>
+            {/each}
+          </div>
+        {/if}
+
+        {#if challengeFile}
+          <datalist id="challenge-keys">{#each CHALLENGE_KEYS as k}<option value={k}></option>{/each}</datalist>
+          {#each challengeDefs() as def, idx}
             <div class="border border-zinc-800 rounded-lg p-4 space-y-3">
               <div class="flex items-center justify-between">
-                <span class="font-mono text-sm text-emerald-400 font-semibold">{def.definitionId}</span>
-                <button onclick={() => removeProgressionDef(idx)} class="text-zinc-500 hover:text-red-400"><Trash2 size={13} /></button>
+                <span class="font-mono text-sm text-emerald-400 font-semibold">{chKey(def) || "?"}</span>
+                <button onclick={() => removeChallengeDef(idx)} class="text-zinc-500 hover:text-red-400"><Trash2 size={13} /></button>
               </div>
-              <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Definition ID</span><input type="text" value={def.definitionId} onchange={(e) => { def.definitionId = (e.target as HTMLInputElement).value; markChanged(); }} class="w-full text-xs font-mono" /></div>
-                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Step Size</span><input type="number" value={def.stepSize || 1} onchange={(e) => { def.stepSize = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs" /></div>
-                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Max Steps</span><input type="number" value={def.maxSteps || 1} onchange={(e) => { def.maxSteps = parseInt((e.target as HTMLInputElement).value) || 1; markChanged(); }} class="w-full text-xs" /></div>
-                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Formula</span><select value={def.formula || "linear"} onchange={(e) => { def.formula = (e.target as HTMLSelectElement).value; markChanged(); }} class="w-full text-xs bg-zinc-900 border border-zinc-800 rounded px-2 py-1 text-zinc-300"><option value="linear">linear</option><option value="exponential">exponential</option></select></div>
+              <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Challenge Key</span><input type="text" list="challenge-keys" value={chKey(def)} onchange={(e) => setChField(def, "challengeKey", (e.target as HTMLInputElement).value.trim())} class="w-full text-xs font-mono" /></div>
+                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Display Name Key</span><LangKeySelect value={def.displayNameKey || ""} {lang} {localizationData} onchange={(v) => setChField(def, "displayNameKey", v)} oncreatekey={createLangKey} /></div>
+                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5">Description Key</span><LangKeySelect value={def.descriptionKey || ""} {lang} {localizationData} onchange={(v) => setChField(def, "descriptionKey", v)} oncreatekey={createLangKey} /></div>
+                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5" title={t("miscconfigs.repMultHint", lang)}>Reputation Multiplier</span><input type="number" step="0.1" value={def.reputationMultiplier ?? 1} onchange={(e) => setChField(def, "reputationMultiplier", parseFloat((e.target as HTMLInputElement).value) || 0)} class="w-full text-xs" /></div>
+                <div><span class="text-[10px] text-zinc-500 uppercase block mb-0.5" title={t("miscconfigs.bonusShardsHint", lang)}>Bonus Shards</span><input type="number" min="0" value={def.bonusShards ?? 0} onchange={(e) => setChField(def, "bonusShards", parseInt((e.target as HTMLInputElement).value) || 0)} class="w-full text-xs" /></div>
               </div>
-              <div>
-                <div class="flex items-center justify-between mb-1"><span class="text-[10px] text-zinc-500 uppercase">Bonuses Per Step</span><button onclick={() => addBonus(idx)} class="text-[10px] text-emerald-400 hover:text-emerald-300">+ add</button></div>
-                <div class="flex flex-wrap gap-1.5">
-                  {#each Object.entries(def.bonusesPerStep || {}) as [key, val]}
-                    <div class="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded px-2 py-1">
-                      <span class="text-[10px] text-zinc-400">{key}:</span>
-                      <input type="number" step="0.1" value={val as number} onchange={(e) => { def.bonusesPerStep[key] = parseFloat((e.target as HTMLInputElement).value) || 0; markChanged(); progressionFiles = [...progressionFiles]; }} class="w-12 text-xs text-center bg-transparent border-none p-0" />
-                      <button onclick={() => removeBonus(idx, key)} class="text-zinc-600 hover:text-red-400"><X size={10} /></button>
+              {#if CHALLENGE_PARAMS.some((p) => showAllParams || p.keys.includes(chKey(def)) || def[p.field] !== undefined)}
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-3 pt-2 border-t border-zinc-800/60">
+                  {#each CHALLENGE_PARAMS.filter((p) => showAllParams || p.keys.includes(chKey(def)) || def[p.field] !== undefined || (p.field === "timeLimitMinutes" && def.thresholdMinutes !== undefined)) as p}
+                    <div class={p.kind === "list" ? "lg:col-span-3" : ""}>
+                      <span class="text-[10px] text-zinc-500 uppercase block mb-0.5">{p.field} <span class="normal-case text-zinc-600">({p.keys.join(", ")})</span></span>
+                      {#if p.kind === "bool"}
+                        <BoolToggle value={chValue(def, p)} onchange={(v) => setChField(def, p.field, v)} />
+                      {:else if p.kind === "list"}
+                        <input type="text" value={(chValue(def, p) || []).join(", ")} onchange={(e) => { const v = (e.target as HTMLInputElement).value.split(",").map((x) => x.trim()).filter((x) => x); setChField(def, p.field, v); }} class="w-full text-xs font-mono" placeholder="a, b*, c" />
+                      {:else if p.kind === "string"}
+                        <input type="text" value={chValue(def, p)} onchange={(e) => setChField(def, p.field, (e.target as HTMLInputElement).value)} class="w-full text-xs font-mono" />
+                      {:else}
+                        <input type="number" step={p.kind === "float" ? "0.1" : "1"} value={chValue(def, p)} onchange={(e) => { const raw = (e.target as HTMLInputElement).value; setChField(def, p.field, p.kind === "int" ? (parseInt(raw) || 0) : (parseFloat(raw) || 0)); }} class="w-full text-xs" />
+                      {/if}
                     </div>
                   {/each}
                 </div>
-              </div>
+              {/if}
             </div>
           {/each}
-        </div>
-      {:else}
-        <div class="text-sm text-zinc-500 italic">{t("miscconfigs.noProgressionFilesFound", lang)}</div>
-      {/if}
+        {:else}
+          <div class="text-sm text-zinc-500 italic">{t("progression.noChallengeFilesFound", lang)}</div>
+        {/if}
+      </div>
 
     {:else}
       <div class="text-sm text-zinc-500 italic">{t("miscconfigs.configNotFound", lang)}</div>

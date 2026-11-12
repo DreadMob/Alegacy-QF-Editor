@@ -26,6 +26,8 @@ export interface ConfigKind {
   schema: Record<string, any>;
   /** Sidebar group of the list. */
   group: "world" | "bosses" | "players" | "quests";
+  /** Read by the game only from `config/<name>.json` (one file per domain), never from a folder. */
+  single?: true;
 }
 
 export const CONFIG_KINDS: ConfigKind[] = [
@@ -35,16 +37,16 @@ export const CONFIG_KINDS: ConfigKind[] = [
   { name: "seasonalevents", schema: seasonalevents, group: "world" },
   { name: "activitycollections", schema: activitycollections, group: "world" },
   { name: "chatnotify", schema: chatnotify, group: "world" },
-  { name: "guidepoints", schema: guidepoints, group: "world" },
+  { name: "guidepoints", schema: guidepoints, single: true, group: "world" },
   { name: "abilities", schema: abilities, group: "bosses" },
   { name: "worldbossevents", schema: worldbossevents, group: "bosses" },
   { name: "encounterbosspools", schema: encounterbosspools, group: "bosses" },
-  { name: "bossdebufficons", schema: bossdebufficons, group: "bosses" },
+  { name: "bossdebufficons", schema: bossdebufficons, single: true, group: "bosses" },
   { name: "playeranimations", schema: playeranimations, group: "players" },
   { name: "customplayermodels", schema: customplayermodels, group: "players" },
   { name: "customplayermodels-presets", schema: customplayermodelsPresets, group: "players" },
-  { name: "characterclasses", schema: characterclasses, group: "players" },
+  { name: "characterclasses", schema: characterclasses, single: true, group: "players" },
   { name: "toolskins", schema: toolskins, group: "players" },
   { name: "questcompletionrewards", schema: questcompletionrewards, group: "quests" },
-  { name: "quest-migrations", schema: questMigrations, group: "quests" },
+  { name: "quest-migrations", schema: questMigrations, single: true, group: "quests" },
 ];

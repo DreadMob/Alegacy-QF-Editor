@@ -153,8 +153,8 @@ export const GUIDES: Guide[] = [
       {
         title: { ru: "Цель и награда", en: "Objective and reward" },
         body: {
-          ru: "В редакторе квеста проверь цель killnear: код существа (напр. game:wolf-male) и count 5. В rewards добавь itemCode game:bread-spelt-perfect ×2.",
-          en: "In the quest editor check the killnear objective: creature code (e.g. game:wolf-male) and count 5. In rewards add itemCode game:bread-spelt-perfect ×2."
+          ru: "В редакторе квеста проверь цель убийства (killObjectives): код существа в validCodes (напр. game:wolf-male) и demand 5. В rewards добавь itemCode game:bread-spelt-perfect ×2.",
+          en: "In the quest editor check the kill objective (killObjectives): creature code in validCodes (e.g. game:wolf-male) and demand 5. In rewards add itemCode game:bread-spelt-perfect ×2."
         },
         selector: '[data-tour="main-content"]',
         task: { ru: "Задай цель (5 волков) и награду (2 хлеба)", en: "Set the objective (5 wolves) and reward (2 bread)" }
@@ -212,8 +212,8 @@ export const GUIDES: Guide[] = [
       {
         title: { ru: "Код сущности", en: "Entity code" },
         body: {
-          ru: "Код = часть asset path: sandbox:guide → entities/guide.json. Маленькие буквы, дефисы. Выбери шаблон questgiver — он добавит lookatplayer + questgiver.",
-          en: "The code becomes the asset path: sandbox:guide → entities/guide.json. Lowercase, hyphens. Pick the questgiver template — it adds lookatplayer + questgiver."
+          ru: "Код = часть asset path: sandbox:guide → entities/npc/guide.json. Маленькие буквы, дефисы. Выбери шаблон questgiver — он добавит серверный behavior questgiver со списками квестов.",
+          en: "The code becomes the asset path: sandbox:guide → entities/npc/guide.json. Lowercase, hyphens. Pick the questgiver template — it adds the server questgiver behavior with the quest lists."
         },
         selector: '[data-tour="npc-code-input"]',
         task: { ru: "Введи код: guide — и выбери шаблон questgiver", en: "Type code: guide — and pick the questgiver template" }
@@ -324,8 +324,8 @@ export const GUIDES: Guide[] = [
       {
         title: { ru: "Открой боссов", en: "Open bosses" },
         body: {
-          ru: "Босс — entity в entities/ с большим хитбоксом, поведением boss (босс-бар) и bosscombat (способности).",
-          en: "A boss is an entity in entities/ with a large hitbox, the boss behavior (boss bar) and bosscombat (abilities)."
+          ru: "Босс — entity в entities/ с большим хитбоксом и серверными behavior-ами способностей (шаблон ставит bossphaseshift и bosssummonritual).",
+          en: "A boss is an entity in entities/ with a large hitbox and server ability behaviors (the template adds bossphaseshift and bosssummonritual)."
         },
         selector: '[data-tour="nav-bosses"]',
         task: { ru: "Открой «Боссы»", en: "Open «Bosses»" },
@@ -373,8 +373,8 @@ export const GUIDES: Guide[] = [
       {
         title: { ru: "Тест", en: "Test" },
         body: {
-          ru: "/entity spawn sandbox:tutorial-boss — проверь босс-бар, способности на фазах, дроп. Ошибки смотри в server-main.log.",
-          en: "/entity spawn sandbox:tutorial-boss — check the boss bar, phase abilities, drops. Watch server-main.log for errors."
+          ru: "/entity spawn sandbox:tutorial-boss — проверь способности на фазах и дроп. Ошибки смотри в server-main.log.",
+          en: "/entity spawn sandbox:tutorial-boss — check the phase abilities and drops. Watch server-main.log for errors."
         }
       }
     ]
@@ -446,8 +446,8 @@ export const GUIDES: Guide[] = [
       {
         title: { ru: "Создай запись", en: "Create the entry" },
         body: {
-          ru: "Новая ачивка: id sandbox:hunter, условие — questcompleted sandbox:tutorial-kill (квест завершён). Имя/описание — lang-ключи sandbox:achievement-hunter-*.",
-          en: "New achievement: id sandbox:hunter, condition — questcompleted sandbox:tutorial-kill. Name/description via lang keys sandbox:achievement-hunter-*."
+          ru: "Новая ачивка: id sandbox:hunter, условие — triggerEvent quest, triggerCode sandbox:tutorial-kill (квест завершён). Имя/описание — lang-ключи sandbox:achievement-hunter-*.",
+          en: "New achievement: id sandbox:hunter, condition — triggerEvent quest, triggerCode sandbox:tutorial-kill. Name/description via lang keys sandbox:achievement-hunter-*."
         },
         selector: '[data-tour="main-content"]',
         task: { ru: "Создай ачивку с условием на завершение tutorial-kill", en: "Create an achievement conditioned on tutorial-kill completion" }
@@ -621,8 +621,8 @@ export const GUIDES: Guide[] = [
       {
         title: { ru: "onAcceptedActions", en: "onAcceptedActions" },
         body: {
-          ru: "Срабатывает при принятии квеста: playsound alegacyvsquest:sounds/queacc 0.175 + addjournalentry <questId> <titleKey> <textKey> + addplayerattribute <имя> <значение>.",
-          en: "Fires on quest accept: playsound alegacyvsquest:sounds/queacc 0.175 + addjournalentry <questId> <titleKey> <textKey> + addplayerattribute <name> <value>."
+          ru: "Срабатывает при принятии квеста: playsound alegacyvsquest:sounds/queacc 0.175 + addjournalentry <loreCode> <chapterKey> + addplayerattribute <имя> <значение>.",
+          en: "Fires on quest accept: playsound alegacyvsquest:sounds/queacc 0.175 + addjournalentry <loreCode> <chapterKey> + addplayerattribute <name> <value>."
         },
         view: "quests",
         selector: '[data-tour="main-content"]',
@@ -631,8 +631,8 @@ export const GUIDES: Guide[] = [
       {
         title: { ru: "onCompleteActions", en: "onCompleteActions" },
         body: {
-          ru: "При завершении: giveactionitem <itemCode>, takeitem <itemCode> <n>, addreputation <id> <n>, addcurrency <n>, notify <key>, acceptquest <questId> (сразу выдать следующий). У одиночной цели свои onCompleteActions — строка через «;».",
-          en: "On completion: giveactionitem <itemCode>, takeitem <itemCode> <n>, addreputation <id> <n>, addcurrency <n>, notify <key>, acceptquest <questId> (instantly grant the next one). A single objective has its own onCompleteActions — a «;»-separated string."
+          ru: "При завершении: giveactionitem <itemCode>, takeitem <itemCode> <n>, addreputation npc <id> <n>, addcurrency <валюта> <n>, notify <key>, acceptquest <questId> (сразу выдать следующий). У одиночной цели свои onCompleteActions — строка через «;».",
+          en: "On completion: giveactionitem <itemCode>, takeitem <itemCode> <n>, addreputation npc <id> <n>, addcurrency <currency> <n>, notify <key>, acceptquest <questId> (instantly grant the next one). A single objective has its own onCompleteActions — a «;»-separated string."
         },
         task: { ru: "Добавь notify или acceptquest на завершение", en: "Add a notify or acceptquest on completion" }
       },
@@ -655,8 +655,8 @@ export const GUIDES: Guide[] = [
       {
         title: { ru: "cooldown и заряды", en: "cooldown and charges" },
         body: {
-          ru: "cooldown — игровые часы до повторной выдачи (-1 = одноразовый). maxCharges + chargeCooldown — запас попыток: дейлик без ожидания. perPlayer: true — прогресс у каждого свой.",
-          en: "cooldown — in-game hours before it can be taken again (-1 = one-shot). maxCharges + chargeCooldown — a pool of attempts: a daily without waiting. perPlayer: true — per-player progress."
+          ru: "cooldown — игровые дни после сдачи до повторной выдачи (0 = сразу, -1 = одноразовый). maxCharges + chargeCooldown — запас попыток: дейлик без ожидания. perPlayer: true — прогресс у каждого свой.",
+          en: "cooldown — in-game days after turn-in before it can be taken again (0 = right away, -1 = one-shot). maxCharges + chargeCooldown — a pool of attempts: a daily without waiting. perPlayer: true — per-player progress."
         },
         view: "quests",
         selector: '[data-tour="main-content"]',
@@ -866,8 +866,8 @@ export const GUIDES: Guide[] = [
       {
         title: { ru: "Вкладка в инфо-окне", en: "An info-window tab" },
         body: {
-          ru: "config/infogui.json → tabs[]: {id, tabLangKey (имя вкладки), bodyLangKey, content[] — строки {type:'text', value}}. Свой справочник для игроков: правила, механики пака.",
-          en: "config/infogui.json → tabs[]: {id, tabLangKey (tab name), bodyLangKey, content[] — {type:'text', value} lines}. Your own player handbook: rules, pack mechanics."
+          ru: "config/infogui.json → titleKey + tabs[]: {tabLangKey (имя вкладки), bodyLangKey (текст вкладки)}. Свой справочник для игроков: правила, механики пака.",
+          en: "config/infogui.json → titleKey + tabs[]: {tabLangKey (tab name), bodyLangKey (tab text)}. Your own player handbook: rules, pack mechanics."
         },
         selector: '[data-tour="display-tab-infogui"]',
         task: { ru: "Добавь вкладку «Правила» с двумя строками текста", en: "Add a «Rules» tab with two text lines" }
@@ -894,8 +894,8 @@ export const GUIDES: Guide[] = [
       {
         title: { ru: "Фильтр квестов", en: "Quest filter" },
         body: {
-          ru: "allowedQuestPrefixes: ['sandbox:'] — в регионе доступны только твои квесты. Убери из списка — и в зоне будут все квесты пака.",
-          en: "allowedQuestPrefixes: ['sandbox:'] — only your pack's quests work in the region. Remove it and all pack quests apply inside."
+          ru: "allowedQuestPrefixes: ['sandbox:'] — запись действует для игроков с активным квестом этого префикса (выбирается самый длинный подходящий). Пустой список — запись не применяется вовсе.",
+          en: "allowedQuestPrefixes: ['sandbox:'] — the entry applies to players with an active quest of that prefix (the longest matching prefix wins). An empty list disables the entry."
         },
         selector: '[data-tour="main-content"]',
         task: { ru: "Впиши префикс 'sandbox:' в allowedQuestPrefixes", en: "Put the 'sandbox:' prefix into allowedQuestPrefixes" }
@@ -907,7 +907,7 @@ export const GUIDES: Guide[] = [
           en: "enterAction — ';'-separated commands: discover '{message}' (player-facing text), playsound, addplayerattribute alegacyvsquest:questlandmusic 1. exitAction mirrors it: removeplayerattribute. Messages are lang keys."
         },
         task: { ru: "Настрой enterAction с discover-сообщением и звуком", en: "Set up an enterAction with a discover message and a sound" },
-        tip: { ru: "Геометрия зоны задаётся не здесь — questland.json описывает только поведение.", en: "Zone geometry isn't defined here — questland.json only describes behavior." }
+        tip: { ru: "Геометрия зоны задаётся не здесь: зоны — это клеймы (land claims), чьи имена стоят ключами в enterMessages; questland.json описывает только поведение.", en: "Zone geometry isn't defined here: the zones are the land claims named as keys in enterMessages; questland.json only describes behavior." }
       }
     ]
   }

@@ -15,7 +15,7 @@
   interface Props { modPath: string; lang: Lang }
   let { modPath, lang }: Props = $props();
 
-  interface ConfigSet { files: { path: string; data: any }[]; new_file_dir: string | null }
+  interface ConfigSet { files: { path: string; data: any }[]; new_file_dir: string | null; single_file: string | null }
   const GROUPS = ["world", "bosses", "players", "quests"] as const;
 
   let sets = $state<Record<string, ConfigSet>>({});
@@ -45,7 +45,7 @@
     try {
       const loaded: Record<string, ConfigSet> = {};
       for (const k of CONFIG_KINDS) {
-        loaded[k.name] = await invoke<ConfigSet>("load_config_set", { modPath, name: k.name });
+        loaded[k.name] = await invoke<ConfigSet>("load_config_set", { modPath, name: k.name, single: !!k.single });
         for (const f of loaded[k.name].files) seedSnapshot(f.path, f.data);
       }
       sets = loaded;
@@ -77,15 +77,23 @@
   }
 
   async function createFile() {
-    const dir = sets[kindName]?.new_file_dir;
-    const name = newName.trim().replace(/\.json$/i, "");
-    if (!dir || !/^[\w.-]+$/.test(name)) return;
-    const path = `${dir}/${name}.json`;
+    const set = sets[kindName];
+    let path: string;
+    if (kind.single) {
+      // Single-file kinds: the game reads only config/<name>.json, one per domain.
+      if (!set?.single_file) return;
+      path = set.single_file;
+    } else {
+      const name = newName.trim().replace(/\.json$/i, "");
+      if (!set?.new_file_dir || !/^[\w.-]+$/.test(name)) return;
+      path = `${set.new_file_dir}/${name}.json`;
+    }
     if (files.some((f) => f.path === path)) return;
     const data = defaultFor(kind.schema, kind.schema);
     try {
       await saveJsonFile(path, data, false);
-      sets[kindName].files.push({ path, data });
+      set.files.push({ path, data });
+      if (kind.single) set.single_file = null;
       seedSnapshot(path, data);
       filePath = path;
       newName = "";
@@ -136,7 +144,7 @@
   <div class="w-60 border-r border-zinc-800 flex flex-col">
     <div class="px-3 py-2 border-b border-zinc-800">
       <div class="text-xs font-semibold text-zinc-200">{kindLabel(kind)}</div>
-      <div class="text-[10px] text-zinc-600 font-mono">config/{kind.name}</div>
+      <div class="text-[10px] text-zinc-600 font-mono">config/{kind.name}{kind.single ? ".json" : ""}</div>
     </div>
     <div class="flex-1 overflow-y-auto py-1">
       {#each files as f (f.path)}
@@ -149,7 +157,13 @@
         <div class="px-3 py-2 text-[11px] text-zinc-600">{t("configsets.noFiles", lang)}</div>
       {/each}
     </div>
-    {#if sets[kindName]?.new_file_dir}
+    {#if kind.single}
+      {#if sets[kindName]?.single_file}
+        <div class="p-2 border-t border-zinc-800">
+          <button onclick={createFile} title={sets[kindName].single_file} class="w-full flex items-center justify-center gap-1 text-[11px] font-mono px-2 py-1 text-zinc-400 hover:text-zinc-100 border border-zinc-800 rounded"><Plus size={12} />config/{kind.name}.json</button>
+        </div>
+      {/if}
+    {:else if sets[kindName]?.new_file_dir}
       <div class="p-2 border-t border-zinc-800 flex gap-1">
         <input bind:value={newName} placeholder={t("configsets.newFile", lang)} onkeydown={(e) => e.key === "Enter" && createFile()} class="flex-1 min-w-0 text-[11px] font-mono px-1.5 py-1 bg-zinc-900 border border-zinc-800 rounded" />
         <button onclick={createFile} title={t("common.create", lang)} class="px-2 text-zinc-400 hover:text-zinc-100 border border-zinc-800 rounded"><Plus size={12} /></button>

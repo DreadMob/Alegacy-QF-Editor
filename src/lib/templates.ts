@@ -48,10 +48,10 @@ export function createQuestTemplate(id: string, template: QuestTemplateType = "b
       base.itemRewards = [{ itemCode: "game:item-reward", amount: 1 }];
       break;
     case "explore":
-      base.actionObjectives = [{ id: "reachwaypoint", args: [id], onCompleteActions: "" }];
+      base.actionObjectives = [{ id: "reachwaypoint", objectiveId: "waypoint", args: ["0,64,0", "5"], onCompleteActions: "" }];
       break;
     case "boss":
-      // Boss hunt: kill the boss entity, notify + completion sound
+      // Boss kill: kill the boss entity, notify + completion sound
       base.killObjectives = [{ validCodes: ["<modid>:boss-entity-code"], demand: 1, nameKey: `${id}-target` }];
       base.actionRewards = [
         { id: "notify", args: [`${id}-done-notify`] },
@@ -60,15 +60,16 @@ export function createQuestTemplate(id: string, template: QuestTemplateType = "b
       base.itemRewards = [{ itemCode: "game:item-reward", amount: 1 }];
       break;
     case "escort":
-      // Experimental escort objective: stay near the NPC for 120 s (or "waypoint", x, y, z, radius)
+      // Experimental escort objective: stay near the NPC for 120 s (or "waypoint", x, y, z, radius).
+      // Needs Experiments.EscortObjective: true in the framework core config, or it never progresses.
       strip("killObjectives", "gatherObjectives");
       base.actionObjectives = [{ id: "escort", objectiveId: "escort", args: [id, "escort", "<npc-entity-code>", "120"] }];
       base.itemRewards = [{ itemCode: "game:item-reward", amount: 1 }];
       break;
     case "survive":
-      // Timer objective: last N seconds after accepting
+      // Experimental timer objective: the quest must be turned in within N seconds of accepting it
       strip("killObjectives", "gatherObjectives");
-      base.actionObjectives = [{ id: "timer", objectiveId: "survive", args: [id, "survive", "300"] }];
+      base.actionObjectives = [{ id: "timer", objectiveId: "timelimit", args: [id, "timelimit", "300"] }];
       base.itemRewards = [{ itemCode: "game:item-reward", amount: 1 }];
       break;
     case "random":
@@ -100,7 +101,7 @@ export function createQuestTemplate(id: string, template: QuestTemplateType = "b
     case "staged":
       strip("killObjectives", "actionObjectives", "gatherObjectives");
       base.stages = [
-        { stageTitleLangKey: `${id}-stage1-title`, actionObjectives: [{ id: "interactat", args: [id] }] },
+        { stageTitleLangKey: `${id}-stage1-title`, actionObjectives: [{ id: "interactat", objectiveId: "interact", args: ["0,64,0"] }] },
         { stageTitleLangKey: `${id}-stage2-title`, killObjectives: [{ validCodes: ["entity-code"], demand: 1 }] },
       ];
       base.itemRewards = [{ itemCode: "game:item-reward", amount: 1 }];
@@ -188,7 +189,6 @@ export function createNpcTemplate(code: string, templateType: NpcTemplateType | 
         quests: [],
         alwaysquests: [],
         priorityquests: [],
-        rotationpool: [],
       });
       break;
     case "trader":
@@ -197,7 +197,6 @@ export function createNpcTemplate(code: string, templateType: NpcTemplateType | 
         quests: [],
         alwaysquests: [],
         priorityquests: [],
-        rotationpool: [],
         maxavailablequests: 3,
       });
       entity.server.behaviors.push({
@@ -233,9 +232,9 @@ export function createDialogueTemplate(preset: "blank" | "greeting" | "quest" | 
     return {
       components: [
         { code: "root", owner: "npc", type: "talk", text: [{ value: "langkey:quest-intro" }] },
-        { code: "accept", owner: "npc", type: "talk", text: [{ value: "langkey:quest-accept", trigger: "acceptquest" }] },
+        { code: "accept", owner: "npc", type: "talk", trigger: "openquests", text: [{ value: "langkey:quest-accept" }] },
         { code: "decline", owner: "npc", type: "talk", text: [{ value: "langkey:quest-decline" }] },
-        { code: "complete", owner: "npc", type: "talk", text: [{ value: "langkey:quest-complete", trigger: "completequest" }] },
+        { code: "complete", owner: "npc", type: "talk", text: [{ value: "langkey:quest-complete" }] },
       ],
     };
   }
@@ -244,7 +243,7 @@ export function createDialogueTemplate(preset: "blank" | "greeting" | "quest" | 
     return {
       components: [
         { code: "root", owner: "npc", type: "talk", text: [{ value: "langkey:shop-greeting" }] },
-        { code: "trade", owner: "npc", type: "talk", text: [{ value: "langkey:shop-open", trigger: "opentrade" }] },
+        { code: "trade", owner: "npc", type: "talk", trigger: "opentrade", text: [{ value: "langkey:shop-open" }] },
         { code: "bye", owner: "npc", type: "talk", text: [{ value: "langkey:shop-farewell" }] },
       ],
     };

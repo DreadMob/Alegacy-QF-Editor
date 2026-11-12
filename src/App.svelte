@@ -354,7 +354,7 @@
     {:else if currentView === "settings"}
       <SettingsEditor {lang} onSelectFolder={selectFolder} currentFolder={questsRoot} />
     {:else if currentView === "chaos-arena"}
-      <ChaosArenaEditor {lang} />
+      <ChaosArenaEditor {lang} modPath={activeModPath} />
     {:else if currentView === "runes-config"}
       <RunesConfigEditor {lang} />
     {:else if currentView === "altars"}
