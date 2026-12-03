@@ -2,8 +2,7 @@
   import { ZoomIn, ZoomOut, Maximize2 } from "@lucide/svelte";
   import { t, type  Lang  } from "../lib/i18n";
 
-  interface TextEntry { value: string; jumpTo?: string; trigger?: string; }
-  interface DialogueComponent { code: string; owner: string; type: string; text: TextEntry[]; jumpTo?: string; trigger?: string; }
+  import { dialogueTargets, type DialogueComponent } from "../lib/npcDialogue";
 
   interface Props {
     components: DialogueComponent[];
@@ -36,12 +35,8 @@
 
     // Build adjacency
     const outgoing = new Map<string, string[]>();
-    for (const comp of components) {
-      const targets: string[] = [];
-      if (comp.jumpTo && codeSet.has(comp.jumpTo)) targets.push(comp.jumpTo);
-      for (const t of comp.text) {
-        if (t.jumpTo && codeSet.has(t.jumpTo) && !targets.includes(t.jumpTo)) targets.push(t.jumpTo);
-      }
+    for (const [index, comp] of components.entries()) {
+      const targets = dialogueTargets(comp, components[index + 1]?.code).filter(code => codeSet.has(code));
       outgoing.set(comp.code, targets);
       for (const target of targets) {
         edges.push({ from: comp.code, to: target });
@@ -89,7 +84,7 @@
           x: layer * GAP_X,
           y: offsetY + i * GAP_Y,
           owner: comp.owner,
-          textCount: comp.text.length,
+          textCount: comp.text?.length ?? 0,
         });
       }
     }

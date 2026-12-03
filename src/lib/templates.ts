@@ -1,5 +1,9 @@
 // ─── Quest Template ─────────────────────────────────────────────────────────
 
+import { DEFAULT_ENTITY_CLASS, DEFAULT_ENTITY_RENDERER, DEFAULT_NPC_SHAPE, DEFAULT_NPC_TEXTURE, EIDOLON_SHAPE } from "./entityAppearance";
+
+export { DEFAULT_NPC_SHAPE, DEFAULT_NPC_TEXTURE } from "./entityAppearance";
+
 export type QuestTemplateType =
   | "blank" | "kill" | "gather" | "explore" | "boss"
   | "escort" | "survive" | "random" | "chain" | "staged" | "encounter";
@@ -124,6 +128,7 @@ export function createBossTemplate(
 ) {
   const base = {
     code,
+    class: DEFAULT_ENTITY_CLASS,
     hitboxSize: { x: hitboxX, y: hitboxY },
     server: {
       behaviors: [
@@ -131,6 +136,8 @@ export function createBossTemplate(
       ] as any[],
     },
     client: {
+      renderer: DEFAULT_ENTITY_RENDERER,
+      shape: { base: EIDOLON_SHAPE },
       behaviors: [],
     },
   };
@@ -166,7 +173,16 @@ export function createBossTemplate(
 
 export type NpcTemplateType = "questgiver" | "trader" | "plain";
 
-export function createNpcTemplate(code: string, templateType: NpcTemplateType | boolean = "questgiver") {
+export function needsNpcAppearanceRepair(npc: { client?: { shape?: { base?: string } } }): boolean {
+  const shape = npc.client?.shape?.base;
+  return !shape || shape === "game:entity/humanoid/trader";
+}
+
+export function createNpcTemplate(
+  code: string,
+  templateType: NpcTemplateType | boolean = "questgiver",
+  { name = code, withDialogue = false }: { name?: string; withDialogue?: boolean } = {},
+) {
   // Backward compat: boolean means isQuestGiver
   if (typeof templateType === "boolean") {
     templateType = templateType ? "questgiver" : "plain";
@@ -174,56 +190,94 @@ export function createNpcTemplate(code: string, templateType: NpcTemplateType | 
 
   const entity: any = {
     code,
+    class: DEFAULT_ENTITY_CLASS,
+    hitboxSize: { x: 0.6, y: 1.75 },
     server: {
-      behaviors: [],
+      behaviors: [
+        { code: "nametag", showtagonlywhentargeted: true, selectFromRandomName: [name] },
+        { code: "controlledphysics", stepHeight: 1.01 },
+        { code: "health", currenthealth: 20, maxhealth: 20 },
+      ],
     },
     client: {
-      behaviors: [],
+      renderer: DEFAULT_ENTITY_RENDERER,
+      shape: { base: DEFAULT_NPC_SHAPE },
+      texture: { base: DEFAULT_NPC_TEXTURE },
+      behaviors: [
+        { code: "nametag", showtagonlywhentargeted: true },
+        { code: "controlledphysics", stepHeight: 1.01 },
+        { code: "interpolateposition" },
+      ],
     },
   };
 
-  switch (templateType) {
-    case "questgiver":
-      entity.server.behaviors.push({
-        code: "questgiver",
-        quests: [],
-        alwaysquests: [],
-        priorityquests: [],
-      });
-      break;
-    case "trader":
-      entity.server.behaviors.push({
-        code: "questgiver",
-        quests: [],
-        alwaysquests: [],
-        priorityquests: [],
-        maxavailablequests: 3,
-      });
-      entity.server.behaviors.push({
-        code: "trading",
-        tradeItems: [],
-      });
-      break;
-    case "plain":
-      // No special behaviors
-      break;
+  if (withDialogue) {
+    const behavior = { code: "conversable", dialogue: `config/dialogue/${code}`, approachPlayer: false };
+    entity.client.behaviors.push({ ...behavior });
+    entity.server.behaviors.push(behavior);
+  }
+  if (templateType !== "plain") {
+    entity.client.behaviors.push({ code: "questgiver" });
+    entity.server.behaviors.push({
+      code: "questgiver",
+      quests: [],
+      alwaysquests: [],
+      priorityquests: [],
+      ...(templateType === "trader" ? { maxavailablequests: 3 } : {}),
+    });
   }
 
   return entity;
+}
+
+export function repairNpcAppearance(npc: ReturnType<typeof createNpcTemplate>, dialogue?: string) {
+  if (!needsNpcAppearanceRepair(npc)) return npc;
+
+  const code = npc.code.split(":").pop();
+  const defaults = createNpcTemplate(code, "plain", { withDialogue: !!dialogue });
+  if (dialogue) {
+    for (const side of [defaults.server, defaults.client]) {
+      side.behaviors.find((b: { code: string }) => b.code === "conversable").dialogue = dialogue;
+    }
+  }
+  const mergeBehaviors = (base: { code: string }[], existing: { code: string }[] = []) => [
+    ...existing,
+    ...base.filter(behavior => !existing.some(b => b.code === behavior.code)),
+  ];
+  const texture = npc.client?.texture;
+  const useDefaultTexture = !texture?.base || /^game:entity\/humanoid\/traderclothes\/set[1-5]$/.test(texture.base);
+  const serverBehaviors = mergeBehaviors(defaults.server.behaviors, npc.server?.behaviors);
+  const clientBehaviors = mergeBehaviors(defaults.client.behaviors, npc.client?.behaviors);
+  if (serverBehaviors.some(b => b.code === "questgiver") && !clientBehaviors.some(b => b.code === "questgiver")) {
+    clientBehaviors.push({ code: "questgiver" });
+  }
+
+  return {
+    ...npc,
+    class: npc.class || defaults.class,
+    hitboxSize: npc.hitboxSize ?? defaults.hitboxSize,
+    server: { ...npc.server, behaviors: serverBehaviors },
+    client: {
+      ...defaults.client,
+      ...npc.client,
+      shape: { ...npc.client?.shape, base: DEFAULT_NPC_SHAPE },
+      texture: useDefaultTexture ? { ...texture, base: DEFAULT_NPC_TEXTURE } : texture,
+      behaviors: clientBehaviors,
+    },
+  };
 }
 
 // ─── Dialogue Template ──────────────────────────────────────────────────────
 
 export function createDialogueTemplate(preset: "blank" | "greeting" | "quest" | "shop" = "blank") {
   if (preset === "blank") {
-    return { components: [] };
+    return { components: [{ code: "root", owner: "npc", type: "talk", text: [] }] };
   }
 
   if (preset === "greeting") {
     return {
       components: [
-        { code: "root", owner: "npc", type: "talk", text: [{ value: "langkey:greeting" }] },
-        { code: "bye", owner: "npc", type: "talk", text: [{ value: "langkey:farewell" }] },
+        { code: "root", owner: "npc", type: "talk", text: [{ value: "Hello, traveler!" }] },
       ],
     };
   }
@@ -231,10 +285,9 @@ export function createDialogueTemplate(preset: "blank" | "greeting" | "quest" | 
   if (preset === "quest") {
     return {
       components: [
-        { code: "root", owner: "npc", type: "talk", text: [{ value: "langkey:quest-intro" }] },
-        { code: "accept", owner: "npc", type: "talk", trigger: "openquests", text: [{ value: "langkey:quest-accept" }] },
-        { code: "decline", owner: "npc", type: "talk", text: [{ value: "langkey:quest-decline" }] },
-        { code: "complete", owner: "npc", type: "talk", text: [{ value: "langkey:quest-complete" }] },
+        { code: "root", owner: "npc", type: "talk", text: [{ value: "I have work for you." }] },
+        { code: "options", owner: "player", type: "talk", text: [{ value: "What do you need?", jumpTo: "quests" }] },
+        { code: "quests", owner: "npc", type: "talk", trigger: "openquests", text: [] },
       ],
     };
   }
@@ -242,9 +295,9 @@ export function createDialogueTemplate(preset: "blank" | "greeting" | "quest" | 
   if (preset === "shop") {
     return {
       components: [
-        { code: "root", owner: "npc", type: "talk", text: [{ value: "langkey:shop-greeting" }] },
-        { code: "trade", owner: "npc", type: "talk", trigger: "opentrade", text: [{ value: "langkey:shop-open" }] },
-        { code: "bye", owner: "npc", type: "talk", text: [{ value: "langkey:shop-farewell" }] },
+        { code: "root", owner: "npc", type: "talk", text: [{ value: "Welcome!" }] },
+        { code: "options", owner: "player", type: "talk", text: [{ value: "What do you sell?", jumpTo: "trade" }] },
+        { code: "trade", owner: "npc", type: "talk", trigger: "openprivateshop", text: [] },
       ],
     };
   }

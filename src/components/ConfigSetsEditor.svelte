@@ -7,7 +7,7 @@
   import { CONFIG_KINDS, type ConfigKind } from "../lib/configKinds";
   import { checkValue, defaultFor } from "../lib/schemaForm";
   import { parseJsonText } from "../lib/jsonText";
-  import { saveJsonFile } from "../lib/fileService";
+  import { api, saveJsonFile } from "../lib/fileService";
   import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
   import { onEditorSave } from "../lib/useSaveShortcut";
   import SchemaField from "./SchemaField.svelte";
@@ -91,7 +91,7 @@
     if (files.some((f) => f.path === path)) return;
     const data = defaultFor(kind.schema, kind.schema);
     try {
-      await saveJsonFile(path, data, false);
+      await api.createJsonFile(path, data);
       set.files.push({ path, data });
       if (kind.single) set.single_file = null;
       seedSnapshot(path, data);
@@ -112,7 +112,7 @@
   }
 
   $effect(() => { if (modPath) load(); });
-  $effect(() => onEditorSave(save));
+  $effect(() => onEditorSave(save, unsaved.size > 0));
   $effect(() => onEditorHistory((entry, dir) => {
     for (const set of Object.values(sets)) {
       const f = set.files.find((x) => x.path === entry.filePath);

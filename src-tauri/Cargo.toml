@@ -1,8 +1,8 @@
 [package]
 name = "alegacy-quest-editor"
-version = "0.6.0"
+version = "0.7.0"
 description = "Alegacy Quest Editor"
-authors = ["you"]
+authors = ["Alegacy"]
 edition = "2021"
 
 [lib]
@@ -21,4 +21,5 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 walkdir = "2"
 chrono = "0.4"
 encoding_rs = "0.8"
+tempfile = "3"
 zip = "2"

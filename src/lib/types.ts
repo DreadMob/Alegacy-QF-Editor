@@ -76,7 +76,9 @@ export interface BossEntity extends GeneratedEntity {
     behaviors: any[];
     animations?: any[];
     size?: number;
+    renderer?: string;
     shape?: { base: string };
+    texture?: { base?: string };
   };
   sounds?: Record<string, string>;
   [key: string]: any;
@@ -595,56 +597,47 @@ export const ENTITY_SHAPES: Record<string, { ru: string; en: string }> = {
   "game:entity/humanoid/seraph-faceless": { ru: "Серафим безликий", en: "Seraph faceless" },
   "game:entity/humanoid/seraph-hairless": { ru: "Серафим (без волос)", en: "Seraph hairless" },
   "game:entity/humanoid/seraph": { ru: "Серафим", en: "Seraph" },
-  "game:entity/humanoid/trader": { ru: "Ванильный трейдер", en: "Vanilla trader" },
   "game:entity/humanoid/trader-female": { ru: "Трейдер-женщина", en: "Trader female" },
   "game:entity/humanoid/villager-female": { ru: "Жительница", en: "Villager female" },
   "game:entity/humanoid/villager-male": { ru: "Житель", en: "Villager male" },
   "game:entity/humanoid/villager-child": { ru: "Житель-ребёнок", en: "Villager child" },
   "game:entity/humanoid/tobias": { ru: "Тобиас", en: "Tobias" },
   // Drifters (lore)
-  "survival:entity/lore/drifter/surface": { ru: "Дрифтер (обычный)", en: "Drifter (surface)" },
-  "survival:entity/lore/drifter/spiked1": { ru: "Дрифтер (шипы 1)", en: "Drifter (spiked 1)" },
-  "survival:entity/lore/drifter/spiked2": { ru: "Дрифтер (шипы 2)", en: "Drifter (spiked 2)" },
-  "survival:entity/lore/drifter/deerhorn": { ru: "Дрифтер (оленьи рога)", en: "Drifter (deerhorn)" },
-  "survival:entity/lore/drifter/knife": { ru: "Дрифтер (нож)", en: "Drifter (knife)" },
-  "survival:entity/lore/drifter/double-headed": { ru: "Дрифтер (двуглавый)", en: "Drifter (double-headed)" },
+  "game:entity/lore/drifter/surface": { ru: "Дрифтер (обычный)", en: "Drifter (surface)" },
+  "game:entity/lore/drifter/spiked1": { ru: "Дрифтер (шипы 1)", en: "Drifter (spiked 1)" },
+  "game:entity/lore/drifter/spiked2": { ru: "Дрифтер (шипы 2)", en: "Drifter (spiked 2)" },
+  "game:entity/lore/drifter/deerhorn": { ru: "Дрифтер (оленьи рога)", en: "Drifter (deerhorn)" },
+  "game:entity/lore/drifter/knife": { ru: "Дрифтер (нож)", en: "Drifter (knife)" },
+  "game:entity/lore/drifter/double-headed": { ru: "Дрифтер (двуглавый)", en: "Drifter (double-headed)" },
   // Bowtorns (lore)
-  "survival:entity/lore/bowtorn/surface": { ru: "Боуторн (обычный)", en: "Bowtorn (surface)" },
-  "survival:entity/lore/bowtorn/deep": { ru: "Боуторн (глубинный)", en: "Bowtorn (deep)" },
-  "survival:entity/lore/bowtorn/tainted": { ru: "Боуторн (осквернённый)", en: "Bowtorn (tainted)" },
-  "survival:entity/lore/bowtorn/corrupt": { ru: "Боуторн (разрушительный)", en: "Bowtorn (corrupt)" },
-  "survival:entity/lore/bowtorn/nightmare": { ru: "Боуторн (кошмар)", en: "Bowtorn (nightmare)" },
-  "survival:entity/lore/bowtorn/gearfoot": { ru: "Боуторн (шестероног)", en: "Bowtorn (gearfoot)" },
+  "game:entity/lore/bowtorn/surface": { ru: "Боуторн (обычный)", en: "Bowtorn (surface)" },
+  "game:entity/lore/bowtorn/deep": { ru: "Боуторн (глубинный)", en: "Bowtorn (deep)" },
+  "game:entity/lore/bowtorn/tainted": { ru: "Боуторн (осквернённый)", en: "Bowtorn (tainted)" },
+  "game:entity/lore/bowtorn/corrupt": { ru: "Боуторн (разрушительный)", en: "Bowtorn (corrupt)" },
+  "game:entity/lore/bowtorn/nightmare": { ru: "Боуторн (кошмар)", en: "Bowtorn (nightmare)" },
+  "game:entity/lore/bowtorn/gearfoot": { ru: "Боуторн (шестероног)", en: "Bowtorn (gearfoot)" },
   // Shivers (lore)
-  "survival:entity/lore/shiver/surface": { ru: "Шивер (обычный)", en: "Shiver (surface)" },
-  "survival:entity/lore/shiver/deep": { ru: "Шивер (глубинный)", en: "Shiver (deep)" },
-  "survival:entity/lore/shiver/tainted": { ru: "Шивер (осквернённый)", en: "Shiver (tainted)" },
-  "survival:entity/lore/shiver/corrupt": { ru: "Шивер (разрушительный)", en: "Shiver (corrupt)" },
-  "survival:entity/lore/shiver/nightmare": { ru: "Шивер (кошмар)", en: "Shiver (nightmare)" },
-  "survival:entity/lore/shiver/bellhead": { ru: "Шивер (колокололов)", en: "Shiver (bellhead)" },
-  "survival:entity/lore/shiver/deepsplit": { ru: "Шивер (расколотый)", en: "Shiver (deepsplit)" },
-  "survival:entity/lore/shiver/stilt": { ru: "Шивер (ходуль)", en: "Shiver (stilt)" },
+  "game:entity/lore/shiver/surface": { ru: "Шивер (обычный)", en: "Shiver (surface)" },
+  "game:entity/lore/shiver/deep": { ru: "Шивер (глубинный)", en: "Shiver (deep)" },
+  "game:entity/lore/shiver/tainted": { ru: "Шивер (осквернённый)", en: "Shiver (tainted)" },
+  "game:entity/lore/shiver/corrupt": { ru: "Шивер (разрушительный)", en: "Shiver (corrupt)" },
+  "game:entity/lore/shiver/nightmare": { ru: "Шивер (кошмар)", en: "Shiver (nightmare)" },
+  "game:entity/lore/shiver/bellhead": { ru: "Шивер (колокололов)", en: "Shiver (bellhead)" },
+  "game:entity/lore/shiver/deepsplit": { ru: "Шивер (расколотый)", en: "Shiver (deepsplit)" },
+  "game:entity/lore/shiver/stilt": { ru: "Шивер (ходуль)", en: "Shiver (stilt)" },
   // Other lore creatures
-  "survival:entity/lore/locust/locust-normal": { ru: "Саранча (обычная)", en: "Locust (normal)" },
-  "survival:entity/lore/locust/locust-corrupt": { ru: "Саранча (разрушительная)", en: "Locust (corrupt)" },
-  "survival:entity/lore/eidolon/eidolon-normal": { ru: "Эйдолон (обычный)", en: "Eidolon (normal)" },
-  "survival:entity/lore/eidolon/eidolon-corrupt": { ru: "Эйдолон (разрушительный)", en: "Eidolon (corrupt)" },
-  "survival:entity/lore/bell/bell-surface": { ru: "Колокол (обычный)", en: "Bell (surface)" },
-  "survival:entity/lore/bell/bell-deep": { ru: "Колокол (глубинный)", en: "Bell (deep)" },
-  "survival:entity/lore/erel/erel-surface": { ru: "Эрел (обычный)", en: "Erel (surface)" },
-  "survival:entity/lore/erel/erel-deep": { ru: "Эрел (глубинный)", en: "Erel (deep)" },
-  "survival:entity/lore/supermech/supermech": { ru: "Супермех", en: "Supermech" },
+  "game:entity/lore/locust/locust-bronze": { ru: "Саранча (обычная)", en: "Locust (normal)" },
+  "game:entity/lore/locust/locust-corrupt": { ru: "Саранча (разрушительная)", en: "Locust (corrupt)" },
+  "game:entity/lore/eidolon/normal": { ru: "Эйдолон (обычный)", en: "Eidolon (normal)" },
+  "game:entity/lore/bell/bell": { ru: "Колокол (обычный)", en: "Bell (surface)" },
+  "game:entity/lore/supermech/thunderlord": { ru: "Супермех", en: "Supermech" },
 };
 
 export const ENTITY_SHAPE_CODES = Object.keys(ENTITY_SHAPES);
 
 export const ENTITY_TEXTURES: Record<string, { ru: string; en: string }> = {
   "game:entity/humanoid/trader": { ru: "Ванильный трейдер", en: "Vanilla trader" },
-  "game:entity/humanoid/traderclothes/set1": { ru: "Ванильная одежда 1", en: "Vanilla clothes 1" },
-  "game:entity/humanoid/traderclothes/set2": { ru: "Ванильная одежда 2", en: "Vanilla clothes 2" },
-  "game:entity/humanoid/traderclothes/set3": { ru: "Ванильная одежда 3", en: "Vanilla clothes 3" },
-  "game:entity/humanoid/traderclothes/set4": { ru: "Ванильная одежда 4", en: "Vanilla clothes 4" },
-  "game:entity/humanoid/traderclothes/set5": { ru: "Ванильная одежда 5", en: "Vanilla clothes 5" },
+  "game:entity/humanoid/villagerbody/skin/normal14": { ru: "Кожа жителя", en: "Villager skin" },
   "game:entity/humanoid/seraph-naked-hairless": { ru: "Серафим (без волос)", en: "Seraph naked hairless" },
 };
 

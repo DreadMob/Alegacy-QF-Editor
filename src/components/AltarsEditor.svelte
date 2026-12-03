@@ -149,7 +149,7 @@
   }
 
   $effect(() => { if (modPath) { selected = null; load(); } });
-  $effect(() => onEditorSave(save));
+  $effect(() => onEditorSave(save, dirty.size > 0));
   $effect(() => onEditorHistory((entry, dir) => {
     for (const list of [blocks, books]) {
       for (const f of list) {

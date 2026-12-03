@@ -7,6 +7,7 @@
     title: string;
     message: string;
     warnings?: string[];
+    warningsLabel?: string;
     confirmLabel?: string;
     cancelLabel?: string;
     lang?: Lang;
@@ -19,6 +20,7 @@
     title,
     message,
     warnings = [],
+    warningsLabel,
     confirmLabel,
     cancelLabel,
     lang = "en",
@@ -64,7 +66,7 @@
         {#if warnings.length > 0}
           <div class="bg-amber-500/5 border border-amber-500/20 rounded-md p-3">
             <div class="text-xs font-semibold text-amber-400 mb-1.5">
-              {t("common.dependencies", lang)}
+              {warningsLabel ?? t("common.dependencies", lang)}
             </div>
             <ul class="space-y-0.5">
               {#each warnings as warning}

@@ -1,6 +1,5 @@
 <script lang="ts">
   import { RefreshCw, Save, Plus, X, AlertCircle, Trash2, Hexagon, ChevronDown, ChevronRight, Sparkles, Zap, Flame, Shield } from "@lucide/svelte";
-  import { invoke } from "@tauri-apps/api/core";
   import { saveJsonFile, api, parseJsonText } from "../lib/fileService";
   import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
   import { t, type Lang } from "../lib/i18n";
@@ -312,7 +311,7 @@
     try {
       const defaultData = { runes: [] };
       const name = newFileName.trim() || "runes";
-      const newPath = await invoke<string>("create_runes_file", { modPath, data: defaultData, name });
+      const newPath = await api.createRunesFile(modPath, defaultData, name);
       runeFiles = [...runeFiles, { path: newPath, data: defaultData }];
       savedText = { ...savedText, [newPath]: JSON.stringify(defaultData) };
       selectedFile = runeFiles.length - 1;
@@ -334,7 +333,7 @@
   };
 
   $effect(() => { if (modPath) load(); });
-  $effect(() => onEditorSave(save));
+  $effect(() => onEditorSave(save, unsaved));
   $effect(() => onEditorHistory((entry, dir) => {
     const data = snapshotFor(entry, dir, scopeKey());
     if (data == null) return;

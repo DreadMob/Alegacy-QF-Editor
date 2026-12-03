@@ -39,6 +39,7 @@ pub struct QuestEntry {
 #[derive(Serialize)]
 pub struct NpcEntry {
     pub path: String,
+    pub domain: String,
     pub code: String,
     pub quest_giver: Option<Value>,
     pub data: Value,
@@ -47,13 +48,15 @@ pub struct NpcEntry {
 #[derive(Serialize)]
 pub struct DialogueEntry {
     pub path: String,
-    pub name: String,
+    pub asset_code: String,
+    pub domain: String,
     pub data: Value,
 }
 
 #[derive(Serialize)]
 pub struct LangFile {
     pub path: String,
+    pub domain: String,
     pub relative_path: String,
     pub locale: String,
     pub data: Value,

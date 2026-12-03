@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { Search, Sword, Skull, ScrollText, Target, Gem, Users, Flame, Star, Languages, ArrowRight } from "@lucide/svelte";
+  import { Search, Sword, Skull, ScrollText, Users, ArrowRight } from "@lucide/svelte";
   import { api } from "../lib/fileService";
   import { t, type Lang } from "../lib/i18n";
 
-  type View = "welcome" | "items" | "bosses" | "quests" | "npcs" | "localization" | "configs" | "patchnotes" | "achievements" | "shops" | "world-events" | "display" | "settings" | "chaos-arena";
+  type View = "items" | "bosses" | "quests" | "npcs";
 
   interface Props {
     open: boolean;

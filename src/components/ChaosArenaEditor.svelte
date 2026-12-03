@@ -244,7 +244,7 @@
   }
 
   $effect(() => { if (frameworkPath || modPath) load(); });
-  $effect(() => onEditorSave(save));
+  $effect(() => onEditorSave(save, unsaved));
   $effect(() => onEditorHistory((entry, dir) => {
     if (configPath) {
       const data = snapshotFor(entry, dir, configPath);

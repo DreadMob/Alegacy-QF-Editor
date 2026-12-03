@@ -1,7 +1,10 @@
 <script lang="ts">
+  import { untrack } from "svelte";
+  import { retainDrafts, saveDrafts } from "../lib/editorDrafts";
   import { RefreshCw, Save, Plus, Search, ChevronRight, ChevronDown, X, AlertCircle, Skull, Heart, Zap, Bot } from "@lucide/svelte";
   import { loadBossEntities, saveJsonFile, api } from "../lib/fileService";
   import { createBossTemplate, type BossTemplateType } from "../lib/templates";
+  import { DEFAULT_ENTITY_CLASS, DEFAULT_ENTITY_RENDERER, normalizeEntityAppearance } from "../lib/entityAppearance";
   import { BOSS_ABILITIES, BOSS_ABILITY_CODES, ENTITY_CLASSES, ENTITY_CLASS_CODES, ENTITY_SHAPES, ENTITY_SHAPE_CODES, ENTITY_TEXTURES, ENTITY_TEXTURE_CODES, type BossEntity, type BossBehavior, type BossStage } from "../lib/types";
   import { getStageFields, getFlatFields, isStagedAbility, getFieldTooltip, type AbilityFieldDef } from "../lib/abilitySchemas";
   import { t, type Lang } from "../lib/i18n";
@@ -16,7 +19,7 @@
   import BossNameTagPreview from "./BossNameTagPreview.svelte";
   import BossAbilities from "./BossAbilities.svelte";
   import BossEmotionStates from "./BossEmotionStates.svelte";
-  import { loadShapes, groupShapesByCategory, getVsGamePath, type ShapeEntry, type ShapeGroup } from "../lib/shapeStore";
+  import { loadShapes, groupShapesByCategory, type ShapeGroup } from "../lib/shapeStore";
 
   interface Props {
     modPath: string;
@@ -31,6 +34,7 @@
   let loading = $state(false);
   let error = $state("");
   let unsavedChanges = $state<Set<string>>(new Set());
+  let savingBosses = $state(false);
   let saveStatus = $state("");
   let bossFilter = $state("");
 
@@ -47,7 +51,6 @@
   let showDeleteBoss = $state(false);
   let showBatchHp = $state(false);
   let batchHpFactor = $state(1.0);
-  let dynamicShapes = $state<ShapeEntry[]>([]);
   let shapeGroups = $state<ShapeGroup[]>([]);
   let shapeFilter = $state("");
   let localizationData = $state<Record<string, Record<string, string>>>({});
@@ -71,17 +74,18 @@
       .filter((g) => g.shapes.length > 0);
   });
 
-  async function refreshShapes() {
-    dynamicShapes = await loadShapes();
-    shapeGroups = groupShapesByCategory(dynamicShapes);
-  }
-
-  $effect(() => { refreshShapes(); });
+  $effect(() => {
+    let active = true;
+    loadShapes(modPath).then(shapes => { if (active) shapeGroups = groupShapesByCategory(shapes); });
+    return () => { active = false; };
+  });
 
   let currentBoss = $derived.by(() => {
     if (selectedBoss >= 0 && selectedBoss < bosses.length) return bosses[selectedBoss];
     return null;
   });
+  let canSaveCurrentBoss = $derived(currentBoss &&
+    (unsavedChanges.size > 0 || normalizeEntityAppearance(currentBoss.data) !== currentBoss.data));
 
   let bossAbilities = $derived.by(() => {
     if (!currentBoss) return [];
@@ -114,7 +118,9 @@
     collapsedFolders = new Set(collapsedFolders);
   }
 
+  let loadId = 0;
   async function loadBosses() {
+    const request = ++loadId;
     if (!modPath) {
       error = t("bosses.selectFolder", lang);
       return;
@@ -126,8 +132,9 @@
         loadBossEntities(modPath),
         api.loadLocalization(modPath).catch(() => []),
       ]);
-      bosses = bossResult;
-      for (const b of bosses) seedSnapshot(b.path, b.data);
+      if (request !== loadId) return;
+      bosses = retainDrafts(bossResult, bosses, unsavedChanges);
+      for (const b of bosses) if (!unsavedChanges.has(b.path)) seedSnapshot(b.path, b.data);
       const langObj: Record<string, Record<string, string>> = {};
       for (const lf of langResult) {
         if (!langObj[lf.locale]) langObj[lf.locale] = {};
@@ -219,9 +226,12 @@
 
 
   async function deleteBoss() {
-    if (!currentBoss) return;
+    if (!currentBoss || savingBosses) return;
+    const path = currentBoss.path;
     try {
-      await api.deleteJsonFile(currentBoss.path);
+      await api.deleteJsonFile(path);
+      unsavedChanges.delete(path);
+      unsavedChanges = new Set(unsavedChanges);
       showDeleteBoss = false;
       await loadBosses();
       if (selectedBoss >= bosses.length) selectedBoss = Math.max(0, bosses.length - 1);
@@ -242,17 +252,33 @@
   }
 
   async function saveCurrentBoss() {
-    if (!currentBoss) return;
+    if (!currentBoss || savingBosses) return;
+    const paths = new Set(unsavedChanges);
+    if (normalizeEntityAppearance(currentBoss.data) !== currentBoss.data) paths.add(currentBoss.path);
+    if (paths.size === 0) return;
+    savingBosses = true;
     saveStatus = t("bosses.saving", lang);
     try {
-      await saveJsonFile(currentBoss.path, currentBoss.data);
-      markSaved(currentBoss.path, currentBoss.data);
-      unsavedChanges.delete(currentBoss.path);
+      for (const b of bosses) {
+        if (!paths.has(b.path)) continue;
+        const data = normalizeEntityAppearance(b.data);
+        if (data === b.data) continue;
+        b.data = data;
+        recordChange(b.path, "boss", b.data.code, data);
+        unsavedChanges.add(b.path);
+      }
       unsavedChanges = new Set(unsavedChanges);
+      await saveDrafts(paths, path => bosses.find(b => b.path === path), saveJsonFile, (path, data) => {
+        markSaved(path, data);
+        unsavedChanges.delete(path);
+        unsavedChanges = new Set(unsavedChanges);
+      });
       saveStatus = t("bosses.saved", lang);
       setTimeout(() => (saveStatus = ""), 3000);
     } catch (e: any) {
       saveStatus = `${t("common.error", lang)}: ${e?.message || e}`;
+    } finally {
+      savingBosses = false;
     }
   }
 
@@ -329,10 +355,10 @@
 
     try {
       const template = createBossTemplate(code, newBossHp, newBossHitboxX, newBossHitboxY, newBossTemplate);
-      await api.createBossFile(modPath, code, template);
+      const path = await api.createBossFile(modPath, code, template);
 
       await loadBosses();
-      const idx = bosses.findIndex(b => b.data.code === code);
+      const idx = bosses.findIndex(b => b.path === path);
       if (idx >= 0) selectedBoss = idx;
 
       showCreateBoss = false;
@@ -346,9 +372,9 @@
 
 
   $effect(() => {
-    if (modPath) loadBosses();
+    if (modPath) untrack(() => void loadBosses());
   });
-  $effect(() => onEditorSave(saveCurrentBoss));
+  $effect(() => onEditorSave(saveCurrentBoss, unsavedChanges.size > 0));
   $effect(() => onEditorHistory((entry, dir) => {
     const idx = bosses.findIndex(b => b.path === entry.filePath);
     if (idx < 0) return;
@@ -400,7 +426,7 @@
           <X size={13} />
         </button>
       {/if}
-      {#if unsavedChanges.size > 0}
+      {#if canSaveCurrentBoss}
         <button
           data-tour="boss-save"
           onclick={saveCurrentBoss}
@@ -661,7 +687,7 @@
                   </div>
                   <div class="flex flex-col gap-0.5">
                     <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("boss.entityClass", lang)}</span>
-                    <select value={currentBoss.data.class || "EntityAgent"} onchange={(e) => updateBossEntityField("class", (e.target as HTMLSelectElement).value)} class="w-full text-sm bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
+                    <select value={currentBoss.data.class || DEFAULT_ENTITY_CLASS} onchange={(e) => updateBossEntityField("class", (e.target as HTMLSelectElement).value)} class="w-full text-sm bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
                       {#each ENTITY_CLASS_CODES as code}<option value={code}>{ENTITY_CLASSES[code]?.[lang] || ENTITY_CLASSES[code]?.["en"] || code}</option>{/each}
                     </select>
                   </div>
@@ -719,8 +745,8 @@
                   </div>
                   <div class="flex flex-col gap-0.5">
                     <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("boss.renderer", lang)}</span>
-                    <select value={(currentBoss.data.client as any)?.renderer || "Shape"} onchange={(e) => updateBossClientField("renderer", (e.target as HTMLSelectElement).value)} class="w-full text-sm bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
-                      <option value="Shape">Shape</option>
+                    <select value={currentBoss.data.client?.renderer || DEFAULT_ENTITY_RENDERER} onchange={(e) => updateBossClientField("renderer", (e.target as HTMLSelectElement).value)} class="w-full text-sm bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
+                      <option value={DEFAULT_ENTITY_RENDERER}>{DEFAULT_ENTITY_RENDERER}</option>
                       <option value="EntityShape">EntityShape</option>
                     </select>
                   </div>

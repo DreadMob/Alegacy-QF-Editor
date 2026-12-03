@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { RefreshCw, Save, Plus, X, AlertCircle, Map, Trash2, TrendingUp, Swords } from "@lucide/svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { saveJsonFile, api } from "../lib/fileService";
@@ -13,7 +14,7 @@
   let { modPath, lang, forceTab }: Props = $props();
 
   type Tab = "questland" | "progression" | "challenges";
-  let tab = $state<Tab>(forceTab ?? "questland");
+  let tab = $state<Tab>(untrack(() => forceTab ?? "questland"));
   // The progression screen also holds the encounter challenges; the full screen shows every tab.
   const tabs = $derived<Tab[]>(forceTab === "questland" ? [] : forceTab === "progression" ? ["progression", "challenges"] : ["questland", "progression", "challenges"]);
   let loading = $state(false);
@@ -232,7 +233,7 @@
   }
 
   $effect(() => { if (modPath) load(); });
-  $effect(() => onEditorSave(save));
+  $effect(() => onEditorSave(save, unsaved));
   $effect(() => onEditorHistory((entry, dir) => {
     const data = snapshotFor(entry, dir, scopeKey());
     if (data == null) return;

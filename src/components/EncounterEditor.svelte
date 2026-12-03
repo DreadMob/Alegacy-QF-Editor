@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { RefreshCw, Save, AlertCircle, Plus, X, Trash2, Map, ChevronDown, ChevronRight } from "@lucide/svelte";
   import { api, saveJsonFile } from "../lib/fileService";
+  import { retainDrafts, saveDrafts } from "../lib/editorDrafts";
   import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
   import { t, type Lang } from "../lib/i18n";
   import { resolveDisplayName, displayOrId } from "../lib/displayNames";
@@ -62,7 +64,9 @@
         Object.assign(langObj[lf.locale], lf.data);
       }
       localizationData = langObj;
-    } catch {}
+    } catch (e: any) {
+      error = `Failed to load encounter reference data: ${e?.message || e}`;
+    }
   }
 
   interface Props { modPath: string; lang: Lang; initialFilter?: string; }
@@ -123,46 +127,51 @@
     expandedSections = new Set(expandedSections);
   }
 
-  async function loadEncounters() {
+  let loadId = 0;
+  async function loadEncounters(selectPath = current?.path) {
     if (!modPath) return;
+    const request = ++loadId;
     loading = true;
     error = "";
     try {
-      encounters = await api.loadEncounters(modPath);
+      const loaded = await api.loadEncounters(modPath);
+      if (request !== loadId) return;
       // Rotating-boss settings live in "mode" (EncounterDefinition.mode); older editor builds wrote "ambient",
       // which the framework never read. Move it over — the file changes on the next save.
-      for (const e of encounters) {
+      for (const e of loaded) {
         const d = e.data as any;
         if (d?.ambient && typeof d.ambient === "object" && !(d.mode && typeof d.mode === "object")) { d.mode = d.ambient; delete d.ambient; }
       }
-      for (const e of encounters) seedSnapshot(e.path, e.data);
-      selected = encounters.length > 0 ? 0 : -1;
-      if (initialFilter) {
-        const idx = encounters.findIndex(e =>
-          e.data?.encounterId === initialFilter || e.path.endsWith("/" + initialFilter + ".json"));
-        if (idx >= 0) selected = idx;
-      }
+      encounters = retainDrafts(loaded, encounters, unsavedPaths);
+      for (const e of encounters) if (!unsavedPaths.has(e.path)) seedSnapshot(e.path, e.data);
+      const requested = encounters.findIndex(e => selectPath
+        ? e.path === selectPath
+        : initialFilter && (e.data?.encounterId === initialFilter || e.path.endsWith("/" + initialFilter + ".json")));
+      selected = requested >= 0 ? requested : encounters.length > 0 ? 0 : -1;
     } catch (e: any) {
-      error = String(e);
+      if (request === loadId) error = String(e);
+    } finally {
+      if (request === loadId) loading = false;
     }
-    loading = false;
   }
 
   // Re-apply navigation target when it changes while already on this view.
   $effect(() => {
-    if (!initialFilter || encounters.length === 0) return;
-    const idx = encounters.findIndex(e =>
-      e.data?.encounterId === initialFilter || e.path.endsWith("/" + initialFilter + ".json"));
+    const filter = initialFilter;
+    if (!filter) return;
+    const idx = untrack(() => encounters.findIndex(e =>
+      e.data?.encounterId === filter || e.path.endsWith("/" + filter + ".json")));
     if (idx >= 0) selected = idx;
   });
 
   async function save() {
-    if (!current) return;
+    if (unsavedPaths.size === 0) return;
     try {
-      await saveJsonFile(current.path, current.data);
-      markSaved(current.path, current.data);
-      unsavedPaths.delete(current.path);
-      unsavedPaths = new Set(unsavedPaths);
+      await saveDrafts(unsavedPaths, path => encounters.find(e => e.path === path), saveJsonFile, (path, data) => {
+        markSaved(path, data);
+        unsavedPaths.delete(path);
+        unsavedPaths = new Set(unsavedPaths);
+      });
     } catch (e: any) {
       error = String(e);
     }
@@ -171,12 +180,6 @@
   async function createNewEncounter() {
     if (!newEncounterId.trim() || !modPath) return;
     const rawId = newEncounterId.trim();
-    // Encounter files live under assets/<domain>/config/encounters/ — the
-    // id convention is "domain:encounter:name"; fall back to the pack folder.
-    const idDomain = rawId.split(":")[0];
-    const domain = /^[a-z0-9_-]+$/i.test(idDomain) ? idDomain : modPath.split("/").pop();
-    const fileName = rawId.replace(/[^a-zA-Z0-9_-]/g, "-").toLowerCase() + ".json";
-    const filePath = `${modPath}/assets/${domain}/config/encounters/${fileName}`;
     const template: any = {
       encounterId: newEncounterId.trim(),
       nameKey: "",
@@ -188,18 +191,16 @@
       template.difficulties = { "normal": { difficultyId: "normal", nameKey: "", waves: [{ mobs: [] }] } };
     }
     try {
-      await api.createJsonFile(filePath, template);
+      const filePath = await api.createEncounterFile(modPath, rawId, template);
       showNewDialog = false;
       newEncounterId = "";
-      await loadEncounters();
-      const idx = encounters.findIndex(e => e.path === filePath);
-      if (idx >= 0) selected = idx;
+      await loadEncounters(filePath);
     } catch (e: any) {
       error = String(e);
     }
   }
 
-  $effect(() => onEditorSave(() => { if (unsavedPaths.size > 0) save(); }));
+  $effect(() => onEditorSave(save, unsavedPaths.size > 0));
   $effect(() => onEditorHistory((entry, dir) => {
     const idx = encounters.findIndex(e => e.path === entry.filePath);
     if (idx < 0) return;
@@ -209,7 +210,10 @@
     unsavedPaths.add(entry.filePath); unsavedPaths = new Set(unsavedPaths);
     encounters = [...encounters];
   }));
-  $effect(() => { if (modPath) { loadEncounters(); loadAuxData(); } });
+  $effect(() => {
+    if (modPath) untrack(() => { void loadEncounters(); void loadAuxData(); });
+    return () => { loadId++; };
+  });
 
   const HOOK_FIELDS = ["onStart", "onWaveStart", "onComplete", "onFail"] as const;
   function hookLines(v: string[] | string | undefined): string { return Array.isArray(v) ? v.join("\n") : (v || ""); }
@@ -295,7 +299,7 @@
       <Map size={16} class="text-amber-400" />
       {t("encounter.encounters", lang)}
     </h2>
-    <button onclick={loadEncounters} class="text-zinc-500 hover:text-zinc-300" title={t("encounter.refresh", lang)}>
+    <button onclick={() => loadEncounters()} class="text-zinc-500 hover:text-zinc-300" title={t("encounter.refresh", lang)}>
       <RefreshCw size={14} class={loading ? "animate-spin" : ""} />
     </button>
     <div class="flex-1"></div>

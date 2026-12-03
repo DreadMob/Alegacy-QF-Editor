@@ -60,6 +60,12 @@ export function getRedoStack(): readonly HistoryEntry[] {
   return redoStack;
 }
 
+export function forgetHistory(matches: (entry: HistoryEntry) => boolean) {
+  undoStack = undoStack.filter(entry => !matches(entry));
+  redoStack = redoStack.filter(entry => !matches(entry));
+  notify();
+}
+
 export function clearHistory() {
   undoStack = [];
   redoStack = [];

@@ -7,7 +7,7 @@
     questsRoot: string;
     existingPacks: string[];
     lang: Lang;
-    oncreate: (name: string, domain: string, withTemplate: boolean, npcCode: string, npcName: string, questId: string, questTitle: string) => void;
+    oncreate: (name: string, domain: string, withTemplate: boolean, npcCode: string, npcName: string, questId: string, questTitle: string) => Promise<void>;
     oncancel: () => void;
   }
 
@@ -16,6 +16,7 @@
   let packName = $state("");
   let domain = $state("");
   let error = $state("");
+  let creating = $state(false);
   let withTemplate = $state(false);
   let npcCode = $state("questgiver");
   let npcName = $state("");
@@ -25,37 +26,33 @@
   const FORBIDDEN_CHARS = /[\\\/:*?"<>|]/;
 
   let isValid = $derived.by(() => {
-    if (!packName || packName.length > 64) return false;
+    if (!packName.trim() || packName.length > 64 || packName === "." || packName === "..") return false;
     if (FORBIDDEN_CHARS.test(packName)) return false;
     if (!domain || domain.length > 32) return false;
     if (!/^[a-z0-9]+$/.test(domain)) return false;
     if (existingPacks.includes(packName)) return false;
     if (withTemplate) {
-      if (!npcCode || !/^[a-z0-9\-]+$/.test(npcCode)) return false;
+      if (!npcCode || npcCode.length > 64 || !/^[a-z0-9\-]+$/.test(npcCode)) return false;
       if (!questId || !/^[a-z0-9\-]+$/.test(questId)) return false;
     }
     return true;
   });
 
-  function handleSubmit() {
+  async function handleSubmit() {
+    if (!isValid || creating) return;
+    creating = true;
     error = "";
-    if (!packName || packName.length > 64) {
-      error = t("createpackdialog.name164Characters", lang);
-      return;
+    try {
+      await oncreate(packName, domain, withTemplate, npcCode, npcName || npcCode, questId, questTitle || questId);
+      reset();
+    } catch (e: any) {
+      error = String(e?.message ?? e);
+    } finally {
+      creating = false;
     }
-    if (FORBIDDEN_CHARS.test(packName)) {
-      error = t("createPack.invalidName", lang);
-      return;
-    }
-    if (existingPacks.includes(packName)) {
-      error = t("createPack.exists", lang);
-      return;
-    }
-    if (!domain || domain.length > 32 || !/^[a-z0-9]+$/.test(domain)) {
-      error = t("createPack.invalidDomain", lang);
-      return;
-    }
-    oncreate(packName, domain, withTemplate, npcCode, npcName || npcCode, questId, questTitle || questId);
+  }
+
+  function reset() {
     packName = "";
     domain = "";
     error = "";
@@ -67,14 +64,8 @@
   }
 
   function handleCancel() {
-    packName = "";
-    domain = "";
-    error = "";
-    withTemplate = false;
-    npcCode = "questgiver";
-    npcName = "";
-    questId = "first-quest";
-    questTitle = "";
+    if (creating) return;
+    reset();
     oncancel();
   }
 </script>
@@ -163,8 +154,8 @@
         <button onclick={handleCancel} class="px-4 py-2 text-xs font-medium text-zinc-400 hover:text-zinc-200 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 rounded-md transition-colors">
           {t("common.cancel", lang)}
         </button>
-        <button data-tour="pack-create-confirm" onclick={handleSubmit} disabled={!isValid} class="px-4 py-2 text-xs font-medium text-white bg-amber-600 hover:bg-amber-500 rounded-md transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
-          {t("common.create", lang)}
+        <button data-tour="pack-create-confirm" onclick={handleSubmit} disabled={!isValid || creating} class="px-4 py-2 text-xs font-medium text-white bg-amber-600 hover:bg-amber-500 rounded-md transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+          {t(creating ? "bosses.saving" : "common.create", lang)}
         </button>
       </div>
     </div>

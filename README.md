@@ -38,7 +38,20 @@ npm run tauri dev      # app with hot reload
 npm run build          # frontend only
 npm run lint:i18n      # no inline ru/en strings
 npm test               # editor logic against the framework's packs
+cargo test --locked --manifest-path src-tauri/Cargo.toml
+npm run test:browser   # built editor in Chromium, real Rust reads/writes and ZIP export
 ```
+
+The browser suite uses Python 3 and Chromium. Set `CHROMIUM` if the executable is outside
+`PATH`. It drives creation, dialogue preview, draft and save flows, undo and redo, imports,
+validation, snapshots, and export in temporary packs. Editable content and configuration screens
+are tested against files on disk. The test bridge supplies paths for the native file dialogs
+and forwards the editor's file operations to Rust.
+
+With the framework and Vintage Story installed next to this checkout, run
+`../Alegacy-Quest-Framework/vsquest.Tests/run-editor-atlas.sh` to build a fresh ZIP in the editor
+and load it into the Atlas server. The scenarios check quest and dialogue assets, spawn the NPCs
+and boss, and accept and turn in the generated quest. To reuse a ZIP, pass its path to the script.
 
 Windows release build: `build-release.bat` (MSVC + Windows SDK); Linux AppImage: `build-appimage-docker.sh`.
 

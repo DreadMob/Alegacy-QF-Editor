@@ -1,6 +1,7 @@
 <script lang="ts">
   // One field of the generic config form, drawn from its JSON schema; objects and lists recurse.
   // Edits go into `container[key]` in place, so untouched keys keep their order and the file its layout.
+  import { untrack } from "svelte";
   import { Plus, X, ChevronRight } from "@lucide/svelte";
   import { t, type Lang } from "../lib/i18n";
   import { effective, kindOf, defaultFor, type Schema } from "../lib/schemaForm";
@@ -26,7 +27,7 @@
   const kind = $derived(kindOf(s, value));
   const label = $derived(typeof key === "number" ? `#${key + 1}` : key);
   const hint = $derived(s.default !== undefined ? `${t("schema.default", lang)}: ${JSON.stringify(s.default)}` : "");
-  let open = $state(depth < 1);
+  let open = $state(untrack(() => depth < 1));
 
   function set(v: any) {
     if (v === undefined) {

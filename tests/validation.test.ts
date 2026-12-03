@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { questFrameworkRules } from "../src/lib/validation";
+import { questFrameworkRules, validateAll } from "../src/lib/validation";
 import { normalizeQuest } from "../src/lib/questNormalize";
 import { createQuestTemplate, QUEST_TEMPLATES } from "../src/lib/templates";
 
@@ -38,6 +38,19 @@ test("old alias rollkillobjectives counts as rolling and is reported (Q043)", ()
     onAcceptedActions: [{ id: "rollkillobjectives", args: ["1", "1", "2", "k", "drifter"] }],
     actionObjectives: [{ id: "randomkill", args: ["x:a"] }],
   }), ["Q043"]);
+});
+
+test("quest item rewards are checked against pack asset codes, not action item ids", () => {
+  const quest = (itemCode: string) => ({
+    path: "/pack/assets/alzenith/config/quests/moon.json",
+    data: { id: "alzenith:q", itemRewards: [{ itemCode, amount: 1 }] },
+  });
+  const rewardIssues = (itemCode: string, assetCodes: string[]) =>
+    validateAll({ quests: [quest(itemCode)] as any, assetCodes }).filter((i) => i.field.startsWith("itemRewards"));
+
+  assert.deepEqual(rewardIssues("alzenith:moondust", ["alzenith:moondust"]), []);
+  assert.equal(rewardIssues("alzenith:missing", ["alzenith:moondust"]).length, 1);
+  assert.deepEqual(rewardIssues("otherpack:unresolved", ["alzenith:moondust"]), []);
 });
 
 test("every quest template passes the framework rules", () => {

@@ -1,7 +1,10 @@
 <script lang="ts">
+  import { saveDrafts } from "../lib/editorDrafts";
+  import { untrack } from "svelte";
   import { RefreshCw, Save, Plus, X, AlertCircle, Users, ScrollText, MessageSquare, Bot, User, ArrowRight, Star, TrendingUp } from "@lucide/svelte";
   import { saveJsonFile, api } from "../lib/fileService";
-  import { createNpcTemplate, createDialogueTemplate, type NpcTemplateType } from "../lib/templates";
+  import { createNpcTemplate, createDialogueTemplate, needsNpcAppearanceRepair, repairNpcAppearance, type NpcTemplateType } from "../lib/templates";
+  import { DEFAULT_ENTITY_CLASS, DEFAULT_ENTITY_RENDERER, normalizeEntityAppearance } from "../lib/entityAppearance";
   import { t, type Lang } from "../lib/i18n";
   import { resolveDisplayName } from "../lib/displayNames";
   import { onEditorSave } from "../lib/useSaveShortcut";
@@ -12,132 +15,33 @@
   import DialogueFlowchart from "./DialogueFlowchart.svelte";
   import BoolToggle from "./BoolToggle.svelte";
   import AutocompleteInput from "./AutocompleteInput.svelte";
+  import { buildDialoguePreview, dialogueText, resolveNpcDialogue, type DialogueEntry } from "../lib/npcDialogue";
   import NpcDialoguePreview from "./NpcDialoguePreview.svelte";
   import NpcReputationPanel from "./NpcReputationPanel.svelte";
   import ActionStringEditor from "./ActionStringEditor.svelte";
-  import { loadShapes, groupShapesByCategory, type ShapeEntry, type ShapeGroup } from "../lib/shapeStore";
+  import { loadShapes, groupShapesByCategory, type ShapeGroup } from "../lib/shapeStore";
 
   interface Props { modPath: string; lang: Lang; initialFilter?: string; }
   let { modPath, lang, initialFilter = "" }: Props = $props();
 
   interface QuestGiverBehavior { code: string; quests?: string[]; alwaysquests?: string[]; priorityquests?: string[]; rotationpool?: string[]; reputationnpc?: string; singlequestatatime?: boolean; chaincooldowndays?: number; maxavailablequests?: number; trialactiveonly?: boolean; [key: string]: any; }
   interface NpcEntity { code: string; class?: string; server?: { behaviors?: any[]; [key: string]: any }; client?: { behaviors?: any[]; [key: string]: any }; [key: string]: any; }
-  interface TextEntry { value: string; jumpTo?: string; trigger?: string; }
-  interface DialogueComponent { code: string; owner: string; type: string; text: TextEntry[]; jumpTo?: string; trigger?: string; }
-  interface DialogueFile { components: DialogueComponent[]; }
-
-  let npcs = $state<{ path: string; data: NpcEntity; questGiver: QuestGiverBehavior | null }[]>([]);
-  let dialogues = $state<{ path: string; name: string; data: DialogueFile }[]>([]);
+  let npcs = $state<{ path: string; domain: string; data: NpcEntity; questGiver: QuestGiverBehavior | null }[]>([]);
+  let dialogues = $state<DialogueEntry[]>([]);
   let loading = $state(false);
   let error = $state("");
   let selected = $state<number>(-1);
   let tab = $state<"config" | "appearance" | "dialogue" | "preview" | "reputation">("config");
   let selectedComp = $state<number>(0);
   let unsavedChanges = $state<Set<string>>(new Set());
+  let savingNpc = $state(false);
   let saveStatus = $state("");
   let showCreateNpc = $state(false);
   let newNpcCode = $state("");
-  let newNpcIsQuestGiver = $state(true);
+  let newNpcWithDialogue = $state(true);
   let newNpcTemplate = $state<NpcTemplateType>("questgiver");
-  let dynamicShapes = $state<ShapeEntry[]>([]);
   let shapeGroups = $state<ShapeGroup[]>([]);
   let shapeFilter = $state("");
-
-  // Dialogue preview: build a tree view
-  function getTranslatedText(value: string): string {
-    const bareKey = value.includes(":") ? value.split(":").slice(1).join(":") : value;
-    return localizationData[lang]?.[value] || localizationData[lang]?.[bareKey]
-      || localizationData["ru"]?.[value] || localizationData["ru"]?.[bareKey]
-      || localizationData["en"]?.[value] || localizationData["en"]?.[bareKey]
-      || "";
-  }
-
-  function findCompByCode(code: string): DialogueComponent | null {
-    if (!currentDialogue) return null;
-    return currentDialogue.data.components.find((c) => c.code === code) || null;
-  }
-
-  interface PreviewNode {
-    comp: DialogueComponent;
-    children: PreviewNode[];
-    depth: number;
-    isChoice: boolean;
-  }
-
-  let previewTree = $state<PreviewNode[]>([]);
-  let previewVisited = new Set<string>();
-
-  function buildPreviewTree() {
-    if (!currentDialogue || currentDialogue.data.components.length === 0) {
-      previewTree = [];
-      return;
-    }
-    previewVisited = new Set();
-    // Find first NPC component
-    const firstNpc = currentDialogue.data.components.find((c) => c.owner === "npc");
-    const first = firstNpc || currentDialogue.data.components[0];
-    previewTree = [buildNode(first, 0, false)];
-  }
-
-  function buildNode(comp: DialogueComponent, depth: number, isChoice: boolean): PreviewNode {
-    const node: PreviewNode = { comp, children: [], depth, isChoice };
-    
-    // Prevent infinite loops — track visited by code+depth
-    const visitKey = `${comp.code}:${depth}`;
-    if (previewVisited.has(visitKey)) return node;
-    previewVisited.add(visitKey);
-
-    if (comp.owner === "npc") {
-      // NPC component: follow jumpTo or component jumpTo
-      let nextCode = comp.jumpTo;
-      // Also check if last text entry has jumpTo
-      if (!nextCode && comp.text.length > 0 && comp.text[comp.text.length - 1].jumpTo) {
-        nextCode = comp.text[comp.text.length - 1].jumpTo;
-      }
-      if (nextCode) {
-        const target = findCompByCode(nextCode);
-        if (target) {
-          node.children.push(buildNode(target, depth + 1, target.owner === "player"));
-        }
-      } else {
-        // No jumpTo — find next component in order
-        const idx = currentDialogue!.data.components.indexOf(comp);
-        if (idx >= 0 && idx + 1 < currentDialogue!.data.components.length) {
-          const next = currentDialogue!.data.components[idx + 1];
-          node.children.push(buildNode(next, depth + 1, next.owner === "player"));
-        }
-      }
-    } else {
-      // Player component: each text entry with a jumpTo is a separate choice
-      const addedCodes = new Set<string>();
-      for (const entry of comp.text) {
-        if (entry.jumpTo) {
-          if (addedCodes.has(entry.jumpTo)) continue;
-          addedCodes.add(entry.jumpTo);
-          const target = findCompByCode(entry.jumpTo);
-          if (target) {
-            node.children.push(buildNode(target, depth + 1, false));
-          }
-        }
-      }
-      // If component has a jumpTo (component-level), follow it
-      if (comp.jumpTo && !addedCodes.has(comp.jumpTo)) {
-        const target = findCompByCode(comp.jumpTo);
-        if (target) {
-          node.children.push(buildNode(target, depth + 1, false));
-        }
-      }
-      // If no jumpTo at all, find next component in order
-      if (node.children.length === 0) {
-        const idx = currentDialogue!.data.components.indexOf(comp);
-        if (idx >= 0 && idx + 1 < currentDialogue!.data.components.length) {
-          const next = currentDialogue!.data.components[idx + 1];
-          node.children.push(buildNode(next, depth + 1, next.owner === "player"));
-        }
-      }
-    }
-    return node;
-  }
 
   let filteredShapeGroups = $derived.by(() => {
     if (!shapeFilter) return shapeGroups;
@@ -150,8 +54,14 @@
       .filter((g) => g.shapes.length > 0);
   });
 
-  $effect(() => { (async () => { dynamicShapes = await loadShapes(); shapeGroups = groupShapesByCategory(dynamicShapes); })(); });
+  $effect(() => {
+    const path = modPath;
+    let active = true;
+    loadShapes(path).then(shapes => { if (active) shapeGroups = groupShapesByCategory(shapes); });
+    return () => { active = false; };
+  });
   let newDialoguePreset = $state<"blank" | "greeting" | "quest" | "shop">("greeting");
+  let creatingNpc = $state(false);
   let createNpcError = $state("");
   let showDeleteNpc = $state(false);
   let localizationData = $state<Record<string, Record<string, string>>>({});
@@ -171,73 +81,95 @@
   });
 
   let current = $derived.by(() => selected >= 0 && selected < npcs.length ? npcs[selected] : null);
-  let currentDialogue = $derived.by(() => {
-    if (!current) return null;
-    return dialogues.find(d => d.name === current.data.code) || null;
+  let currentNeedsAppearanceSave = $derived(current && normalizeEntityAppearance(current.data) !== current.data);
+  let currentDialogue = $derived(current && resolveNpcDialogue(dialogues, current.domain, current.data));
+  let currentComp = $derived(currentDialogue?.data.components[selectedComp]);
+  let previewRows = $derived(tab === "preview" ? buildDialoguePreview(currentDialogue?.data.components ?? []) : []);
+  let ownedDialogue = $derived.by(() => {
+    if (!current || !currentDialogue) return null;
+    const code = current.data.code.split(":").pop();
+    if (currentDialogue.asset_code !== `${current.domain}:config/dialogue/${code}`) return null;
+    const shared = npcs.some(n => n.path !== current.path && resolveNpcDialogue(dialogues, n.domain, n.data) === currentDialogue);
+    return shared ? null : currentDialogue;
   });
-  let currentComp = $derived.by(() => currentDialogue && selectedComp >= 0 && selectedComp < currentDialogue.data.components.length ? currentDialogue.data.components[selectedComp] : null);
 
-  // Rebuild tree when switching to preview tab or changing NPC
-  $effect(() => {
-    if (tab === "preview" && currentDialogue) {
-      buildPreviewTree();
+  function applyLocalization(files: Awaited<ReturnType<typeof api.loadLocalization>>) {
+    const lookup: Record<string, Record<string, string>> = {};
+    for (const { domain, locale, data } of files) {
+      const entries = (lookup[locale] ??= {});
+      for (const [key, value] of Object.entries(data)) {
+        if (typeof value !== "string") continue;
+        entries[key] = value;
+        if (!key.includes(":")) entries[`${domain}:${key}`] = value;
+      }
     }
-  });
+    localizationData = lookup;
+  }
 
-  async function load() {
-    if (!modPath) return;
-    loading = true; error = "";
+  let loadId = 0;
+  let loadedPath = "";
+  async function load(path = modPath, selectPath?: string) {
+    if (!path) return;
+    const id = ++loadId;
+    const samePack = path === loadedPath;
+    const previousPath = samePack ? current?.path : undefined;
+    if (!samePack) {
+      selected = -1;
+      selectedComp = 0;
+      unsavedChanges = new Set();
+      npcs = [];
+      dialogues = [];
+    }
+    loading = true;
+    error = "";
     try {
       const [npcResult, dlgResult, langResult, repResult, questResult] = await Promise.all([
-        api.loadNpcs(modPath),
-        api.loadDialogues(modPath),
-        api.loadLocalization(modPath),
-        api.loadReputation(modPath).catch(() => null),
-        api.loadQuests(modPath).catch(() => []),
+        api.loadNpcs(path),
+        api.loadDialogues(path),
+        api.loadLocalization(path),
+        api.loadReputation(path).catch(() => null),
+        api.loadQuests(path).catch(() => []),
       ]);
-      npcs = npcResult.map(n => ({ path: n.path, data: n.data, questGiver: n.quest_giver }));
-      dialogues = dlgResult;
+      if (id !== loadId || path !== modPath) return;
+      const previousNpcs = new Map(npcs.map(n => [n.path, n]));
+      const previousDialogues = new Map(dialogues.map(d => [d.path, d]));
+      npcs = npcResult.map(n => (unsavedChanges.has(n.path) && previousNpcs.get(n.path))
+        || { path: n.path, domain: n.domain, data: n.data, questGiver: n.quest_giver });
+      dialogues = dlgResult.map(d => (unsavedChanges.has(d.path) && previousDialogues.get(d.path)) || d);
       questIds = questResult.map((q: any) => q.data?.id).filter((id: string) => id);
       npcCodes = npcResult.map((n: any) => n.data?.code).filter((c: string) => c);
-      // Build localization lookup
-      const langObj: Record<string, Record<string, string>> = {};
-      for (const lf of langResult) {
-        if (!langObj[lf.locale]) langObj[lf.locale] = {};
-        Object.assign(langObj[lf.locale], lf.data);
+      applyLocalization(langResult);
+      if (!unsavedChanges.has(reputationPath)) {
+        reputationPath = repResult?.[0] ?? "";
+        reputationConfig = repResult?.[1] ?? null;
       }
-      localizationData = langObj;
-      // Load reputation config
-      if (repResult) {
-        const [path, data] = repResult;
-        reputationPath = path;
-        reputationConfig = data;
+      for (const n of npcs) if (!unsavedChanges.has(n.path)) seedSnapshot(n.path, n.data);
+      for (const d of dialogues) if (!unsavedChanges.has(d.path)) seedSnapshot(d.path, d.data);
+      if (reputationPath && reputationConfig && !unsavedChanges.has(reputationPath)) {
+        seedSnapshot(reputationPath, reputationConfig);
       }
-      // Seed history baselines once everything is assigned
-      for (const n of npcs) seedSnapshot(n.path, n.data);
-      for (const d of dialogues) seedSnapshot(d.path, d.data);
-      if (reputationPath && reputationConfig) seedSnapshot(reputationPath, reputationConfig);
-      if (npcs.length > 0 && selected < 0) selected = 0;
+      loadedPath = path;
+      const target = selectPath || previousPath;
+      const savedCode = initialFilter || localStorage.getItem("alegacy-npc-selected");
+      const index = target ? npcs.findIndex(n => n.path === target) : npcs.findIndex(n => n.data.code === savedCode);
+      selected = npcs.length > 0 ? Math.max(0, index) : -1;
+      selectedComp = 0;
       if (npcs.length === 0) error = t("npc.noNpcsFound", lang);
-    } catch (e: any) { error = e?.message || e; }
-    loading = false;
-    // Validation/search navigation wins over the saved selection.
-    if (initialFilter) {
-      const idx = npcs.findIndex(n => n.data.code === initialFilter);
-      if (idx >= 0) { selected = idx; return; }
-    }
-    // Restore last selected NPC
-    const savedCode = localStorage.getItem("alegacy-npc-selected");
-    if (savedCode) {
-      const idx = npcs.findIndex(n => n.data.code === savedCode);
-      if (idx >= 0) selected = idx;
+    } catch (e: any) {
+      if (id === loadId) error = e?.message || String(e);
+    } finally {
+      if (id === loadId) loading = false;
     }
   }
 
-  // Re-apply navigation target when it changes while already on this view.
+  // Re-apply navigation when it changes while this view is already open.
   $effect(() => {
-    if (!initialFilter || npcs.length === 0) return;
-    const idx = npcs.findIndex(n => n.data.code === initialFilter);
-    if (idx >= 0) selected = idx;
+    const code = initialFilter;
+    if (!code) return;
+    untrack(() => {
+      const index = npcs.findIndex(n => n.data.code === code);
+      if (index >= 0) { selected = index; selectedComp = 0; }
+    });
   });
 
   // Persist selected NPC
@@ -251,16 +183,10 @@
     if (!modPath || !key) return;
     try {
       await api.addLocalizationKey(modPath, key, "");
-      // Refresh localization data
-      const langResult = await api.loadLocalization(modPath);
-      const langObj: Record<string, Record<string, string>> = {};
-      for (const lf of langResult) {
-        if (!langObj[lf.locale]) langObj[lf.locale] = {};
-        Object.assign(langObj[lf.locale], lf.data);
-      }
-      localizationData = langObj;
+      const files = await api.loadLocalization(modPath);
+      applyLocalization(files);
     } catch (e: any) {
-      console.error("Failed to create lang key:", e);
+      error = `Failed to create lang key "${key}": ${e?.message || e}`;
     }
   }
 
@@ -375,7 +301,10 @@
 
   function addDialogueComp() {
     if (!currentDialogue) return;
-    currentDialogue.data.components.push({ code: "new-node", owner: "npc", type: "talk", text: [{ value: "langkey:text" }] });
+    const components = currentDialogue.data.components;
+    let number = components.length + 1;
+    while (components.some(component => component.code === `node-${number}`)) number++;
+    components.push({ code: `node-${number}`, owner: "npc", type: "talk", text: [] });
     selectedComp = currentDialogue.data.components.length - 1;
     markChanged(currentDialogue.path);
   }
@@ -392,21 +321,34 @@
   }
 
   async function save() {
+    if (savingNpc) return;
+    const paths = new Set(unsavedChanges);
+    if (current && currentNeedsAppearanceSave) paths.add(current.path);
+    if (paths.size === 0) return;
+    savingNpc = true;
     saveStatus = "...";
     try {
-      for (const path of unsavedChanges) {
-        if (path === reputationPath && reputationConfig) {
-          await saveJsonFile(reputationPath, reputationConfig);
-          markSaved(reputationPath, reputationConfig);
-          continue;
+      for (const npc of npcs) {
+        if (!paths.has(npc.path)) continue;
+        syncQuestGiverToData(npc);
+        const data = normalizeEntityAppearance(npc.data);
+        if (data !== npc.data) {
+          npc.data = data;
+          markChanged(npc.path);
         }
-        const npc = npcs.find(n => n.path === path);
-        if (npc) { syncQuestGiverToData(npc); await saveJsonFile(npc.path, npc.data); markSaved(npc.path, npc.data); continue; }
-        const dlg = dialogues.find(d => d.path === path);
-        if (dlg) { await saveJsonFile(dlg.path, dlg.data); markSaved(dlg.path, dlg.data); }
       }
-      unsavedChanges = new Set(); saveStatus = t("bosses.saved", lang); setTimeout(() => saveStatus = "", 3000);
-    } catch (e: any) { saveStatus = `Error: ${e?.message || e}`; }
+      await saveDrafts(paths, path => ({ path, data: dataForPath(path) }), saveJsonFile, (path, data) => {
+        markSaved(path, data);
+        unsavedChanges.delete(path);
+        unsavedChanges = new Set(unsavedChanges);
+      });
+      saveStatus = t("bosses.saved", lang);
+      setTimeout(() => saveStatus = "", 3000);
+    } catch (e: any) {
+      saveStatus = `Error: ${e?.message || e}`;
+    } finally {
+      savingNpc = false;
+    }
   }
 
   // Reputation helpers
@@ -451,47 +393,63 @@
 
 
   async function createNpc() {
+    if (creatingNpc) return;
     createNpcError = "";
+    const path = modPath;
     const code = newNpcCode.trim();
     if (!code || code.length > 64) { createNpcError = "Code: 1-64 characters"; return; }
     if (!/^[a-z0-9\-]+$/.test(code)) { createNpcError = "Code: only lowercase letters, digits, dash"; return; }
     if (npcs.some(n => n.data.code === code)) { createNpcError = "NPC with this code already exists"; return; }
 
+    creatingNpc = true;
     try {
-      const npcTemplate = createNpcTemplate(code, newNpcTemplate);
-      const dlgTemplate = newNpcIsQuestGiver ? createDialogueTemplate(newDialoguePreset) : null;
-      await api.createNpcFiles(modPath, code, npcTemplate, dlgTemplate);
+      const npcTemplate = createNpcTemplate(code, newNpcTemplate, { withDialogue: newNpcWithDialogue });
+      const dlgTemplate = newNpcWithDialogue ? createDialogueTemplate(newDialoguePreset) : null;
+      const result = await api.createNpcFiles(path, code, npcTemplate, dlgTemplate);
+      if (path !== modPath) return;
 
-      // Reload
-      await load();
-      const idx = npcs.findIndex(n => n.data.code === code);
-      if (idx >= 0) selected = idx;
-
+      await load(path, result.npc_path);
+      if (current?.path !== result.npc_path) {
+        createNpcError = t("npc.createdButNotLoaded", lang, [result.npc_path]);
+        return;
+      }
+      tab = "config";
       showCreateNpc = false;
       newNpcCode = "";
-      newNpcIsQuestGiver = true;
+      newNpcWithDialogue = true;
       newNpcTemplate = "questgiver";
       newDialoguePreset = "greeting";
-    } catch (e: any) { createNpcError = e?.message || String(e); }
+    } catch (e: any) {
+      createNpcError = e?.message || String(e);
+    } finally {
+      creatingNpc = false;
+    }
   }
 
   async function deleteNpc() {
-    if (!current) return;
+    if (!current || savingNpc) return;
+    const path = current.path;
     try {
-      await api.deleteJsonFile(current.path);
-      // Also try to delete associated dialogue file
-      const dlg = dialogues.find(d => d.name === current.data.code);
+      const dlg = ownedDialogue;
+      await api.deleteJsonFile(path);
+      unsavedChanges.delete(path);
+      let dialogueDeleteError = "";
       if (dlg) {
-        try { await api.deleteJsonFile(dlg.path); } catch {}
+        try { await api.deleteJsonFile(dlg.path); unsavedChanges.delete(dlg.path); }
+        catch (e: any) { dialogueDeleteError = `NPC deleted, but its dialogue file remains: ${e?.message || e}`; }
       }
+      unsavedChanges = new Set(unsavedChanges);
       showDeleteNpc = false;
       await load();
+      if (dialogueDeleteError) error = dialogueDeleteError;
       if (selected >= npcs.length) selected = Math.max(0, npcs.length - 1);
     } catch (e: any) { error = e?.message || String(e); showDeleteNpc = false; }
   }
 
-  $effect(() => { if (modPath) load(); });
-  $effect(() => onEditorSave(save));
+  $effect(() => {
+    if (modPath) { const path = modPath; untrack(() => void load(path)); }
+  });
+  $effect(() => onEditorSave(save, unsavedChanges.size > 0));
   $effect(() => onEditorHistory((entry, dir) => {
     const data = snapshotFor(entry, dir, entry.filePath);
     if (data == null) return;
@@ -514,9 +472,9 @@
     <span class="text-xs text-zinc-500">{npcs.length}</span>
     <div class="ml-auto flex items-center gap-2">
       <button data-tour="npc-create" onclick={() => showCreateNpc = !showCreateNpc} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("create.npc", lang)}</button>
-      <button onclick={load} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
+      <button onclick={() => load()} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
       {#if current}<button onclick={() => showDeleteNpc = true} class="flex items-center gap-1.5 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><X size={13} /></button>{/if}
-      {#if unsavedChanges.size > 0}<button data-tour="npc-save" onclick={save} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("quests.save", lang)}</button>{/if}
+      {#if unsavedChanges.size > 0 || currentNeedsAppearanceSave}<button data-tour="npc-save" onclick={save} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("quests.save", lang)}</button>{/if}
     </div>
   </div>
   {#if showCreateNpc}
@@ -536,7 +494,7 @@
         </div>
         <div class="flex flex-col gap-1">
           <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("npc.dialoguePreset", lang)}</span>
-          <select bind:value={newDialoguePreset} disabled={!newNpcIsQuestGiver} class="text-xs bg-zinc-900 border border-zinc-700 rounded px-2 py-1.5 text-zinc-200 disabled:opacity-40">
+          <select bind:value={newDialoguePreset} disabled={!newNpcWithDialogue} class="text-xs bg-zinc-900 border border-zinc-700 rounded px-2 py-1.5 text-zinc-200 disabled:opacity-40">
             <option value="blank">{t("common.blank", lang)}</option>
             <option value="greeting">{t("npc.greeting", lang)}</option>
             <option value="quest">{t("npc.questDialog", lang)}</option>
@@ -544,10 +502,10 @@
           </select>
         </div>
         <label class="flex items-center gap-2 cursor-pointer mt-5">
-          <input type="checkbox" bind:checked={newNpcIsQuestGiver} class="w-4 h-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500/30" />
-          <span class="text-xs text-zinc-300">{t("form.questGiver", lang)}</span>
+          <input type="checkbox" bind:checked={newNpcWithDialogue} class="w-4 h-4 rounded border-zinc-700 bg-zinc-900 text-emerald-500 focus:ring-emerald-500/30" />
+          <span class="text-xs text-zinc-300">{t("npc.createDialogue", lang)}</span>
         </label>
-        <button data-tour="npc-create-confirm" onclick={createNpc} class="mt-5 flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-4 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("common.create", lang)}</button>
+        <button data-tour="npc-create-confirm" onclick={createNpc} disabled={creatingNpc} class="mt-5 flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-4 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("common.create", lang)}</button>
         <button onclick={() => { showCreateNpc = false; createNpcError = ""; newNpcCode = ""; }} class="mt-5 p-1.5 text-zinc-500 hover:text-zinc-300 rounded"><X size={14} /></button>
       </div>
       {#if createNpcError}<div class="flex items-center gap-1.5 text-xs text-red-400"><AlertCircle size={12} />{createNpcError}</div>{/if}
@@ -664,13 +622,23 @@
             {/if}
 
             {#if tab === "appearance"}
+              {#if needsNpcAppearanceRepair(current.data)}
+                <button class="mb-3 rounded border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-300"
+                  onclick={() => {
+                    if (!current) return;
+                    current.data = repairNpcAppearance(current.data, currentDialogue?.asset_code);
+                    markChanged();
+                  }}>
+                  {t("npc.repairAppearance", lang)}
+                </button>
+              {/if}
               <!-- Entity Appearance -->
               <div class="border border-amber-500/20 bg-amber-500/5 rounded-lg p-4 space-y-4">
                 <!-- Entity Class -->
                 <div class="flex flex-col gap-0.5">
                   <span class="text-[10px] text-zinc-500 uppercase font-semibold">{t("boss.entityClass", lang)}</span>
                   <span class="text-[9px] text-zinc-600 mb-0.5">{t("npc.npcTypeAgentTraderPlayerbot", lang)}</span>
-                  <select value={current.data.class || "EntityAgent"} onchange={(e) => updateEntityField("class", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
+                  <select value={current.data.class || DEFAULT_ENTITY_CLASS} onchange={(e) => updateEntityField("class", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
                     {#each ENTITY_CLASS_CODES as code}
                       <option value={code}>{ENTITY_CLASSES[code]?.[lang] || ENTITY_CLASSES[code]?.["en"] || code}</option>
                     {/each}
@@ -757,8 +725,8 @@
                 <!-- Renderer -->
                 <div class="flex flex-col gap-0.5">
                   <span class="text-[10px] text-zinc-500 uppercase font-semibold">Renderer</span>
-                  <select value={current.data.client?.renderer || "Shape"} onchange={(e) => updateClientField("renderer", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
-                    <option value="Shape">Shape</option>
+                  <select value={current.data.client?.renderer || DEFAULT_ENTITY_RENDERER} onchange={(e) => updateClientField("renderer", (e.target as HTMLSelectElement).value)} class="w-full text-sm mt-0.5 bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 text-zinc-200">
+                    <option value={DEFAULT_ENTITY_RENDERER}>{DEFAULT_ENTITY_RENDERER}</option>
                     <option value="EntityShape">EntityShape</option>
                   </select>
                 </div>
@@ -807,8 +775,8 @@
                         <span class="text-[9px] text-zinc-600">{t("npc.dialogueTriggerHint", lang)}</span>
                       </div>
                       <div class="space-y-1.5">
-                        <div class="flex items-center justify-between"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Text ({currentComp.text.length})</span><button onclick={() => { currentComp.text.push({ value: "langkey:new" }); markChanged(currentDialogue.path); }} class="text-[10px] text-zinc-600 hover:text-emerald-400">+add</button></div>
-                        {#each currentComp.text as entry, idx}
+                        <div class="flex items-center justify-between"><span class="text-[10px] text-zinc-500 uppercase font-semibold">Text ({currentComp.text?.length ?? 0})</span><button onclick={() => { (currentComp.text ??= []).push({ value: "" }); markChanged(currentDialogue.path); }} class="text-[10px] text-zinc-600 hover:text-emerald-400">+add</button></div>
+                        {#each currentComp.text ?? [] as entry, idx}
                           <div class="bg-zinc-900 border border-zinc-800 rounded p-2 space-y-1">
                             <div class="flex gap-1.5 items-start">
                               <div class="flex-1">
@@ -821,7 +789,7 @@
                                   oncreatekey={handleCreateLangKey}
                                 />
                               </div>
-                              <button onclick={() => { currentComp.text.splice(idx, 1); markChanged(currentDialogue.path); }} class="text-zinc-600 hover:text-red-400 mt-1"><X size={10} /></button>
+                              <button onclick={() => { currentComp.text?.splice(idx, 1); markChanged(currentDialogue.path); }} class="text-zinc-600 hover:text-red-400 mt-1"><X size={10} /></button>
                             </div>
                             <div class="flex gap-1.5">
                               <select value={entry.jumpTo || ""} onchange={(e) => { if ((e.target as HTMLSelectElement).value) entry.jumpTo = (e.target as HTMLSelectElement).value; else delete entry.jumpTo; markChanged(currentDialogue.path); }} class="flex-1 text-[10px] bg-zinc-800 border border-zinc-700 rounded px-1.5 py-0.5 text-zinc-400">
@@ -846,7 +814,7 @@
             {/if}
 
             {#if tab === "preview"}
-              <NpcDialoguePreview tree={previewTree} hasDialogue={!!currentDialogue} npcCode={current.data.code} {lang} translate={getTranslatedText} />
+              <NpcDialoguePreview rows={previewRows} hasDialogue={!!currentDialogue} npcCode={current.data.code} {lang} translate={(value) => dialogueText(value, currentDialogue?.domain ?? current.domain, lang, localizationData)} />
             {/if}
 
             {#if tab === "reputation"}
@@ -875,7 +843,7 @@
 <ConfirmDialog
   open={showDeleteNpc}
   title={t("npc.deleteNpc", lang)}
-  message={t("npc.deleteNpc0AndIts", lang, [current?.data.code])}
+  message={t(ownedDialogue ? "npc.deleteNpc0AndIts" : "npc.deleteNpcOnly", lang, [current?.data.code])}
   {lang}
   onconfirm={deleteNpc}
   oncancel={() => showDeleteNpc = false}

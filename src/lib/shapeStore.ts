@@ -13,7 +13,7 @@ export interface ShapeGroup {
 }
 
 let cachedShapes: ShapeEntry[] | null = null;
-let cachedVsPath: string | null = null;
+let cachedVsPath = "";
 
 export function getVsGamePath(): string {
   return localStorage.getItem("alegacy-vs-path") || "";
@@ -24,19 +24,16 @@ export function setVsGamePath(path: string) {
   cachedShapes = null;
 }
 
-export async function loadShapes(): Promise<ShapeEntry[]> {
-  if (cachedShapes) return cachedShapes;
-
+export async function loadShapes(modPath?: string): Promise<ShapeEntry[]> {
   const vsPath = getVsGamePath();
-  if (!vsPath) return [];
-
-  try {
-    const shapes = await api.scanShapes(vsPath);
-    cachedShapes = shapes;
-    return shapes;
-  } catch {
-    return [];
-  }
+  const gameShapes = !vsPath ? [] : cachedShapes && cachedVsPath === vsPath
+    ? cachedShapes : await api.scanShapes(vsPath).then(shapes => {
+      cachedVsPath = vsPath;
+      cachedShapes = shapes;
+      return shapes;
+    }).catch(() => []);
+  const packShapes = modPath && modPath !== vsPath ? await api.scanShapes(modPath).catch(() => []) : [];
+  return [...new Map([...gameShapes, ...packShapes].map(shape => [shape.path, shape])).values()];
 }
 
 export async function tryAutoDetectVsPath(): Promise<string | null> {

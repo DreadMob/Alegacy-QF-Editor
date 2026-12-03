@@ -43,13 +43,28 @@ jobs:
 
       - run: npm ci
 
+      - name: Read release notes
+        id: notes
+        shell: bash
+        run: |
+          {
+            echo 'body<<RELEASE_NOTES'
+            notes="changelogs/${GITHUB_REF_NAME#v}.md"
+            if [[ -f "$notes" ]]; then
+              cat "$notes"
+            else
+              echo 'Windows x64 installers and Linux x64 packages.'
+            fi
+            echo 'RELEASE_NOTES'
+          } >> "$GITHUB_OUTPUT"
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: "AL Framework Editor v __VERSION__"
-          releaseBody: "Windows: the .exe installer (or .msi). Linux: the .AppImage (chmod +x, then run) or the .deb."
+          releaseName: "Alegacy Quest Framework Editor v__VERSION__"
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}

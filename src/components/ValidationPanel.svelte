@@ -1,7 +1,8 @@
 <script lang="ts">
   import { AlertCircle, AlertTriangle, RefreshCw, ChevronDown, ChevronRight, Key, Link, Copy, Info, ShieldCheck } from "@lucide/svelte";
   import { api } from "../lib/fileService";
-  import { validateAll, type ValidationIssue } from "../lib/validation";
+  import { validatePack } from "../lib/packValidation";
+  import type { ValidationIssue } from "../lib/validation";
   import { t, type Lang } from "../lib/i18n";
 
   interface Props { modPath: string; lang: Lang; onNavigate?: (view: string, filter?: string) => void; }
@@ -18,7 +19,7 @@
 
   let issues = $state<ValidationIssue[]>([]);
   let loading = $state(false);
-  let expandedTypes = $state<Set<string>>(new Set(["error"]));
+  let expandedTypes = $state<Set<string>>(new Set());
 
   let errorCount = $derived(issues.filter(i => i.severity === "error").length);
   let warningCount = $derived(issues.filter(i => i.severity === "warning").length);
@@ -41,28 +42,11 @@
     if (!modPath) return;
     loading = true;
     try {
-      const [items, bosses, quests, npcs, langFilesRaw, encounters] = await Promise.all([
-        api.loadItems(modPath).catch(() => []),
-        api.loadBosses(modPath).catch(() => []),
-        api.loadQuests(modPath).catch(() => []),
-        api.loadNpcs(modPath).catch(() => []),
-        api.loadLocalization(modPath).catch(() => []),
-        api.loadEncounters(modPath).catch(() => []),
-      ]);
-
-      const langFiles = langFilesRaw.map((f: any) => ({ locale: f.locale, data: f.data }));
-
-      issues = validateAll({
-        items: items.map((i: any) => ({ path: i.path, item: i.item })),
-        bosses: bosses.map((b: any) => ({ path: b.path, data: b.data })),
-        quests: quests.map((q: any) => ({ path: q.path, data: q.data, category: q.category })),
-        npcs: npcs.map((n: any) => ({ path: n.path, data: n.data, questGiver: n.quest_giver })),
-        encounters,
-        langFiles,
-      });
+      issues = await validatePack(modPath);
     } catch (e: any) {
       issues = [{ severity: "error", entityType: "system", entityId: "", field: "", message: `Validation failed: ${e?.message || e}` }];
     }
+    expandedTypes = new Set(issues.filter(issue => issue.severity === "error").map(issue => `error:${issue.entityType}`));
     loading = false;
   }
 
@@ -81,6 +65,7 @@
       npc: { ru: "NPC", en: "NPC" },
       encounter: { ru: "Энкаунтеры", en: "Encounters" },
       localization: { ru: "Локализация", en: "Localization" },
+      system: { ru: "Файлы пака", en: "Pack files" },
     };
     return typeLabels[type]?.[lang] || type;
   }

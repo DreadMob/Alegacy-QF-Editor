@@ -3,7 +3,8 @@
   import { t, type Lang } from "../lib/i18n";
   import { api } from "../lib/fileService";
   import { ATTRIBUTE_NAMES } from "../lib/types";
-  import { validateAll, type ValidationIssue } from "../lib/validation";
+  import { validatePack } from "../lib/packValidation";
+  import type { ValidationIssue } from "../lib/validation";
   import { save, open } from "@tauri-apps/plugin-dialog";
 
   interface Props { modPath: string; lang: Lang; onSelectFolder: () => void; }
@@ -155,20 +156,7 @@
     if (!modPath) return;
     validating = true;
     try {
-      const [quests, bosses, npcs, items, localization, encounters] = await Promise.all([
-        api.loadQuests(modPath),
-        api.loadBosses(modPath),
-        api.loadNpcs(modPath),
-        api.loadItems(modPath),
-        api.loadLocalization(modPath),
-        api.loadEncounters(modPath).catch(() => []),
-      ]);
-      validationIssues = validateAll({
-        quests, bosses, items,
-        npcs: npcs.map((n: any) => ({ path: n.path, data: n.data, questGiver: n.quest_giver })),
-        langFiles: localization.map((f: any) => ({ path: f.path, locale: f.locale, data: f.data })),
-        encounters,
-      });
+      validationIssues = await validatePack(modPath);
     } catch (e: any) {
       validationIssues = [{ severity: "error", entityType: "system", entityId: "", field: "", message: `Validation failed: ${e?.message || e}` }];
     }
@@ -185,8 +173,8 @@
         filters: [{ name: "ZIP Archive", extensions: ["zip"] }],
       });
       if (!outputPath) { exporting = false; return; }
-      await api.exportQuestPack(modPath, outputPath);
-      exportStatus = `✓ ${t("validation.exported", lang)}: ${outputPath}`;
+      const exported = await api.exportQuestPack(modPath, outputPath);
+      exportStatus = `✓ ${t("validation.exported", lang)}: ${exported}`;
       setTimeout(() => exportStatus = "", 5000);
     } catch (e: any) {
       exportStatus = `Error: ${e?.message || e}`;

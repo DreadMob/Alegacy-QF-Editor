@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { RefreshCw, Save, Plus, X, AlertCircle, Trash2, Store, ChevronDown, ChevronRight, Package, Boxes, Shuffle, Ticket, HelpCircle, Gift } from "@lucide/svelte";
   import { saveJsonFile, api } from "../lib/fileService";
   import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
   import { t, type Lang } from "../lib/i18n";
   import { resolveDisplayName } from "../lib/displayNames";
   import { onEditorSave } from "../lib/useSaveShortcut";
+  import { retainDrafts } from "../lib/editorDrafts";
   import LangKeySelect from "./LangKeySelect.svelte";
   import ItemPicker from "./ItemPicker.svelte";
   import BoolToggle from "./BoolToggle.svelte";
@@ -24,8 +26,9 @@
   let loading = $state(false);
   let error = $state("");
   let unsaved = $state(false);
+  let writing = false;
   let saveStatus = $state("");
-  let tab = $state<"shops" | "private" | "reroll" | "promo" | "quiz">(forceTab ?? "shops");
+  let tab = $state<"shops" | "private" | "reroll" | "promo" | "quiz">(untrack(() => forceTab ?? "shops"));
   let selectedShop = $state(0);
   let expandedShops = $state<Set<number>>(new Set([0]));
   let expandedItems = $state<Set<string>>(new Set());
@@ -36,6 +39,20 @@
   let promoConfig = $state<any>(null);
   let promoPath = $state("");
   let quizConfigs = $state<{ path: string; data: any }[]>([]);
+  type ShopFile = { path: string; data: any };
+  let savedFiles = new Map<string, string>();
+
+  function singleFile(path: string, data: any): ShopFile[] {
+    return path && data ? [{ path, data }] : [];
+  }
+
+  function configFiles() {
+    return [...shopFiles, ...privateFiles, ...quizConfigs, ...singleFile(rerollPath, rerollConfig), ...singleFile(promoPath, promoConfig)];
+  }
+
+  function changedFiles() {
+    return configFiles().filter(({ path, data }) => JSON.stringify(data) !== savedFiles.get(path));
+  }
 
   function toggleShop(idx: number) {
     const s = new Set(expandedShops);
@@ -65,12 +82,21 @@
     loading = true; error = "";
     try {
       const [s, p, loc, misc, quests, npcs] = await Promise.all([api.loadShops(modPath), api.loadPrivateShops(modPath), api.loadLocalization(modPath), api.loadMiscConfigs(modPath).catch(() => null), api.loadQuests(modPath).catch(() => []), api.loadNpcs(modPath).catch(() => [])]);
-      shopFiles = s.map((r: any) => ({ path: r.path, data: r.data }));
-      privateFiles = p.map((r: any) => ({ path: r.path, data: r.data }));
-      if (misc) {
-        if (misc.reroll) { rerollConfig = misc.reroll[1]; rerollPath = misc.reroll[0]; }
-        if (misc.promo) { promoConfig = misc.promo[1]; promoPath = misc.promo[0]; }
-        quizConfigs = misc.quizzes.map(([path, data]: [string, any]) => ({ path, data }));
+      const dirty = new Set(changedFiles().map(file => file.path));
+      const loadedQuiz = (misc?.quizzes ?? []).map(([path, data]) => ({ path, data }));
+      const loadedReroll = misc?.reroll ? singleFile(...misc.reroll) : [];
+      const loadedPromo = misc?.promo ? singleFile(...misc.promo) : [];
+      const [reroll] = retainDrafts(loadedReroll, singleFile(rerollPath, rerollConfig), dirty);
+      const [promo] = retainDrafts(loadedPromo, singleFile(promoPath, promoConfig), dirty);
+      shopFiles = retainDrafts(s, shopFiles, dirty);
+      privateFiles = retainDrafts(p, privateFiles, dirty);
+      quizConfigs = retainDrafts(loadedQuiz, quizConfigs, dirty);
+      rerollPath = reroll?.path ?? "";
+      rerollConfig = reroll?.data ?? null;
+      promoPath = promo?.path ?? "";
+      promoConfig = promo?.data ?? null;
+      for (const { path, data } of [...s, ...p, ...loadedQuiz, ...loadedReroll, ...loadedPromo]) {
+        if (!dirty.has(path)) savedFiles.set(path, JSON.stringify(data));
       }
       const locMap: Record<string, Record<string, string>> = {};
       for (const l of loc) {
@@ -95,17 +121,21 @@
   function applySnapshot(d: any) { shopFiles = d.shopFiles; privateFiles = d.privateFiles; quizConfigs = d.quizConfigs; rerollConfig = d.rerollConfig; promoConfig = d.promoConfig; unsaved = true; }
 
   async function save() {
+    if (writing || !unsaved) return;
+    writing = true;
     saveStatus = "...";
     try {
-      for (const f of shopFiles) await saveJsonFile(f.path, f.data, false);
-      for (const f of privateFiles) await saveJsonFile(f.path, f.data, false);
-      if (rerollConfig && rerollPath) await saveJsonFile(rerollPath, rerollConfig, false);
-      if (promoConfig && promoPath) await saveJsonFile(promoPath, promoConfig, false);
-      for (const q of quizConfigs) await saveJsonFile(q.path, q.data, false);
-      markSaved(scopeKey(), snapshot());
-      unsaved = false; saveStatus = t("common.saved", lang);
+      for (const { path, data } of changedFiles()) {
+        const content = JSON.stringify(data);
+        await saveJsonFile(path, JSON.parse(content));
+        savedFiles.set(path, content);
+      }
+      unsaved = changedFiles().length > 0;
+      if (!unsaved) markSaved(scopeKey(), snapshot());
+      saveStatus = t("common.saved", lang);
       setTimeout(() => saveStatus = "", 3000);
     } catch (e: any) { saveStatus = `Error: ${e?.message || e}`; }
+    finally { writing = false; }
   }
 
   function currentShops() {
@@ -225,7 +255,7 @@
   function removePromoReward(codeIdx: number, rewardIdx: number) { promoConfig.codes[codeIdx].rewards.splice(rewardIdx, 1); markChanged(); promoConfig = { ...promoConfig }; }
 
   $effect(() => { if (modPath) load(); });
-  $effect(() => onEditorSave(save));
+  $effect(() => onEditorSave(save, unsaved));
   $effect(() => onEditorHistory((entry, dir) => {
     const data = snapshotFor(entry, dir, scopeKey());
     if (data == null) return;
@@ -260,7 +290,7 @@
   {#if saveStatus}<div class="px-6 py-1.5 text-xs text-emerald-400 bg-emerald-500/5 border-b border-emerald-500/20">{saveStatus}</div>{/if}
   {#if error}<div class="mx-6 mt-3 flex items-start gap-2 bg-red-500/10 border border-red-500/30 rounded-md p-3 text-sm text-red-400"><AlertCircle size={16} class="shrink-0 mt-0.5" /><span>{error}</span></div>{/if}
 
-  {#if currentShops().length > 0}
+  {#if (tab === "shops" || tab === "private") && currentShops().length > 0}
     {@const f = currentFile()}
     {#if f}
       <div class="flex-1 overflow-y-auto p-6">

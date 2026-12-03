@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { RefreshCw, Save, Search, Copy, Trash2, Plus, AlertCircle, X, Table, LayoutGrid, ChevronRight, ChevronDown, FolderOpen, Zap, Gem } from "@lucide/svelte";
   import { loadItemConfigs, saveJsonFile, api } from "../lib/fileService";
   import { createItemTemplate } from "../lib/templates";
   import { ATTRIBUTE_NAMES, PERCENT_ATTRIBUTES, attrToDisplay, attrFromDisplay, attrSuffix, EFFECT_TYPES, EFFECT_TYPE_CODES, EFFECT_TRIGGERS, EFFECT_TRIGGER_CODES, type ActionItem, type ItemConfigFile, type ItemEffect } from "../lib/types";
   import { t, type Lang } from "../lib/i18n";
   import { onEditorSave } from "../lib/useSaveShortcut";
+  import { retainDrafts, saveDrafts } from "../lib/editorDrafts";
   import { recordChange, seedSnapshot, markSaved, snapshotFor, onEditorHistory } from "../lib/dirtyStore";
   import ItemPreview from "./ItemPreview.svelte";
   import LangKeySelect from "./LangKeySelect.svelte";
@@ -22,6 +24,8 @@
   let { modPath, lang, initialFilter = "" }: Props = $props();
 
   let items = $state<{ path: string; item: ActionItem }[]>([]);
+  let itemFiles = $state<Record<string, ItemConfigFile>>({});
+  let writing = $state(false);
   let loading = $state(false);
   let error = $state("");
   let filter = $state("");
@@ -92,8 +96,10 @@
     return null;
   });
 
+  let loadId = 0;
   async function loadItems() {
     if (!modPath) { error = t("items.notFound", lang); return; }
+    const request = ++loadId;
     loading = true;
     error = "";
     try {
@@ -101,21 +107,26 @@
         loadItemConfigs(modPath),
         api.loadLocalization(modPath).catch(() => []),
       ]);
+      if (request !== loadId) return;
+      const currentPath = currentItem?.path;
+      const currentId = currentItem?.item.id ?? localStorage.getItem("alegacy-item-selected");
+      const drafts = Object.keys(itemFiles).filter(path => unsavedChanges.has(path))
+        .map(path => ({ path, data: fileDataFor(path) }));
+      const files = retainDrafts(configs, drafts, unsavedChanges);
+      itemFiles = Object.fromEntries(files.map(({ path, data }) => [path, data]));
       const newItems: { path: string; item: ActionItem }[] = [];
-      for (const { path, data } of configs) {
-        if (!data.actionItems) continue;
+      for (const { path, data } of files) {
         for (const item of data.actionItems) {
           if (!item.attributes) item.attributes = {};
           if (!item.showAttributes) item.showAttributes = [];
           if (!item.hideVanillaTooltips) item.hideVanillaTooltips = [];
           newItems.push({ path, item });
         }
+        if (!unsavedChanges.has(path)) seedSnapshot(path, data);
       }
       items = newItems;
-      // Seed one baseline per FILE (several action items can share a file)
-      const byPathSeed = new Map<string, ActionItem[]>();
-      for (const { path, item } of items) { (byPathSeed.get(path) ?? byPathSeed.set(path, []).get(path)!).push(item); }
-      for (const [p, list] of byPathSeed) seedSnapshot(p, { actionItems: list });
+      selectedItem = items.length ? Math.max(0, items.findIndex(entry =>
+        entry.item.id === currentId && (!currentPath || entry.path === currentPath))) : -1;
       const locMap: Record<string, Record<string, string>> = {};
       for (const l of loc) {
         if (!locMap[l.locale]) locMap[l.locale] = {};
@@ -126,17 +137,11 @@
         }
       }
       localizationData = locMap;
-      if (newItems.length > 0 && selectedItem < 0) selectedItem = 0;
       if (newItems.length === 0) error = t("items.notFound", lang);
     } catch (e: any) {
-      error = `${e?.message || e}`;
-    }
-    loading = false;
-    // Restore last selected item
-    const savedId = localStorage.getItem("alegacy-item-selected");
-    if (savedId) {
-      const idx = items.findIndex(i => i.item.id === savedId);
-      if (idx >= 0) selectedItem = idx;
+      if (request === loadId) error = String(e?.message || e);
+    } finally {
+      if (request === loadId) loading = false;
     }
   }
 
@@ -147,15 +152,18 @@
     }
   });
 
-  function fileDataFor(path: string) {
-    return { actionItems: items.filter(i => i.path === path).map(i => i.item) };
+  function fileDataFor(path: string): ItemConfigFile {
+    return { ...itemFiles[path], actionItems: items.filter(i => i.path === path).map(i => i.item) };
+  }
+
+  function recordItemFile(path: string, id: string) {
+    unsavedChanges = new Set(unsavedChanges).add(path);
+    recordChange(path, "item", id, fileDataFor(path));
   }
 
   function markChanged() {
     if (!currentItem) return;
-    unsavedChanges.add(currentItem.path);
-    unsavedChanges = new Set(unsavedChanges);
-    recordChange(currentItem.path, "item", currentItem.item.id, fileDataFor(currentItem.path));
+    recordItemFile(currentItem.path, currentItem.item.id);
     items = [...items];
   }
 
@@ -246,6 +254,7 @@
   }
 
   async function createItem() {
+    if (writing) return;
     createItemError = "";
     const id = newItemId.trim();
     const code = newItemCode.trim();
@@ -253,23 +262,24 @@
     if (!code || code.length > 64) { createItemError = "Item code required (max 64 chars)"; return; }
     if (items.some(i => i.item.id === id)) { createItemError = "Item with this ID already exists"; return; }
 
-    // Find target file - use first existing item's path, or construct one
-    let targetPath: string;
-    if (items.length > 0) {
-      targetPath = items[0].path;
-    } else {
-      targetPath = await api.getDefaultItemConfigPath(modPath);
-    }
-
     const template = createItemTemplate(id, code, newItemName.trim(), "");
-
+    writing = true;
     try {
-      // Load existing file or create new
-      const existingItems = items.filter(i => i.path === targetPath).map(i => i.item);
-      const fileData = { actionItems: [...existingItems, template] };
-      await api.saveJsonFile(targetPath, fileData, true);
-
-      // Reload
+      const targetPath = currentItem?.path ?? Object.keys(itemFiles)[0] ?? await api.getDefaultItemConfigPath(modPath);
+      if (!itemFiles[targetPath]) {
+        await api.createJsonFile(targetPath, { actionItems: [template] });
+      } else {
+        const draft = fileDataFor(targetPath);
+        const initial = JSON.stringify(draft);
+        const data = { ...draft, actionItems: [...draft.actionItems, template] };
+        await saveJsonFile(targetPath, data);
+        if (JSON.stringify(fileDataFor(targetPath)) === initial) {
+          markSaved(targetPath, data);
+          unsavedChanges = new Set([...unsavedChanges].filter(path => path !== targetPath));
+        } else {
+          items = [...items, { path: targetPath, item: template }];
+        }
+      }
       await loadItems();
       const idx = items.findIndex(i => i.item.id === id);
       if (idx >= 0) selectedItem = idx;
@@ -280,6 +290,8 @@
       newItemName = "";
     } catch (e: any) {
       createItemError = e?.message || String(e);
+    } finally {
+      writing = false;
     }
   }
 
@@ -305,30 +317,30 @@
   function deleteItem() {
     if (!currentItem) return;
     if (!confirm(`${t("items.delete", lang)} "${currentItem.item.id}"?`)) return;
-    unsavedChanges.add(currentItem.path);
+    const { path, item } = currentItem;
     items = items.filter((_, i) => i !== selectedItem);
-    unsavedChanges = new Set(unsavedChanges);
+    recordItemFile(path, item.id);
     if (selectedItem >= items.length) selectedItem = items.length - 1;
   }
 
   async function saveAll() {
+    if (writing || unsavedChanges.size === 0) return;
+    writing = true;
     saveStatus = "...";
     try {
-      const byPath = new Map<string, ActionItem[]>();
-      for (const { path, item } of items) {
-        if (!byPath.has(path)) byPath.set(path, []);
-        byPath.get(path)!.push(item);
-      }
-      for (const path of unsavedChanges) {
-        if (path === qualityPath && qualityConfig) { await saveJsonFile(qualityPath, qualityConfig); markSaved(qualityPath, qualityConfig); continue; }
-        const fileItems = byPath.get(path);
-        if (fileItems) { await saveJsonFile(path, { actionItems: fileItems } as ItemConfigFile); markSaved(path, { actionItems: fileItems }); }
-      }
-      unsavedChanges = new Set();
+      await saveDrafts(unsavedChanges, path => {
+        if (path === qualityPath && qualityConfig) return { path, data: qualityConfig };
+        if (itemFiles[path]) return { path, data: fileDataFor(path) };
+      }, saveJsonFile, (path, data) => {
+        markSaved(path, data);
+        unsavedChanges = new Set([...unsavedChanges].filter(dirty => dirty !== path));
+      });
       saveStatus = t("items.saved", lang);
       setTimeout(() => (saveStatus = ""), 3000);
     } catch (e: any) {
       saveStatus = `Error: ${e?.message || e}`;
+    } finally {
+      writing = false;
     }
   }
 
@@ -472,9 +484,9 @@
     qualityConfig = { ...qualityConfig! };
   }
 
-  $effect(() => { if (modPath) loadItems(); });
+  $effect(() => { if (modPath) untrack(() => void loadItems()); });
   $effect(() => { if (modPath) loadQuality(); });
-  $effect(() => onEditorSave(saveAll));
+  $effect(() => onEditorSave(saveAll, unsavedChanges.size > 0));
   $effect(() => onEditorHistory((entry, dir) => {
     const data = snapshotFor(entry, dir, entry.filePath);
     if (data == null) return;
@@ -528,12 +540,12 @@
         <Plus size={13} />
         {t("items.newItem", lang)}
       </button>
-      <button onclick={loadItems} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50">
+      <button onclick={loadItems} disabled={loading || writing} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50">
         <RefreshCw size={13} class={loading ? "animate-spin" : ""} />
         {t("items.refresh", lang)}
       </button>
       {#if unsavedChanges.size > 0}
-        <button data-tour="item-save" onclick={saveAll} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
+        <button data-tour="item-save" onclick={saveAll} disabled={writing} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
           <Save size={13} />
           {t("items.save", lang)} ({unsavedChanges.size})
         </button>
@@ -556,7 +568,7 @@
           <span class="text-xs text-zinc-500">{t("form.itemName", lang)}</span>
           <input type="text" bind:value={newItemName} placeholder="Display Name" class="px-2.5 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded-md text-zinc-200 w-48 focus:border-violet-500 focus:outline-none" />
         </div>
-        <button data-tour="item-create-confirm" onclick={createItem} class="flex items-center gap-1.5 bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/30 text-violet-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
+        <button data-tour="item-create-confirm" onclick={createItem} disabled={writing} class="flex items-center gap-1.5 bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/30 text-violet-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors">
           <Plus size={13} />
           {t("common.create", lang)}
         </button>

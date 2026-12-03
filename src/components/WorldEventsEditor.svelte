@@ -314,7 +314,7 @@
   }
 
   $effect(() => { if (modPath) load(); });
-  $effect(() => onEditorSave(save));
+  $effect(() => onEditorSave(save, unsaved));
   $effect(() => onEditorHistory((entry, dir) => {
     const data = snapshotFor(entry, dir, scopeKey());
     if (data == null) return;

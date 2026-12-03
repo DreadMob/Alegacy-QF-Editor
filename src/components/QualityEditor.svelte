@@ -82,7 +82,7 @@
   }
 
   $effect(() => { if (modPath) load(); });
-  $effect(() => onEditorSave(save));
+  $effect(() => onEditorSave(save, unsaved));
   $effect(() => onEditorHistory((entry, dir) => {
     if (!configPath) return;
     const data = snapshotFor(entry, dir, configPath);

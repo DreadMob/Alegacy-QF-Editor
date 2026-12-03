@@ -9,6 +9,7 @@ import { pushHistory, type HistoryEntry } from "./history";
 type EntityType = HistoryEntry["entityType"];
 
 const snapshots = new Map<string, string>(); // filePath -> last recorded JSON
+const dirtyTargets = new Set<string>(); // filePath (or multi-file editor scope) -> changed and not saved
 let suppress = false; // set while applying an undo/redo entry
 
 function json(data: unknown): string {
@@ -37,6 +38,7 @@ export function recordChange(
   const before = snapshots.get(filePath);
   snapshots.set(filePath, after);
   if (suppress || before === undefined || before === after) return;
+  dirtyTargets.add(filePath);
   pushHistory({
     description: description ?? `${entityType}: ${entityId}`,
     before,
@@ -51,10 +53,30 @@ export function recordChange(
  *  produces a clean before/after pair. */
 export function markSaved(filePath: string, data: unknown) {
   snapshots.set(filePath, json(data));
+  dirtyTargets.delete(filePath);
 }
 
 export function dropFile(filePath: string) {
   snapshots.delete(filePath);
+  dirtyTargets.delete(filePath);
+}
+
+export function resetEditorSnapshots() {
+  snapshots.clear();
+  dirtyTargets.clear();
+}
+
+/** Human-readable names of files (or multi-file editor sections) with unsaved edits. */
+export function dirtyTargetLabels(): string[] {
+  return [...dirtyTargets].map((target) => {
+    const scope = target.split("::");
+    if (scope.length > 1 && scope.at(-1)) return scope.at(-1)!;
+    const norm = target.replace(/\\/g, "/");
+    const assets = norm.indexOf("/assets/");
+    if (assets >= 0) return norm.slice(assets + 1);
+    const parts = norm.split("/").filter(Boolean);
+    return parts.slice(-3).join("/") || norm;
+  });
 }
 
 /** The snapshot an editor should apply for a history entry.
@@ -70,6 +92,7 @@ export function snapshotFor(
     const text = direction === "undo" ? entry.before : entry.after;
     const data = JSON.parse(text);
     snapshots.set(filePath, text);
+    dirtyTargets.add(filePath);
     return data;
   } finally {
     suppress = false;

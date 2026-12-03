@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { untrack } from "svelte";
+  import { onEditorSave } from "../lib/useSaveShortcut";
   import { RefreshCw, Save, Plus, X, AlertCircle, AlertTriangle, Trash2, Monitor } from "@lucide/svelte";
   import { saveJsonFile, api } from "../lib/fileService";
   import { invoke } from "@tauri-apps/api/core";
@@ -10,7 +12,7 @@
   let { modPath, lang, tabsProp }: Props = $props();
 
   let visibleTabs = $derived<string[]>(tabsProp ?? ["gui", "mobnames", "icons", "infogui"]);
-  let tab = $state<string>(visibleTabs[0] ?? "gui");
+  let tab = $state<string>(untrack(() => visibleTabs[0] ?? "gui"));
   let titleKey = $derived(tabsProp ? (visibleTabs.includes("icons") ? "sidebar.namesIcons" : "sidebar.interface") : "display.display");
   let loading = $state(false);
   let error = $state("");
@@ -265,6 +267,7 @@
     if (data == null) return;
     applySnapshot(data);
   }));
+  $effect(() => onEditorSave(save, unsaved));
 </script>
 
 <div class="h-full flex flex-col">

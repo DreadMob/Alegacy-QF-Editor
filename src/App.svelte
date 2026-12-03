@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { tick, untrack } from "svelte";
+  import { isTauri } from "@tauri-apps/api/core";
+  import { getCurrentWindow } from "@tauri-apps/api/window";
+  import { editorHasUnsavedChanges, onEditorChange, saveActiveEditors } from "./lib/useSaveShortcut";
   import "./app.css";
   import { HardDrive, Globe, Search, Undo2, Redo2, Save, Settings } from "@lucide/svelte";
   import Sidebar from "./components/Sidebar.svelte";
@@ -32,9 +36,10 @@
   import { invoke } from "@tauri-apps/api/core";
   import { getLang, setLang, t, type Lang } from "./lib/i18n";
   import type { Guide } from "./lib/guides";
-  import { canUndo, canRedo, undo, redo, subscribe as subscribeHistory } from "./lib/history";
+  import { canUndo, canRedo, undo, redo, clearHistory, subscribe as subscribeHistory } from "./lib/history";
+  import { dirtyTargetLabels, resetEditorSnapshots } from "./lib/dirtyStore";
 
-  type View = "welcome" | "guide" | "items" | "bosses" | "quests" | "npcs" | "localization" | "patchnotes" | "achievements" | "shops" | "private-shops" | "reroll" | "promo" | "quiz" | "world-events" | "interface" | "names-icons" | "display" | "settings" | "chaos-arena" | "runes" | "seasonpass" | "modifiers" | "encounters" | "regions" | "progression" | "validate" | "altars" | "runes-config" | "config-sets";
+  type View = "welcome" | "guide" | "items" | "bosses" | "quests" | "npcs" | "localization" | "patchnotes" | "achievements" | "shops" | "private-shops" | "reroll" | "promo" | "quiz" | "world-events" | "interface" | "names-icons" | "settings" | "chaos-arena" | "runes" | "seasonpass" | "modifiers" | "encounters" | "regions" | "progression" | "altars" | "runes-config" | "config-sets";
   let currentView = $state<View>("welcome");
   let questsRoot = $state<string>(localStorage.getItem("alegacy-quests-root") || "");
   let questPacks = $state<string[]>([]);
@@ -42,15 +47,26 @@
   let activePack = $state<string>(localStorage.getItem("alegacy-active-pack") || "");
   let modPath = $derived(activePack ? (packPaths[activePack] || "") : "");
 
+  // The old editor is discarded only when its section or pack actually changes.
+  $effect.pre(() => {
+    void currentView;
+    void modPath;
+    resetEditorSnapshots();
+  });
+
   let activeModPath = $derived(modPath);
   let folderError = $state("");
   let lang = $state<Lang>(getLang());
   let showCreatePack = $state(false);
   let showCommandPalette = $state(false);
   let historyVersion = $state(0);
-  let hasUnsavedChanges = $state(false);
-  let pendingNavigation = $state<View | null>(null);
+  let pendingNavigation = $state<(() => void) | null>(null);
+  let closing = false;
+  let folderRequest = 0;
+  let undoAvailable = $derived.by(() => { void historyVersion; return canUndo(); });
+  let redoAvailable = $derived.by(() => { void historyVersion; return canRedo(); });
   let showUnsavedDialog = $state(false);
+  let unsavedTargets = $state<string[]>([]);
   let autoSaveEnabled = $state(localStorage.getItem("alegacy-autosave") === "true");
   let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
   let autoSaveStatus = $state("");
@@ -70,27 +86,49 @@
   }
   function endTour() { tourSteps = null; }
 
-  // Track unsaved changes from editors
-  export function setUnsaved(dirty: boolean) {
-    hasUnsavedChanges = dirty;
-    // Trigger autosave after 5 seconds of inactivity
-    if (dirty && autoSaveEnabled) {
-      if (autoSaveTimer) clearTimeout(autoSaveTimer);
-      autoSaveTimer = setTimeout(() => {
-        document.dispatchEvent(new CustomEvent("editor-save"));
+  function scheduleAutoSave() {
+    clearTimeout(autoSaveTimer ?? undefined);
+    autoSaveTimer = null;
+    if (!editorHasUnsavedChanges() || !autoSaveEnabled) return;
+    autoSaveTimer = setTimeout(async () => {
+      if (!editorHasUnsavedChanges()) return;
+      await saveActiveEditors();
+      await tick();
+      if (!editorHasUnsavedChanges()) {
         autoSaveStatus = t("app.autoSaved", lang);
         setTimeout(() => autoSaveStatus = "", 2000);
-      }, 5000);
-    }
+      }
+    }, 5000);
   }
 
   function toggleAutoSave() {
     autoSaveEnabled = !autoSaveEnabled;
     localStorage.setItem("alegacy-autosave", autoSaveEnabled ? "true" : "false");
+    scheduleAutoSave();
   }
 
-  // Subscribe to history changes for reactivity
-  subscribeHistory(() => { historyVersion++; });
+  $effect(() => onEditorChange(scheduleAutoSave));
+  $effect(() => subscribeHistory(() => {
+    historyVersion++;
+    scheduleAutoSave();
+  }));
+
+  $effect(() => {
+    if (!isTauri()) return;
+    const windowHandle = getCurrentWindow();
+    const subscription = windowHandle.onCloseRequested(event => {
+      if (closing || !editorHasUnsavedChanges()) return;
+      event.preventDefault();
+      guardNavigation(() => {
+        closing = true;
+        void windowHandle.close().catch(error => {
+          closing = false;
+          folderError = String(error);
+        });
+      });
+    }).catch(() => undefined);
+    return () => { void subscription.then(remove => remove?.()); };
+  });
 
   // Apply history entries back to the owning editor via CustomEvents.
   function doUndo() {
@@ -110,10 +148,10 @@
       showCommandPalette = !showCommandPalette;
       return;
     }
-    // Ctrl+S — Save (dispatch custom event for active editor)
-    if ((e.ctrlKey || e.metaKey) && e.key === "s") {
+    // Ctrl+S — Save the active editor.
+    if ((e.ctrlKey || e.metaKey) && (e.code === "KeyS" || e.key.toLowerCase() === "s")) {
       e.preventDefault();
-      document.dispatchEvent(new CustomEvent("editor-save"));
+      void saveActiveEditors();
       return;
     }
     // Ctrl+Z — Undo
@@ -137,9 +175,16 @@
   // Navigate from command palette with optional filter
   let searchFilter = $state<string>("");
 
-  function navigateFromSearch(view: string, filter?: string) {
-    currentView = view as View;
-    searchFilter = filter || "";
+  function navigateFromSearch(view: string, filter = "") {
+    if (view === currentView) {
+      searchFilter = filter;
+      return;
+    }
+    guardNavigation(() => {
+      searchFilter = filter;
+      currentView = view as View;
+      clearHistory();
+    });
   }
 
   function toggleLang() {
@@ -148,22 +193,25 @@
   }
 
   function onNavigate(view: View) {
-    if (hasUnsavedChanges && view !== currentView) {
-      pendingNavigation = view;
-      showUnsavedDialog = true;
+    navigateFromSearch(view);
+  }
+
+  function guardNavigation(action: () => void) {
+    if (!editorHasUnsavedChanges()) {
+      action();
       return;
     }
-    currentView = view;
-    hasUnsavedChanges = false;
+    pendingNavigation = action;
+    unsavedTargets = dirtyTargetLabels();
+    showUnsavedDialog = true;
   }
 
   function confirmNavigation() {
-    showUnsavedDialog = false;
-    hasUnsavedChanges = false;
-    if (pendingNavigation) {
-      currentView = pendingNavigation;
-      pendingNavigation = null;
-    }
+    const action = pendingNavigation;
+    cancelNavigation();
+    clearTimeout(autoSaveTimer ?? undefined);
+    autoSaveTimer = null;
+    action?.();
   }
 
   function cancelNavigation() {
@@ -171,30 +219,40 @@
     pendingNavigation = null;
   }
 
+  function pickFolder() {
+    guardNavigation(() => void selectFolder());
+  }
+
   async function selectFolder() {
     try {
       const picked = await openFolderDialog();
       if (!picked) return;
+      const request = ++folderRequest;
       // Accept the pack itself, a folder inside it, its parent or a repo above it.
       const resolved = await api.resolvePackFolder(picked);
+      if (request !== folderRequest) return;
       if (!resolved.root) {
         folderError = t(resolved.problem === "zips" ? "app.folderHasZips" : "app.noQuestPacksWithAssets", lang);
         // An empty folder is fine for starting a new pack: keep it as the place "Create quest pack" writes to.
         if (resolved.problem === "nopacks") {
+          folderError = "";
           questsRoot = picked;
           localStorage.setItem("alegacy-quests-root", picked);
           questPacks = []; packPaths = {}; activePack = "";
+          clearHistory();
         }
         return;
       }
       const selected = resolved.root;
       const packs = await api.loadQuestPacks(selected);
+      if (request !== folderRequest) return;
       if (packs.length === 0) {
         folderError = t("app.noQuestPacksWithAssets", lang);
         return;
       }
       folderError = "";
       questsRoot = selected;
+      clearHistory();
       if (resolved.pack) { activePack = resolved.pack; localStorage.setItem("alegacy-active-pack", activePack); }
       const nextPaths: Record<string, string> = {};
       for (const p of packs) nextPaths[p.name] = p.path;
@@ -211,41 +269,44 @@
   }
 
   function selectPack(pack: string) {
-    activePack = pack;
-    localStorage.setItem("alegacy-active-pack", pack);
+    if (pack === activePack) return;
+    guardNavigation(() => {
+      activePack = pack;
+      searchFilter = "";
+      clearHistory();
+      localStorage.setItem("alegacy-active-pack", pack);
+    });
   }
 
-  async function handleCreatePack(name: string, domain: string, withTemplate: boolean = false, npcCode: string = "", npcName: string = "", questId: string = "", questTitle: string = "") {
-    if (!questsRoot) {
-      folderError = t("app.selectAFolderFirst", lang);
-      return;
-    }
-    try {
-      if (withTemplate) {
-        await api.createTemplateQuestPack(questsRoot, name, domain, npcCode, npcName, questId, questTitle);
-      } else {
-        await api.createQuestPack(questsRoot, name, domain);
-      }
-      // Refresh packs list
-      const packs = await api.loadQuestPacks(questsRoot);
-      const nextPaths: Record<string, string> = {};
-      for (const p of packs) nextPaths[p.name] = p.path;
-      packPaths = nextPaths;
-      questPacks = packs.map(p => p.name);
-      // Select the new pack
-      activePack = name;
-      localStorage.setItem("alegacy-active-pack", name);
-      showCreatePack = false;
-      folderError = "";
-    } catch (e: any) {
-      folderError = `Error: ${e?.message || e}`;
-    }
+  function openCreatePack() {
+    guardNavigation(async () => {
+      if (!questsRoot) await selectFolder();
+      if (questsRoot) showCreatePack = true;
+    });
+  }
+
+  async function handleCreatePack(name: string, domain: string, withTemplate: boolean, npcCode: string, npcName: string, questId: string, questTitle: string) {
+    if (!questsRoot) throw new Error(t("app.selectAFolderFirst", lang));
+    const root = questsRoot;
+    const path = withTemplate
+      ? await api.createTemplateQuestPack(root, name, domain, npcCode, npcName, questId, questTitle)
+      : await api.createQuestPack(root, name, domain);
+    packPaths = { ...packPaths, [name]: path };
+    questPacks = [...new Set([...questPacks, name])].sort();
+    activePack = name;
+    clearHistory();
+    localStorage.setItem("alegacy-active-pack", name);
+    if (withTemplate) { currentView = "npcs"; searchFilter = npcCode; }
+    showCreatePack = false;
+    folderError = "";
   }
 
   async function initPacks() {
+    const request = ++folderRequest;
     if (!questsRoot) {
       try {
         const defaultRoot = await api.getDefaultQuestsRoot();
+        if (request !== folderRequest) return;
         if (defaultRoot) {
           questsRoot = defaultRoot;
           localStorage.setItem("alegacy-quests-root", defaultRoot);
@@ -255,6 +316,7 @@
     if (!questsRoot) return;
     try {
       const packs = await api.loadQuestPacks(questsRoot);
+      if (request !== folderRequest) return;
       const nextPaths: Record<string, string> = {};
       for (const p of packs) nextPaths[p.name] = p.path;
       packPaths = nextPaths;
@@ -263,19 +325,20 @@
         activePack = questPacks[0] || "";
       }
     } catch {
+      if (request !== folderRequest) return;
       questPacks = [];
       packPaths = {};
     }
   }
 
-  $effect(() => { initPacks(); });
+  $effect(() => { untrack(() => void initPacks()); });
 </script>
 
 <svelte:window onkeydown={handleGlobalKeydown} />
 
 <CommandPalette open={showCommandPalette} {modPath} {lang} onNavigate={navigateFromSearch} onClose={() => showCommandPalette = false} />
 
-<Sidebar {currentView} modPath={activeModPath} {questPacks} {activePack} {lang} {onNavigate} onSelectFolder={selectFolder} onSelectPack={selectPack} onCreatePack={() => showCreatePack = true} />
+<Sidebar {currentView} modPath={activeModPath} {questPacks} {activePack} {lang} {onNavigate} onSelectFolder={pickFolder} onSelectPack={selectPack} onCreatePack={openCreatePack} />
 
 <CreatePackDialog
   open={showCreatePack}
@@ -302,11 +365,11 @@
         <kbd class="text-[10px] text-zinc-500 border border-zinc-800 bg-zinc-950 rounded-sm px-1 py-px">Ctrl+K</kbd>
       </button>
       <div class="flex items-center border border-zinc-800 rounded overflow-hidden">
-        <button onclick={() => doUndo()} disabled={!canUndo()} class="flex items-center bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 p-1.5 transition-colors disabled:opacity-30 disabled:hover:bg-zinc-900 disabled:cursor-default" title="Undo (Ctrl+Z)">
+        <button onclick={() => doUndo()} disabled={!undoAvailable} class="flex items-center bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 p-1.5 transition-colors disabled:opacity-30 disabled:hover:bg-zinc-900 disabled:cursor-default" title="Undo (Ctrl+Z)">
           <Undo2 size={14} />
         </button>
         <span class="w-px self-stretch bg-zinc-800"></span>
-        <button onclick={() => doRedo()} disabled={!canRedo()} class="flex items-center bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 p-1.5 transition-colors disabled:opacity-30 disabled:hover:bg-zinc-900 disabled:cursor-default" title="Redo (Ctrl+Y)">
+        <button onclick={() => doRedo()} disabled={!redoAvailable} class="flex items-center bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-100 p-1.5 transition-colors disabled:opacity-30 disabled:hover:bg-zinc-900 disabled:cursor-default" title="Redo (Ctrl+Y)">
           <Redo2 size={14} />
         </button>
       </div>
@@ -333,8 +396,9 @@
   {/if}
 
   <div data-tour="main-content" class="flex-1 overflow-hidden" style="background: var(--bg-surface)">
+    {#key modPath}
     {#if currentView === "welcome"}
-      <Welcome modPath={activeModPath} {lang} onSelectFolder={selectFolder} />
+      <Welcome modPath={activeModPath} {lang} onSelectFolder={pickFolder} />
     {:else if currentView === "guide"}
       <GuideMode {lang} onNavigate={(v) => onNavigate(v as View)} onStartTour={startTour} />
     {:else if currentView === "items"}
@@ -356,7 +420,7 @@
     {:else if currentView === "progression"}
       <MiscConfigsEditor {modPath} {lang} forceTab="progression" />
     {:else if currentView === "settings"}
-      <SettingsEditor {lang} onSelectFolder={selectFolder} currentFolder={questsRoot} />
+      <SettingsEditor {lang} onSelectFolder={pickFolder} currentFolder={questsRoot} />
     {:else if currentView === "chaos-arena"}
       <ChaosArenaEditor {lang} modPath={activeModPath} />
     {:else if currentView === "runes-config"}
@@ -385,15 +449,12 @@
       <DisplayEditor modPath={activeModPath} {lang} tabsProp={["gui", "infogui"]} />
     {:else if currentView === "names-icons"}
       <DisplayEditor modPath={activeModPath} {lang} tabsProp={["mobnames", "icons"]} />
-    {:else if currentView === "display"}
-      <DisplayEditor modPath={activeModPath} {lang} />
     {:else if currentView === "modifiers"}
       <ModifiersEditor modPath={activeModPath} {lang} />
     {:else if currentView === "encounters"}
       <EncounterEditor modPath={activeModPath} {lang} initialFilter={searchFilter} />
-    {:else if currentView === "validate"}
-      <LocalizationEditor modPath={activeModPath} {lang} onNavigate={navigateFromSearch} initialTab="validate" />
     {/if}
+    {/key}
   </div>
 </main>
 
@@ -405,6 +466,8 @@
   open={showUnsavedDialog}
   title={t("app.unsavedChanges", lang)}
   message={t("app.youHaveUnsavedChangesAre", lang)}
+  warnings={unsavedTargets}
+  warningsLabel={t("app.unsavedFiles", lang)}
   confirmLabel={t("app.leaveWithoutSaving", lang)}
   cancelLabel={t("app.stay", lang)}
   {lang}

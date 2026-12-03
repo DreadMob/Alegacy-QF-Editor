@@ -166,7 +166,7 @@
     entries = [...entries];
     langFiles = [...langFiles];
   }));
-  $effect(() => onEditorSave(save));
+  $effect(() => onEditorSave(save, unsavedChanges.size > 0));
 </script>
 
 <div class="h-full flex flex-col">

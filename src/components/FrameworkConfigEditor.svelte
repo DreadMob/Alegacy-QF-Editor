@@ -196,7 +196,7 @@
   }
 
   $effect(() => { if (frameworkPath) load(); });
-  $effect(() => onEditorSave(save));
+  $effect(() => onEditorSave(save, unsavedChanges.size > 0));
   $effect(() => onEditorHistory((entry, dir) => {
     const idx = configs.findIndex(c => c.path === entry.filePath);
     if (idx < 0) return;

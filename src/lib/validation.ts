@@ -28,12 +28,15 @@ export interface ValidationIssue {
 }
 
 export interface PackSnapshot {
+  readErrors?: { path: string; message: string }[];
   items?: { path?: string; item: { id?: string; itemCode?: string; name?: string; description?: string; attributes?: Record<string, number> } }[];
   bosses?: { path?: string; data: { code?: string; entityCode?: string } }[];
   quests?: { path?: string; category?: string; data: QuestLike }[];
   npcs?: { path?: string; code?: string; data?: any; questGiver?: any; quest_giver?: any }[];
   encounters?: { path?: string; data: any }[];
-  langFiles?: { path?: string; locale: string; data: Record<string, string> }[];
+  langFiles?: { path?: string; domain?: string; locale: string; data: Record<string, string> }[];
+  /** Item/block/entity asset codes of the pack (domain:code), as scanned from asset types. */
+  assetCodes?: string[];
 }
 
 interface QuestLike {
@@ -84,7 +87,9 @@ const OBJECTIVE_LISTS = [
 ] as const;
 
 export function validateAll(pack: PackSnapshot): ValidationIssue[] {
-  const issues: ValidationIssue[] = [];
+  const issues: ValidationIssue[] = (pack.readErrors ?? []).map(({ path, message }) => ({
+    severity: "error", entityType: "system", entityId: path, field: "", message,
+  }));
   const quests = pack.quests ?? [];
   const bosses = pack.bosses ?? [];
   const npcs = pack.npcs ?? [];
@@ -101,6 +106,9 @@ export function validateAll(pack: PackSnapshot): ValidationIssue[] {
   );
   const itemIds = new Set(items.map(i => i.item.id).filter(Boolean) as string[]);
   const itemCodes = new Set(items.map(i => i.item.itemCode).filter(Boolean) as string[]);
+  // Quest rewards name real game assets, not action-item ids from itemconfig.
+  // When the panel supplies the scanned asset index, use it; the itemconfig set is only a fallback for tests/embedders.
+  const rewardItemCodes = pack.assetCodes ? new Set(pack.assetCodes) : itemCodes;
 
   const allLangKeys = new Set<string>();
   const langKeysByLocale = new Map<string, Set<string>>();
@@ -109,8 +117,9 @@ export function validateAll(pack: PackSnapshot): ValidationIssue[] {
     if (!langKeysByLocale.has(file.locale)) langKeysByLocale.set(file.locale, new Set());
     const set = langKeysByLocale.get(file.locale)!;
     for (const [key, value] of Object.entries(file.data ?? {})) {
-      allLangKeys.add(key);
-      set.add(key);
+      const qualified = file.domain && !key.includes(":") ? `${file.domain}:${key}` : key;
+      allLangKeys.add(qualified);
+      set.add(qualified);
       if (value === "" || value == null) emptyLangValues++;
     }
   }
@@ -166,11 +175,12 @@ export function validateAll(pack: PackSnapshot): ValidationIssue[] {
       issues.push({ severity: "warning", entityType: "quest", entityId: id, field: "ambientActiveBoss", message: `Unknown boss key: "${qd.ambientActiveBoss}"`, missingKey: qd.ambientActiveBoss });
 
     // item rewards (skip vanilla game: codes — they resolve against the base game)
+    const packDomain = assetDomainFromPath(q.path) ?? (qd.id?.includes(":") ? qd.id.split(":")[0] : undefined);
     for (const reward of qd.itemRewards ?? []) {
-      checkItemCode(reward.itemCode, id, "itemRewards", itemCodes, issues);
+      checkItemCode(reward.itemCode, id, "itemRewards", rewardItemCodes, issues, packDomain);
     }
     for (const reward of qd.randomItemRewards?.items ?? []) {
-      checkItemCode(reward.itemCode, id, "randomItemRewards", itemCodes, issues);
+      checkItemCode(reward.itemCode, id, "randomItemRewards", rewardItemCodes, issues, packDomain);
     }
 
     // reputation requirements
@@ -271,12 +281,18 @@ function checkLangKey(
     issues.push({ severity: "warning", entityType, entityId, field, message: `Lang key not found: "${value}"`, missingKey: value });
 }
 
+function assetDomainFromPath(path: string | undefined): string | undefined {
+  return path?.match(/[\\/]assets[\\/]([^\\/]+)[\\/]/)?.[1];
+}
+
 function checkItemCode(
   code: string | undefined, questId: string, field: string,
-  itemCodes: Set<string>, issues: ValidationIssue[]
+  itemCodes: Set<string>, issues: ValidationIssue[], packDomain?: string
 ) {
   if (!code) return;
   if (code.startsWith("game:")) return; // vanilla item — resolves against base game
+  // Like QuestPackValidator: a reward in another namespace belongs to another mod/pack.
+  if (packDomain && code.includes(":") && code.split(":")[0] !== packDomain) return;
   if (!itemCodes.has(code))
     issues.push({ severity: "warning", entityType: "quest", entityId: questId, field, message: `References unknown item code: "${code}"`, missingKey: code, hint: findSimilar(code, itemCodes) });
 }

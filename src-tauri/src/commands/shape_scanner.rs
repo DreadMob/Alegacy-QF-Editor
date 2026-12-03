@@ -26,17 +26,16 @@ pub fn scan_shapes(root_path: String) -> Result<Vec<ShapeEntry>, String> {
     }
 
     let mut results = Vec::new();
+    let game_install = root.join("VintagestoryAPI.dll").is_file();
 
     // Scan each domain directory (game, survival, albase, etc.)
     if let Ok(domain_dirs) = fs::read_dir(&assets_path) {
         for domain_entry in domain_dirs.flatten() {
-            if !domain_entry.file_type().map_or(false, |t| t.is_dir()) {
+            if !domain_entry.file_type().is_ok_and(|t| t.is_dir()) {
                 continue;
             }
-            let domain = domain_entry
-                .file_name()
-                .to_string_lossy()
-                .to_string();
+            let folder = domain_entry.file_name();
+            let domain = if game_install { "game".to_string() } else { folder.to_string_lossy().into_owned() };
             let shapes_path = domain_entry.path().join("shapes").join("entity");
 
             if !shapes_path.is_dir() {
@@ -49,7 +48,7 @@ pub fn scan_shapes(root_path: String) -> Result<Vec<ShapeEntry>, String> {
                 .flatten()
                 .filter(|e| {
                     e.file_type().is_file()
-                        && e.path().extension().map_or(false, |ext| ext == "json")
+                        && e.path().extension().is_some_and(|ext| ext == "json")
                 })
             {
                 let path = entry.path();
@@ -68,12 +67,7 @@ pub fn scan_shapes(root_path: String) -> Result<Vec<ShapeEntry>, String> {
                 // e.g. "entity/humanoid/seraph-faceless" -> category="humanoid", name="seraph-faceless"
                 // e.g. "entity/animal/mammal/wolf/wolf-male" -> category="animal/mammal/wolf", name="wolf-male"
                 let parts: Vec<&str> = shape_path.split('/').collect();
-                let (category, name) = if parts.len() >= 4 {
-                    (
-                        parts[1..parts.len() - 1].join("/"),
-                        parts[parts.len() - 1].to_string(),
-                    )
-                } else if parts.len() >= 3 {
+                let (category, name) = if parts.len() >= 3 {
                     (
                         parts[1..parts.len() - 1].join("/"),
                         parts[parts.len() - 1].to_string(),
@@ -102,16 +96,56 @@ pub fn scan_shapes(root_path: String) -> Result<Vec<ShapeEntry>, String> {
         a.category
             .cmp(&b.category)
             .then_with(|| a.name.cmp(&b.name))
+            .then_with(|| a.path.cmp(&b.path))
     });
+    results.dedup_by(|a, b| a.path == b.path);
 
     Ok(results)
 }
 
-/// Try to find the Vintage Story game installation path.
-/// Checks common locations on Windows.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn installed_shapes_use_game_and_packs_keep_their_asset_domain() {
+        let root = std::env::temp_dir().join(format!("aqe-npc-shapes-{}", std::process::id()));
+        let shapes = root.join("assets/survival/shapes/entity/humanoid");
+        fs::create_dir_all(&shapes).unwrap();
+        fs::write(shapes.join("trader-female.json"), "{}").unwrap();
+
+        let scan = || scan_shapes(root.to_string_lossy().into()).unwrap();
+        assert_eq!(scan()[0].path, "survival:entity/humanoid/trader-female");
+        fs::write(root.join("VintagestoryAPI.dll"), []).unwrap();
+        assert_eq!(scan()[0].path, "game:entity/humanoid/trader-female");
+        fs::remove_dir_all(root).unwrap();
+    }
+}
+
+/// Try to find the Vintage Story game installation path across Windows, Linux, and macOS.
 #[tauri::command]
 pub fn find_vs_game_path() -> Option<String> {
-    let candidates: Vec<PathBuf> = vec![
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(env_path) = std::env::var("VINTAGE_STORY") {
+        if !env_path.trim().is_empty() {
+            candidates.push(PathBuf::from(env_path));
+        }
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        candidates.push(cwd.join("vintagestory"));
+        candidates.push(cwd.join("../vintagestory"));
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        let home = PathBuf::from(home);
+        candidates.push(home.join(".local/share/vintagestory"));
+        candidates.push(home.join("vintagestory"));
+        candidates.push(home.join(".var/app/at.vintagestory.VintageStory/data/vintagestory"));
+    }
+    candidates.extend([
+        // Linux / macOS system locations
+        PathBuf::from("/usr/share/vintagestory"),
+        PathBuf::from("/opt/vintagestory"),
+        PathBuf::from("/Applications/Vintage Story.app/Contents/Resources"),
         // Common VS install locations on Windows
         PathBuf::from(r"C:\Program Files\Vintage Story"),
         PathBuf::from(r"C:\Program Files (x86)\Vintage Story"),
@@ -123,7 +157,7 @@ pub fn find_vs_game_path() -> Option<String> {
         PathBuf::from(r"C:\Program Files (x86)\Steam\steamapps\common\Vintage Story"),
         PathBuf::from(r"D:\Steam\steamapps\common\Vintage Story"),
         PathBuf::from(r"E:\Steam\steamapps\common\Vintage Story"),
-    ];
+    ]);
 
     for candidate in &candidates {
         if candidate.join("assets").is_dir() {

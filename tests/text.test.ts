@@ -9,6 +9,15 @@ test("JSON with comments, trailing commas and a BOM reads like the game reads it
   assert.throws(() => parseJsonText("{ broken"));
 });
 
+test("VS JSON5 unquoted keys and single-quoted strings parse like the Rust loader", () => {
+  assert.deepEqual(parseJsonText('{\n\tcode: "warden-aegis",\n\tbrokenAtZero: true,\n\tname: \'Warden\\\'s "aegis"\',\n}'), {
+    code: "warden-aegis",
+    brokenAtZero: true,
+    name: "Warden's \"aegis\"",
+  });
+  assert.deepEqual(parseJsonText('{ outer /* comment */ : { inner-key: \'x\' } }'), { outer: { "inner-key": "x" } });
+});
+
 test("action strings split on ';' and keep quoted args", () => {
   assert.deepEqual(parseActionString("notify x:hi; playsound 'game:sounds/a b' 1"), [
     { id: "notify", args: ["x:hi"] },

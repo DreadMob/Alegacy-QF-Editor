@@ -15,7 +15,6 @@
   let open = $state(false);
   // svelte-ignore state_referenced_locally
   let query = $state(value);
-  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   let inputEl: HTMLInputElement | undefined = $state();
 
   let filtered = $derived.by(() => {
@@ -29,10 +28,7 @@
     query = val;
     open = true;
 
-    if (debounceTimer) clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(() => {
-      onchange(val);
-    }, 200);
+    onchange(val);
   }
 
   function handleFocus() {

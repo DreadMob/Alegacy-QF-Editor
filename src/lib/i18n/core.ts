@@ -19,6 +19,7 @@ export const core: Record<string, Record<Lang, string>> = {
   "app.subtitle": { ru: "Визуальный редактор конфигураций для Vintage Story.", en: "Visual config editor for Vintage Story." },
   "app.title": { ru: "Alegacy Quest Framework", en: "Alegacy Quest Framework" },
   "app.unsavedChanges": { ru: "Несохранённые изменения", en: "Unsaved Changes" },
+  "app.unsavedFiles": { ru: "Несохранённые файлы и разделы:", en: "Unsaved files and sections:" },
   "app.workspace": { ru: "Рабочая среда", en: "Workspace" },
   "app.youHaveUnsavedChangesAre": { ru: "У вас есть несохранённые изменения. Вы уверены, что хотите уйти?", en: "You have unsaved changes. Are you sure you want to leave?" },
   "common.add": { ru: "Добавить", en: "Add" },

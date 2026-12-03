@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { untrack } from "svelte";
+  import { retainDrafts, saveDrafts } from "../lib/editorDrafts";
+  import { forgetHistory } from "../lib/history";
   import { RefreshCw, Save, Plus, Search, X, AlertCircle, ScrollText, Target, Gift, Play, Trash2, ChevronDown, ChevronRight, Layers, Clock, MapPin, Sword, Eye, Zap, Copy, GitBranch, LayoutList, Shield } from "@lucide/svelte";
   import { loadQuestConfigs, saveJsonFile, api } from "../lib/fileService";
   import { createQuestTemplate, QUEST_TEMPLATES, type QuestTemplateType } from "../lib/templates";
@@ -77,6 +80,7 @@
   let showDeleteDialog = $state(false);
   let newQuestId = $state("");
   let newQuestCategory = $state("");
+  let writingQuest = $state(false);
   let newQuestTemplate = $state<QuestTemplateType>("blank");
   let createError = $state("");
   let localizationData = $state<Record<string, Record<string, string>>>({});
@@ -196,7 +200,9 @@
     quests = [...quests];
   }
 
-  async function loadQuests() {
+  let loadId = 0;
+  async function loadQuests(selectPath = currentQuest?.path) {
+    const request = ++loadId;
     if (!modPath) { error = t("quests.selectFolder", lang); return; }
     loading = true; error = "";
     try {
@@ -208,6 +214,7 @@
         api.loadNpcs(modPath).catch(() => []),
         api.listAssetCodes(modPath).catch(() => [] as string[]),
       ]);
+      if (request !== loadId) return;
       // entity codes for validCodes checks: boss entityCode + npc code + all
       // entity asset codes (itemtypes/blocktypes/entities) from the pack index
       const packDomains = new Set(results.map(r => (r.data?.id ?? "").split(":")[0]).filter(Boolean));
@@ -219,8 +226,11 @@
         ...assetCodes,
       ].filter((c: any): c is string => typeof c === "string" && c.length > 0))].sort();
       itemCodes = [...new Set(items.map((i: any) => i.item?.itemCode).filter((c: any): c is string => typeof c === "string" && c.length > 0))].sort();
-      quests = results.map(r => ({ path: r.path, data: r.data as QuestConfig, category: r.category }));
-      for (const q of quests) seedSnapshot(q.path, q.data);
+      quests = retainDrafts(
+        results.map(r => ({ path: r.path, data: r.data as QuestConfig, category: r.category })),
+        quests, unsavedChanges,
+      );
+      for (const q of quests) if (!unsavedChanges.has(q.path)) seedSnapshot(q.path, q.data);
       // Build localization lookup
       const langObj: Record<string, Record<string, string>> = {};
       for (const lf of langResult) {
@@ -228,15 +238,15 @@
         Object.assign(langObj[lf.locale], lf.data);
       }
       localizationData = langObj;
-      if (quests.length > 0 && selectedQuest < 0) selectedQuest = 0;
-      if (quests.length === 0) error = t("quests.notFound", lang);
-    } catch (e: any) { error = `${e?.message || e}`; }
-    loading = false;
-    // Restore last selected quest
-    const savedId = localStorage.getItem("alegacy-quest-selected");
-    if (savedId) {
-      const idx = quests.findIndex(q => q.data.id === savedId);
-      if (idx >= 0) selectedQuest = idx;
+      const requested = selectPath && quests.findIndex(q => q.path === selectPath);
+      const savedId = localStorage.getItem("alegacy-quest-selected");
+      const saved = quests.findIndex(q => q.data.id === savedId);
+      selectedQuest = !quests.length ? -1 : typeof requested === "number" && requested >= 0 ? requested : Math.max(0, saved);
+      if (!quests.length) error = t("quests.notFound", lang);
+    } catch (e: any) {
+      if (request === loadId) error = String(e?.message || e);
+    } finally {
+      if (request === loadId) loading = false;
     }
   }
 
@@ -352,23 +362,43 @@
     selectedStage = 0; markChanged();
   }
 
-  // Duplicate quest — new id AND new file path so saving never clobbers the source.
-  function duplicateQuest() {
-    if (!currentQuest) return;
-    const newData = JSON.parse(JSON.stringify(currentQuest.data));
-    newData.id = newData.id + "-copy";
-    const dir = currentQuest.path.replace(/[\\/][^\\/]+$/, "");
-    const newPath = `${dir}/${newData.id.split(":").pop()}.json`;
-    quests = [...quests, { path: newPath, data: newData, category: currentQuest.category }];
-    seedSnapshot(newPath, newData);
-    unsavedChanges.add(newPath); unsavedChanges = new Set(unsavedChanges);
-    selectedQuest = quests.length - 1;
+  async function duplicateQuest() {
+    if (!currentQuest || writingQuest) return;
+    const source = currentQuest;
+    const data = JSON.parse(JSON.stringify(source.data));
+    const ids = new Set(quests.map(quest => quest.data.id));
+    const baseId = `${data.id}-copy`;
+    let id = baseId;
+    for (let suffix = 2; ids.has(id); suffix++) id = `${baseId}-${suffix}`;
+    data.id = id;
+    writingQuest = true;
+    try {
+      const path = await api.createQuestFile(modPath, source.category, id, data);
+      await loadQuests(path);
+    } catch (e: any) {
+      error = String(e?.message || e);
+    } finally {
+      writingQuest = false;
+    }
   }
 
   async function saveCurrentQuest() {
-    if (!currentQuest) return; saveStatus = t("quests.saving", lang);
-    try { await saveJsonFile(currentQuest.path, currentQuest.data); markSaved(currentQuest.path, currentQuest.data); unsavedChanges.delete(currentQuest.path); unsavedChanges = new Set(unsavedChanges); saveStatus = t("quests.saved", lang); setTimeout(() => saveStatus = "", 3000); }
-    catch (e: any) { saveStatus = `Error: ${e?.message || e}`; }
+    if (writingQuest || unsavedChanges.size === 0) return;
+    writingQuest = true;
+    saveStatus = t("quests.saving", lang);
+    try {
+      await saveDrafts(unsavedChanges, path => quests.find(q => q.path === path), saveJsonFile, (path, data) => {
+        markSaved(path, data);
+        unsavedChanges.delete(path);
+        unsavedChanges = new Set(unsavedChanges);
+      });
+      saveStatus = t("quests.saved", lang);
+      setTimeout(() => saveStatus = "", 3000);
+    } catch (e: any) {
+      saveStatus = `Error: ${e?.message || e}`;
+    } finally {
+      writingQuest = false;
+    }
   }
 
 
@@ -383,7 +413,7 @@
         Object.assign(langObj[lf.locale], lf.data);
       }
       localizationData = langObj;
-    } catch (e: any) { console.error("Failed to create lang key:", e); }
+    } catch (e: any) { error = `Failed to create lang key "${key}": ${e?.message || e}`; }
   }
 
   // Get translated quest title for sidebar display
@@ -403,21 +433,26 @@
 
   // Create new quest
   async function createQuest() {
+    if (writingQuest) return;
     createError = "";
     const id = newQuestId.trim();
     const category = newQuestCategory.trim();
 
     if (!id || id.length < 3 || id.length > 64) { createError = "ID must be 3-64 characters"; return; }
-    if (!/^[a-z0-9\-:]+$/.test(id)) { createError = "ID can only contain a-z, 0-9, dash, colon"; return; }
+    if (!/^(?:[a-z0-9]+:)?[a-z0-9-]+$/.test(id)) { createError = "ID can only contain a-z, 0-9, dash, colon"; return; }
     if (!category) { createError = "Category is required"; return; }
 
+    writingQuest = true;
     try {
       const data = createQuestTemplate(id, newQuestTemplate);
-      await api.createQuestFile(modPath, category, id, data);
+      const path = await api.createQuestFile(modPath, category, id, data);
 
       // Lang stubs: <questId>-title / -desc auto-looked-up by the engine
-      const locStub = (k: string, v: string) =>
-        api.addLocalizationKey(modPath, k, v).catch(() => {});
+      const problems: string[] = [];
+      const locStub = async (k: string, v: string) => {
+        try { await api.addLocalizationKey(modPath, k, v); }
+        catch (e: any) { problems.push(`lang key "${k}": ${e?.message || e}`); }
+      };
       const domain = id.includes(":") ? id.split(":")[0] : "";
       const titleKey = `${id}-title`, descKey = `${id}-desc`;
       await locStub(titleKey, "TODO: quest title");
@@ -430,42 +465,63 @@
       // Encounter-linked template also creates the encounter stub + its name key
       if (newQuestTemplate === "encounter") {
         const encId = domain ? `${domain}:encounter:${id.split(":").pop()}` : id;
-        const encFile = `${modPath}/assets/${domain || modPath.split("/").pop()}/config/encounters/${id.split(":").pop()}.json`;
-        await api.createJsonFile(encFile, {
+        await api.createEncounterFile(modPath, encId, {
           encounterId: encId,
           nameKey: `${encId}-name`,
           activationBlock: "",
           mode: { rotationDays: 7, activationRange: 160, respawnInGameHours: 24, bosses: [], spawnMode: "proximity" },
           // a bare quest id in questHooks force-completes that quest when the encounter is won
           questHooks: { onComplete: [id] },
-        }).catch(() => {});
+        }).catch((e: any) => problems.push(`encounter "${encId}": ${e?.message || e}`));
         await locStub(`${encId}-name`, "TODO: encounter name");
       }
 
       // Reload and select the new quest
-      await loadQuests();
-      const idx = quests.findIndex(q => q.data.id === id && q.category === category);
-      if (idx >= 0) selectedQuest = idx;
+      await loadQuests(path);
+      if (problems.length) error = `Created, but helper files failed: ${problems.join("; ")}`;
+      selectedStage = 0;
+      filter = "";
 
       // Reset form
       showCreateForm = false;
       newQuestId = "";
       newQuestCategory = "";
     } catch (e: any) { createError = e?.message || String(e); }
+    finally { writingQuest = false; }
   }
 
   async function deleteQuest() {
-    if (!currentQuest) return;
+    if (!currentQuest || writingQuest) return;
+    const path = currentQuest.path;
+    writingQuest = true;
     try {
-      await api.deleteJsonFile(currentQuest.path);
+      await api.deleteJsonFile(path);
       showDeleteDialog = false;
+      const arrayElement = /^(.*\.json)#(\d+)$/i.exec(path);
+      const shifted = new Set<string>();
+      quests = quests.filter(quest => quest.path !== path).map(quest => {
+        if (!arrayElement || !quest.path.startsWith(`${arrayElement[1]}#`)) return quest;
+        const index = Number(quest.path.slice(arrayElement[1].length + 1));
+        if (index <= Number(arrayElement[2])) return quest;
+        shifted.add(quest.path);
+        return { ...quest, path: `${arrayElement[1]}#${index - 1}` };
+      });
+      unsavedChanges = new Set([...unsavedChanges].filter(draft => draft !== path).map(draft =>
+        shifted.has(draft) ? `${arrayElement![1]}#${Number(draft.slice(arrayElement![1].length + 1)) - 1}` : draft,
+      ));
+      forgetHistory(entry => entry.filePath === path || shifted.has(entry.filePath));
+      for (const quest of quests) if (unsavedChanges.has(quest.path)) seedSnapshot(quest.path, quest.data);
       await loadQuests();
-      if (selectedQuest >= quests.length) selectedQuest = Math.max(0, quests.length - 1);
-    } catch (e: any) { error = e?.message || String(e); showDeleteDialog = false; }
+    } catch (e: any) {
+      error = e?.message || String(e);
+      showDeleteDialog = false;
+    } finally {
+      writingQuest = false;
+    }
   }
 
-  $effect(() => { if (modPath) loadQuests(); });
-  $effect(() => onEditorSave(saveCurrentQuest));
+  $effect(() => { if (modPath) untrack(() => void loadQuests()); });
+  $effect(() => onEditorSave(saveCurrentQuest, unsavedChanges.size > 0));
   // Undo/redo: apply the stored snapshot back into the matching loaded quest.
   $effect(() => onEditorHistory((entry, dir) => {
     const idx = quests.findIndex(q => q.path === entry.filePath);
@@ -528,8 +584,8 @@
 
     <div class="ml-auto flex items-center gap-2">
       <button data-tour="quest-create" onclick={() => showCreateForm = !showCreateForm} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("create.quest", lang)}</button>
-      <button onclick={loadQuests} disabled={loading} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
-      {#if currentQuest}<button onclick={duplicateQuest} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Copy size={13} /></button><button onclick={() => showDeleteDialog = true} class="flex items-center gap-1.5 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Trash2 size={13} /></button>{/if}
+      <button onclick={() => loadQuests()} disabled={loading || writingQuest} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors disabled:opacity-50"><RefreshCw size={13} class={loading ? "animate-spin" : ""} /></button>
+      {#if currentQuest}<button onclick={duplicateQuest} disabled={writingQuest} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Copy size={13} /></button><button onclick={() => showDeleteDialog = true} class="flex items-center gap-1.5 bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Trash2 size={13} /></button>{/if}
       {#if unsavedChanges.size > 0}<button data-tour="quest-save" onclick={saveCurrentQuest} class="flex items-center gap-1.5 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Save size={13} />{t("quests.save", lang)}</button>{/if}
     </div>
   </div>
@@ -550,7 +606,7 @@
           <input type="text" bind:value={newQuestCategory} placeholder="new-category" class="bg-zinc-950 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-200 w-32 focus:border-emerald-500/50 focus:outline-none" />
         </div>
       </div>
-      <button data-tour="quest-create-confirm" onclick={createQuest} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("common.create", lang)}</button>
+      <button data-tour="quest-create-confirm" onclick={createQuest} disabled={writingQuest} class="flex items-center gap-1.5 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><Plus size={13} />{t("common.create", lang)}</button>
       <button onclick={() => { showCreateForm = false; createError = ""; }} class="flex items-center gap-1.5 bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-400 px-3 py-1.5 rounded-md text-xs font-medium transition-colors"><X size={13} /></button>
     </div>
     <!-- Template gallery -->

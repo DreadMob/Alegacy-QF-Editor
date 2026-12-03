@@ -2,9 +2,9 @@ import type { Lang } from "./i18n";
 
 export type GuideTargetView =
   | "welcome" | "items" | "bosses" | "quests" | "npcs" | "localization"
-  | "configs" | "patchnotes" | "achievements" | "shops" | "world-events"
-  | "display" | "settings" | "chaos-arena" | "runes" | "seasonpass"
-  | "modifiers" | "encounters" | "validate"
+  | "patchnotes" | "achievements" | "shops" | "world-events"
+  | "settings" | "chaos-arena" | "runes" | "seasonpass"
+  | "modifiers" | "encounters"
   | "private-shops" | "reroll" | "promo" | "quiz" | "regions" | "progression" | "names-icons" | "interface" | "altars" | "runes-config";
 
 export interface GuideStep {

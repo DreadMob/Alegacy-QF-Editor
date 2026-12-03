@@ -1,12 +1,16 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { createNpcTemplate, createDialogueTemplate, createQuestTemplate } from "./templates";
+import { createNpcTemplate, createQuestTemplate } from "./templates";
+import type { DialogueEntry } from "./npcDialogue";
 import { normalizeQuest } from "./questNormalize";
+import type { ItemConfigFile } from "./types";
 
 // ─── Thin wrapper over Rust backend ─────────────────────────────────────────
 // All business logic lives in Rust. Frontend only calls invoke().
 
 export const api = {
+  loadPackReadErrors: (modPath: string) =>
+    invoke<{ path: string; message: string }[]>("load_pack_read_errors", { modPath }),
   getDefaultQuestsRoot: () => invoke<string | null>("get_default_quests_root"),
 
   openFolder: async () => {
@@ -35,14 +39,14 @@ export const api = {
       .then((list) => list.map((q) => ({ ...q, data: normalizeQuest(q.data) }))),
 
   loadNpcs: (modPath: string) =>
-    invoke<{ path: string; code: string; quest_giver: any | null; data: any }[]>("load_npcs", { modPath }),
+    invoke<{ path: string; domain: string; code: string; quest_giver: any | null; data: any }[]>("load_npcs", { modPath }),
 
   /** All pack asset codes (domain:code) from itemtypes/, blocktypes/, entities/. */
   listAssetCodes: (modPath: string) =>
     invoke<string[]>("list_asset_codes", { modPath }),
 
   loadDialogues: (modPath: string) =>
-    invoke<{ path: string; name: string; data: any }[]>("load_dialogues", { modPath }),
+    invoke<DialogueEntry[]>("load_dialogues", { modPath }),
 
   loadReputation: (modPath: string) =>
     invoke<[string, any] | null>("load_reputation", { modPath }),
@@ -51,7 +55,7 @@ export const api = {
     invoke<[string, any] | null>("load_quality", { modPath }),
 
   loadLocalization: (modPath: string) =>
-    invoke<{ path: string; relative_path: string; locale: string; data: any }[]>("load_localization", { modPath }),
+    invoke<{ path: string; domain: string; relative_path: string; locale: string; data: any }[]>("load_localization", { modPath }),
 
   loadMiscConfigs: (modPath: string) =>
     invoke<{ reroll: [string, any] | null; promo: [string, any] | null; questlands: [string, any][]; quizzes: [string, any][] }>("load_misc_configs", { modPath }),
@@ -64,9 +68,6 @@ export const api = {
 
   loadPrivateShops: (modPath: string) =>
     invoke<{ path: string; data: any }[]>("load_private_shops", { modPath }),
-
-  loadWorldEvents: (modPath: string) =>
-    invoke<{ path: string; data: any }[]>("load_world_events", { modPath }),
 
   loadProgression: (modPath: string) =>
     invoke<{ path: string; data: any }[]>("load_progression", { modPath }),
@@ -107,7 +108,7 @@ export const api = {
 
   loadAnalytics: (modPath: string) =>
     invoke<{
-      item_count: number; boss_count: number; quest_count: number; boss_hunt_count: number;
+      item_count: number; boss_count: number; quest_count: number;
       boss_hp_values: number[]; quests_by_category: Record<string, number>;
       items_by_folder: Record<string, number>; attribute_usage: Record<string, number>;
       attribute_ranges: Record<string, [number, number, number]>;
@@ -125,8 +126,6 @@ export const api = {
   readTextFile: (filePath: string) =>
     invoke<string>("read_text_file", { filePath }),
 
-  writeTextFile: (filePath: string, content: string) =>
-    invoke<void>("write_text_file", { filePath, content }),
 
   // Snapshots & Patchnotes
   createSnapshot: (modPath: string, label: string) =>
@@ -150,54 +149,41 @@ export const api = {
     invoke<string>("create_quest_pack", { questsRoot, packName, domain }),
 
   createTemplateQuestPack: async (questsRoot: string, packName: string, domain: string, npcCode: string, npcName: string, questId: string, questTitle: string) => {
-    const packPath = await invoke<string>("create_quest_pack", { questsRoot, packName, domain });
-    const modPath = packPath;
-    const npc = createNpcTemplate(npcCode, "questgiver");
-    npc.class = "EntityAgent";
-    npc.canClimb = true;
-    npc.hitboxSize = { x: 0.6, y: 1.75 };
-    npc.client = {
-      renderer: "Shape",
-      shape: { base: "game:entity/humanoid/trader" },
-      texture: { base: "game:entity/humanoid/traderclothes/set1" },
-      behaviors: [
-        { code: "nametag", showtagonlywhentargeted: true },
-        { code: "repulseagents" },
-        { code: "controlledphysics", stepHeight: 1.01 },
-        { code: "interpolateposition" },
-        { code: "conversable", dialogue: `config/dialogue/${npcCode}` },
-      ],
-    };
-    npc.server = {
-      behaviors: [
-        { code: "nametag", showtagonlywhentargeted: true, selectFromRandomName: [npcName] },
-        { code: "controlledphysics", stepHeight: 1.01 },
-        { code: "health", currenthealth: 1000000, maxhealth: 1000000 },
-        { code: "conversable", dialogue: `config/dialogue/${npcCode}` },
-        { code: "questgiver", quests: [`${domain}:${questId}`] },
-      ],
-    };
-    const dlg: any = createDialogueTemplate();
-    dlg.components = [
-      { code: "greeting", owner: "npc", type: "talk", text: [{ value: `${domain}:dialogue-${npcCode}-greeting` }] },
-      { code: "accept", owner: "player", type: "talk", text: [{ value: `${domain}:dialogue-${npcCode}-accept` }] },
-      { code: "complete", owner: "npc", type: "talk", text: [{ value: `${domain}:dialogue-${npcCode}-complete` }] },
-    ];
-    await invoke("create_npc_files", { modPath, code: npcCode, npcData: npc, dialogueData: dlg });
-    const quest = createQuestTemplate(questId, "kill");
-    quest.id = questId;
-    quest.itemRewards = [{ itemCode: "game:item-reward", amount: 1 }];
-    await invoke("create_quest_file", { modPath, category: "main", id: questId, data: quest });
-    const langKeys: Record<string, string> = {
-      [`${domain}:dialogue-${npcCode}-greeting`]: `Hello, traveler! I have a task for you.`,
-      [`${domain}:dialogue-${npcCode}-accept`]: `I'll do it!`,
-      [`${domain}:dialogue-${npcCode}-complete`]: `Well done! Here is your reward.`,
-      [`${domain}:quest-${questId}-title`]: questTitle,
-    };
-    for (const [key, value] of Object.entries(langKeys)) {
-      try { await invoke("add_localization_key", { modPath, key, defaultValue: value }); } catch {}
-    }
-    return packPath;
+    const modPath = await api.createQuestPack(questsRoot, packName, domain);
+    const fullQuestId = `${domain}:${questId}`;
+    const npc = createNpcTemplate(npcCode, "questgiver", { name: npcName, withDialogue: true });
+    npc.server.behaviors.find((b: { code: string }) => b.code === "questgiver").quests = [fullQuestId];
+
+    const greeting = `dialogue-${npcCode}-greeting`;
+    const work = `dialogue-${npcCode}-work`;
+    const dialogue = { components: [
+      { code: "greeting", owner: "npc", type: "talk", text: [{ value: `${domain}:${greeting}` }], jumpTo: "options" },
+      { code: "options", owner: "player", type: "talk", text: [{ value: `${domain}:${work}`, jumpTo: "quests" }] },
+      { code: "quests", owner: "npc", type: "talk", trigger: "openquests", text: [] },
+    ] };
+    await api.createNpcFiles(modPath, npcCode, npc, dialogue);
+
+    const quest = createQuestTemplate(fullQuestId, "gather");
+    quest.gatherObjectives = [{ validCodes: ["game:stick"], demand: 5 }];
+    quest.itemRewards = [{ itemCode: "game:flint", amount: 1 }];
+    await api.createQuestFile(modPath, "main", questId, quest);
+
+    const langPath = `${modPath}/assets/${domain}/lang`;
+    await Promise.all([
+      api.createJsonFile(`${langPath}/en.json`, {
+        [greeting]: "Hello, traveler! Could you bring me five sticks?",
+        [work]: "What work do you have?",
+        [`${questId}-title`]: questTitle,
+        [`${questId}-desc`]: "Bring five sticks to the quest giver.",
+      }),
+      api.createJsonFile(`${langPath}/ru.json`, {
+        [greeting]: "Привет, путник! Принесёшь мне пять палок?",
+        [work]: "Какая у тебя есть работа?",
+        [`${questId}-title`]: questTitle,
+        [`${questId}-desc`]: "Принесите квестодателю пять палок.",
+      }),
+    ]);
+    return modPath;
   },
 
   createJsonFile: (filePath: string, data: any) =>
@@ -206,8 +192,6 @@ export const api = {
   deleteJsonFile: (filePath: string) =>
     invoke<void>("delete_json_file", { filePath }),
 
-  createDirectory: (dirPath: string) =>
-    invoke<void>("create_directory", { dirPath }),
 
   checkFileExists: (filePath: string) =>
     invoke<boolean>("check_file_exists", { filePath }),
@@ -221,6 +205,9 @@ export const api = {
   createQuestFile: (modPath: string, category: string, id: string, data: any) =>
     invoke<string>("create_quest_file", { modPath, category, id, data }),
 
+  createEncounterFile: (modPath: string, id: string, data: any) =>
+    invoke<string>("create_encounter_file", { modPath, id, data }),
+
   createBossFile: (modPath: string, code: string, data: any) =>
     invoke<string>("create_boss_file", { modPath, code, data }),
 
@@ -232,8 +219,8 @@ export const api = {
       dialogueData,
     }),
 
-  createRunesFile: (modPath: string, data: any) =>
-    invoke<string>("create_runes_file", { modPath, data }),
+  createRunesFile: (modPath: string, data: any, name?: string) =>
+    invoke<string>("create_runes_file", { modPath, data, name }),
 
   createSeasonPassFile: (modPath: string, data: any) =>
     invoke<string>("create_seasonpass_file", { modPath, data }),
@@ -269,14 +256,10 @@ export async function openFolderDialog(): Promise<string | null> {
 
 // Legacy functions — now just call Rust
 export async function loadItemConfigs(modPath: string) {
-  const items = await api.loadItems(modPath);
-  // Group by path for backward compat
-  const byPath = new Map<string, any[]>();
-  for (const { path, item } of items) {
-    if (!byPath.has(path)) byPath.set(path, []);
-    byPath.get(path)!.push(item);
-  }
-  return Array.from(byPath.entries()).map(([path, actionItems]) => ({ path, data: { actionItems } }));
+  const { files } = await invoke<{ files: { path: string; data: ItemConfigFile }[] }>(
+    "load_config_set", { modPath, name: "itemconfig" },
+  );
+  return files.filter(file => Array.isArray(file.data?.actionItems));
 }
 
 export async function loadBossEntities(modPath: string) {

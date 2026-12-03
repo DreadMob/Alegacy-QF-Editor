@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { untrack } from "svelte";
+  import { retainDrafts, saveDrafts } from "../lib/editorDrafts";
   import { RefreshCw, Save, Plus, Search, X, AlertCircle, Languages, FileText, Trash2, FolderTree, FilePlus, BookOpen, ShieldCheck } from "@lucide/svelte";
   import { saveJsonFile, api } from "../lib/fileService";
   import { t, type Lang } from "../lib/i18n";
@@ -17,6 +19,7 @@
   let selectedFile = $state<number>(-1);
   let filter = $state("");
   let unsavedChanges = $state<Set<string>>(new Set());
+  let saving = $state(false);
   let saveStatus = $state("");
   let newKey = $state("");
   let newValue = $state("");
@@ -28,11 +31,10 @@
   let creating = $state(false);
 
   // ─── Journal sub-tab ──────────────────────────────────────────────────────
-  let tab = $state<"keys" | "journal" | "validate">(initialTab ?? "keys");
+  let tab = $state<"keys" | "journal" | "validate">(untrack(() => initialTab ?? "keys"));
   interface JournalEntry { key: string; text: Record<string, string>; source: string; trigger: string; }
   let journalEntries = $state<JournalEntry[]>([]);
   let journalFilter = $state("");
-  let journalUnsaved = $state<Set<string>>(new Set());
 
   let filteredJournal = $derived.by(() => {
     if (!journalFilter) return journalEntries;
@@ -63,13 +65,11 @@
   async function loadJournal() {
     if (!modPath) return;
     try {
-      const [quests, locFiles] = await Promise.all([
-        api.loadQuests(modPath),
-        api.loadLocalization(modPath),
-      ]);
+      const quests = await api.loadQuests(modPath);
       const allKeys = new Map<string, Record<string, string>>();
       for (const file of files) {
         for (const [key, value] of Object.entries(file.data)) {
+          if (typeof value !== "string") continue;
           if (!allKeys.has(key)) allKeys.set(key, {});
           allKeys.get(key)![file.locale] = value as string;
         }
@@ -96,24 +96,21 @@
     } catch {}
   }
 
-  function updateJournalText(entryIdx: number, locale: string, value: string) {
-    const entry = journalEntries[entryIdx];
-    if (!entry) return;
+  function updateJournalText(entry: JournalEntry, locale: string, value: string) {
     entry.text[locale] = value;
     const file = files.find(f => f.locale === locale && entry.key in f.data);
     if (file) {
       file.data[entry.key] = value;
-      journalUnsaved.add(file.path); unsavedChanges.add(file.path);
+      unsavedChanges.add(file.path);
       recordChange(file.path, "localization", entry.key, file.data);
     } else {
       const targetFile = files.find(f => f.locale === locale);
       if (targetFile) {
         targetFile.data[entry.key] = value;
-        journalUnsaved.add(targetFile.path); unsavedChanges.add(targetFile.path);
+        unsavedChanges.add(targetFile.path);
         recordChange(targetFile.path, "localization", entry.key, targetFile.data);
       }
     }
-    journalUnsaved = new Set(journalUnsaved);
     unsavedChanges = new Set(unsavedChanges);
     journalEntries = [...journalEntries];
   }
@@ -122,7 +119,7 @@
 
   let filteredKeys = $derived.by(() => {
     if (!currentFile) return [];
-    const entries = Object.entries(currentFile.data);
+    const entries = Object.entries(currentFile.data).filter(([, value]) => typeof value === "string");
     if (!filter) return entries;
     const f = filter.toLowerCase();
     return entries.filter(([k, v]) => k.toLowerCase().includes(f) || v.toLowerCase().includes(f));
@@ -142,10 +139,14 @@
     if (!modPath) return;
     loading = true; error = "";
     try {
-      const result = await (await import("../lib/fileService")).api.loadLocalization(modPath);
-      files = result.map(f => ({ path: f.path, relativePath: f.relative_path, locale: f.locale, data: f.data }));
-      for (const f of files) seedSnapshot(f.path, f.data);
-      if (files.length > 0 && selectedFile < 0) selectedFile = 0;
+      const formerPath = currentFile?.path;
+      const result = await api.loadLocalization(modPath);
+      files = retainDrafts(result
+        .filter(f => f.data && typeof f.data === "object" && !Array.isArray(f.data))
+        .map(f => ({ path: f.path, relativePath: f.relative_path, locale: f.locale, data: f.data })), files, unsavedChanges);
+      for (const f of files) if (!unsavedChanges.has(f.path)) seedSnapshot(f.path, f.data);
+      selectedFile = files.length ? Math.max(0, files.findIndex(file => file.path === formerPath)) : -1;
+      if (tab === "journal") void loadJournal();
       if (files.length === 0) error = t("localization.noLocalizationFilesFound", lang);
     } catch (e: any) { error = e?.message || e; }
     loading = false;
@@ -187,16 +188,22 @@
   }
 
   async function save() {
+    if (saving || unsavedChanges.size === 0) return;
+    saving = true;
     saveStatus = "...";
     try {
-      const allUnsaved = new Set([...unsavedChanges, ...journalUnsaved]);
-      for (const path of allUnsaved) {
-        const file = files.find(f => f.path === path);
-        if (file) { await saveJsonFile(file.path, file.data, false); markSaved(file.path, file.data); }
-      }
-      unsavedChanges = new Set(); journalUnsaved = new Set();
-      saveStatus = t("bosses.saved", lang); setTimeout(() => saveStatus = "", 3000);
-    } catch (e: any) { saveStatus = `Error: ${e?.message || e}`; }
+      await saveDrafts(unsavedChanges, path => files.find(f => f.path === path), saveJsonFile, (path, data) => {
+        markSaved(path, data);
+        unsavedChanges.delete(path);
+        unsavedChanges = new Set(unsavedChanges);
+      });
+      saveStatus = t("bosses.saved", lang);
+      setTimeout(() => saveStatus = "", 3000);
+    } catch (e: any) {
+      saveStatus = `Error: ${e?.message || e}`;
+    } finally {
+      saving = false;
+    }
   }
 
   // Expose for other editors to jump here
@@ -234,8 +241,8 @@
     creating = false;
   }
 
-  $effect(() => { if (modPath) load(); });
-  $effect(() => onEditorSave(save));
+  $effect(() => { if (modPath) untrack(() => void load()); });
+  $effect(() => onEditorSave(save, unsavedChanges.size > 0));
   $effect(() => onEditorHistory((entry, dir) => {
     const idx = files.findIndex(f => f.path === entry.filePath);
     if (idx < 0) return;
@@ -245,7 +252,7 @@
     unsavedChanges.add(entry.filePath); unsavedChanges = new Set(unsavedChanges);
     files = [...files];
   }));
-  $effect(() => { if (tab === "journal" && modPath && journalEntries.length === 0) loadJournal(); });
+  $effect(() => { if (tab === "journal" && modPath) untrack(() => void loadJournal()); });
 </script>
 
 <div class="h-full flex flex-col">
@@ -287,7 +294,7 @@
       </div>
       <div class="flex-1 overflow-y-auto">
         <div class="divide-y divide-zinc-800/50">
-          {#each filteredJournal as entry, idx}
+          {#each filteredJournal as entry}
             <div class="px-6 py-3 hover:bg-zinc-900/30">
               <div class="flex items-center gap-3 mb-2">
                 <BookOpen size={13} class="text-amber-400 shrink-0" />
@@ -302,7 +309,7 @@
                     <span class="text-[10px] text-zinc-500 uppercase w-6 shrink-0 pt-1.5">{locale}</span>
                     <textarea
                       value={entry.text[locale] || ""}
-                      onchange={(e) => updateJournalText(idx, locale, (e.target as HTMLTextAreaElement).value)}
+                      onchange={(e) => updateJournalText(entry, locale, (e.target as HTMLTextAreaElement).value)}
                       class="flex-1 text-xs text-zinc-300 bg-zinc-900 border border-zinc-800 rounded px-2 py-1.5 resize-y min-h-[28px] {!entry.text[locale] ? 'border-amber-500/30 bg-amber-500/5' : ''}"
                       placeholder={!entry.text[locale] ? (t("journal.missing", lang)) : ""}
                       rows={entry.text[locale]?.length > 80 ? 3 : 1}

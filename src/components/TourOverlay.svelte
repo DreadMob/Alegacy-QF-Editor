@@ -98,13 +98,12 @@
       style="left:{rect.x}px; top:{rect.y}px; width:{rect.w}px; height:{rect.h}px; box-shadow: 0 0 18px {step.waitForClick ? 'rgba(52,211,153,0.45)' : 'rgba(251,191,36,0.35)'};">
     </div>
   {:else}
-    <div class="fixed inset-0 z-[110] bg-black/65" onclick={onEnd}></div>
+    <button type="button" class="fixed inset-0 z-[110] bg-black/65 cursor-default border-0 p-0" onclick={onEnd} aria-label={t("guide.finish", lang)}></button>
   {/if}
 
   <!-- tooltip -->
   <div class="fixed z-[115] w-[360px] bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl p-4"
-    style="left:{tipPos.x}px; top:{tipPos.y}px;"
-    onclick={(e) => e.stopPropagation()}>
+    style="left:{tipPos.x}px; top:{tipPos.y}px;">
     <div class="flex items-start justify-between gap-2 mb-1.5">
       <h3 class="text-sm font-semibold text-zinc-100">{step.title[lang]}</h3>
       <button onclick={onEnd} class="text-zinc-600 hover:text-zinc-300 shrink-0"><X size={14} /></button>

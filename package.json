@@ -1,7 +1,7 @@
 {
   "name": "alegacy-quest-framework",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.7.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,7 +12,9 @@
     "sync-schemas": "node tools/gen-schema-types.mjs",
     "sync-abilities": "node tools/gen-boss-abilities.mjs",
     "lint:i18n": "node tools/check-i18n.mjs",
-    "test": "node tools/run-tests.mjs"
+    "test": "node tools/run-tests.mjs",
+    "pretest:browser": "npm run build && cargo build --locked --manifest-path src-tauri/Cargo.toml --example editor_test_bridge",
+    "test:browser": "python3 tools/test-browser.py"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

@@ -1,0 +1,9 @@
+{
+  "id": "editoratlas:precision",
+  "cooldown": 0,
+  "opaqueId": 9007199254740993,
+  "itemRewards": [
+    { "itemCode": "editoratlas:actual-reward", "amount": 1 },
+    { "itemCode": "editoratlas:missing-reward", "amount": 1 }
+  ]
+}

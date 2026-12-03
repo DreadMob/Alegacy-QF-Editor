@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { version } from "../../package.json";
   import { Home, Sword, Skull, ScrollText, Package, FolderOpen, Target, Users, Languages, Settings, GitBranch, Plus, Shield, Zap, Map, Trophy, Store, Globe, Monitor, Hexagon, Swords, BookOpen, Ticket, HelpCircle, Shuffle, TrendingUp, Lock, Star, ChevronRight, Flame, SlidersHorizontal, Layers } from "@lucide/svelte";
   import { t, type Lang } from "../lib/i18n";
 
-  type View = "welcome" | "guide" | "items" | "bosses" | "quests" | "npcs" | "localization" | "patchnotes" | "achievements" | "shops" | "private-shops" | "reroll" | "promo" | "quiz" | "world-events" | "interface" | "names-icons" | "display" | "settings" | "chaos-arena" | "runes" | "seasonpass" | "modifiers" | "encounters" | "regions" | "progression" | "validate" | "altars" | "runes-config" | "config-sets";
+  type View = "welcome" | "guide" | "items" | "bosses" | "quests" | "npcs" | "localization" | "patchnotes" | "achievements" | "shops" | "private-shops" | "reroll" | "promo" | "quiz" | "world-events" | "interface" | "names-icons" | "settings" | "chaos-arena" | "runes" | "seasonpass" | "modifiers" | "encounters" | "regions" | "progression" | "altars" | "runes-config" | "config-sets";
 
   interface Props {
     currentView: View;
@@ -102,7 +103,7 @@
         <span class="font-display font-semibold text-[13px] text-zinc-100 tracking-[0.08em]">Alegacy</span>
         <span class="text-[9px] text-zinc-500 uppercase tracking-[0.2em] mt-1">Quest Editor</span>
       </div>
-      <span class="text-[9px] font-mono text-amber-500/70 border border-amber-500/20 px-1.5 py-px rounded-sm ml-1 self-start mt-0.5">0.6</span>
+      <span class="text-[9px] font-mono text-amber-500/70 border border-amber-500/20 px-1.5 py-px rounded-sm ml-1 self-start mt-0.5">{version}</span>
     </div>
   </div>
 
